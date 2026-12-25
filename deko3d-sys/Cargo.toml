@@ -4,6 +4,11 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 description = "Raw deko3d 0.5.0 bindings for Nintendo Switch homebrew"
+documentation = "https://docs.rs/deko3d-sys"
+repository.workspace = true
+homepage.workspace = true
+keywords = ["switch", "homebrew", "deko3d", "ffi", "gpu"]
+categories = ["embedded", "graphics", "hardware-support"]
 links = "deko3d"
 include = [
     "Cargo.toml",

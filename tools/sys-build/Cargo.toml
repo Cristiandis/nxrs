@@ -4,6 +4,9 @@ version = "1.0.0"
 edition = "2024"
 license = "MIT"
 description = "Shared build script helpers for nxrs-sys and deko3d-sys"
+documentation = "https://docs.rs/nxrs-sys-build"
+repository = "https://github.com/Cristiandis/nxrs"
+homepage = "https://github.com/Cristiandis/nxrs"
 
 [dependencies]
 bindgen = "0.72"

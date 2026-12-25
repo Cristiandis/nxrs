@@ -4,6 +4,11 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 description = "Safe Rust wrappers over deko3d for Nintendo Switch homebrew"
+documentation = "https://docs.rs/nxrs-deko3d"
+repository.workspace = true
+homepage.workspace = true
+keywords = ["switch", "homebrew", "deko3d", "gpu"]
+categories = ["embedded", "graphics", "hardware-support"]
 include = ["Cargo.toml", "src/**"]
 
 [dependencies]

@@ -4,6 +4,11 @@ version.workspace = true
 edition.workspace = true
 license = "MIT"
 description = "Rust port of borealis, the Horizon-style UI library"
+documentation = "https://docs.rs/nxrs-gui"
+repository = "https://github.com/Cristiandis/nxrs"
+homepage = "https://github.com/Cristiandis/nxrs"
+keywords = ["switch", "homebrew", "gui", "ui"]
+categories = ["embedded", "gui"]
 publish = false
 
 [dependencies]

@@ -7,6 +7,8 @@ exclude = ["tools/cargo-nxrs", "tools/sys-build"]
 version = "1.0.0"
 edition = "2024"
 license = "MIT"
+repository = "https://github.com/Cristiandis/nxrs"
+homepage = "https://github.com/Cristiandis/nxrs"
 
 [workspace.dependencies]
 bindgen = "0.72"

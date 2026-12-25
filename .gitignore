@@ -7,3 +7,4 @@
 *.nacp
 *.nro
 *.elf
+/tools/sys-build/target

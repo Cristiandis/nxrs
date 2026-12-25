@@ -4,6 +4,11 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 description = "Safe Rust wrappers over libnx for Nintendo Switch homebrew"
+documentation = "https://docs.rs/nxrs"
+repository.workspace = true
+homepage.workspace = true
+keywords = ["switch", "homebrew", "libnx", "safe"]
+categories = ["embedded", "hardware-support"]
 include = ["Cargo.toml", "src/**"]
 
 [dependencies]
