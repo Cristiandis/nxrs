@@ -3,6 +3,7 @@ name = "nxrs"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+readme = "README.md"
 description = "Safe Rust wrappers over libnx for Nintendo Switch homebrew"
 documentation = "https://docs.rs/nxrs"
 repository.workspace = true
@@ -12,7 +13,7 @@ categories = ["embedded", "hardware-support"]
 include = ["Cargo.toml", "src/**"]
 
 [dependencies]
-nxrs-sys = { path = "../nxrs-sys", version = "1.0.0" }
+nxrs-sys = { path = "../nxrs-sys", version = "1.0.1" }
 
 [features]
 default = ["alloc", "panic-handler"]

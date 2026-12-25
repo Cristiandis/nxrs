@@ -3,6 +3,7 @@ name = "nxrs-gui"
 version.workspace = true
 edition.workspace = true
 license = "MIT"
+readme = "README.md"
 description = "Rust port of borealis, the Horizon-style UI library"
 documentation = "https://docs.rs/nxrs-gui"
 repository = "https://github.com/Cristiandis/nxrs"
@@ -11,6 +12,6 @@ keywords = ["switch", "homebrew", "gui", "ui"]
 categories = ["embedded", "gui"]
 
 [dependencies]
-nxrs = { path = "../nxrs", version = "1.0.0" }
-nxrs-deko3d = { path = "../nxrs-deko3d", version = "1.0.0" }
+nxrs = { path = "../nxrs", version = "1.0.1" }
+nxrs-deko3d = { path = "../nxrs-deko3d", version = "1.0.1" }
 ab_glyph = { version = "0.2", default-features = false, features = ["libm"] }

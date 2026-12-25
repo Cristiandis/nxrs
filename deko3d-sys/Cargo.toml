@@ -3,6 +3,7 @@ name = "deko3d-sys"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+readme = "README.md"
 description = "Raw deko3d 0.5.0 bindings for Nintendo Switch homebrew"
 documentation = "https://docs.rs/deko3d-sys"
 repository.workspace = true
@@ -27,4 +28,4 @@ debug = []
 
 [build-dependencies]
 bindgen.workspace = true
-nxrs-sys-build = { version = "1.0.0", path = "../tools/sys-build" }
+nxrs-sys-build = { version = "1.0.1", path = "../tools/sys-build" }

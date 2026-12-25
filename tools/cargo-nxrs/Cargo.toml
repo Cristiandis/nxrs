@@ -1,8 +1,9 @@
 [package]
 name = "cargo-nxrs"
-version = "1.0.0"
+version = "1.0.1"
 edition = "2024"
 license = "MIT"
+readme = "README.md"
 description = "Cargo subcommand to build Nintendo Switch homebrew with nxrs"
 documentation = "https://docs.rs/cargo-nxrs"
 repository = "https://github.com/Cristiandis/nxrs"

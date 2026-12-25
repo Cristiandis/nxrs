@@ -3,6 +3,7 @@ name = "nxrs-sys"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+readme = "README.md"
 description = "Raw libnx 4.12.0 bindings for Nintendo Switch homebrew"
 documentation = "https://docs.rs/nxrs-sys"
 repository.workspace = true
@@ -26,4 +27,4 @@ name = "nxrs_sys"
 
 [build-dependencies]
 bindgen.workspace = true
-nxrs-sys-build = { version = "1.0.0", path = "../tools/sys-build" }
+nxrs-sys-build = { version = "1.0.1", path = "../tools/sys-build" }
