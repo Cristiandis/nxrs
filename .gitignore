@@ -1,0 +1,9 @@
+/target
+/tools/cargo-nxrs/target
+
+# Bindgen output and the snapshot used only for docs.rs builds.
+
+# Example build output.
+*.nacp
+*.nro
+*.elf

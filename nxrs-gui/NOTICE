@@ -1,0 +1,5 @@
+nxrs-gui is a Rust port of borealis (https://github.com/xitrix/borealis).
+Theme colors, style metrics and view layouts come from that project.
+Copyright 2019 natinusala, WerWolv, p-sam and the borealis contributors.
+Licensed under the Apache License, Version 2.0:
+http://www.apache.org/licenses/LICENSE-2.0

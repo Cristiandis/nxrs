@@ -1,0 +1,12 @@
+[package]
+name = "nxrs-sys-build"
+version = "1.0.0"
+edition = "2024"
+license = "MIT"
+description = "Shared build script helpers for nxrs-sys and deko3d-sys"
+
+[dependencies]
+bindgen = "0.72"
+
+# Keep this host crate out of the Switch workspace.
+[workspace]

@@ -1,0 +1,21 @@
+[workspace]
+resolver = "3"
+members = ["nxrs-sys", "nxrs", "deko3d-sys", "nxrs-deko3d", "examples/hello", "examples/gui-demo", "examples/gui-minimal", "examples/deko3d-demo", "examples/deko3d-clear", "examples/nxrs-time", "examples/nxrs-fs", "nxrs-gui"]
+exclude = ["tools/cargo-nxrs", "tools/sys-build"]
+
+[workspace.package]
+version = "1.0.0"
+edition = "2024"
+license = "MIT"
+
+[workspace.dependencies]
+bindgen = "0.72"
+
+[profile.dev]
+panic = "abort"
+
+[profile.release]
+panic = "abort"
+opt-level = 3
+lto = true
+codegen-units = 1

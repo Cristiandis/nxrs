@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  host:
+    name: Host tools (cargo-nxrs)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build cargo-nxrs
+        run: cargo build --release --manifest-path tools/cargo-nxrs/Cargo.toml
+      - name: Test cargo-nxrs
+        run: cargo test --release --manifest-path tools/cargo-nxrs/Cargo.toml
+
+  switch:
+    name: Switch targets
+    runs-on: ubuntu-latest
+    container:
+      image: devkitpro/devkita64:latest
+    env:
+      CARGO_HOME: /root/.cargo
+      RUSTUP_HOME: /root/.rustup
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install clang
+        run: apt-get update && apt-get install -y clang libclang-dev
+      - name: Install Rust
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable
+          . /root/.cargo/env
+          rustup target add aarch64-unknown-none
+          rustup component add rust-src
+          echo /root/.cargo/bin >> $GITHUB_PATH
+      - name: Check nxrs
+        run: RUSTC_BOOTSTRAP=1 cargo check -p nxrs --target aarch64-unknown-none
+      - name: Doctests
+        run: DOCS_RS=1 cargo test --doc -p nxrs
+      - name: Check examples (no link)
+        run: |
+          RUSTC_BOOTSTRAP=1 cargo check --release -p hello --target aarch64-unknown-none -Zbuild-std=core,alloc
+          RUSTC_BOOTSTRAP=1 cargo check --release -p deko3d-clear --target aarch64-unknown-none -Zbuild-std=core,alloc
+      - name: Install cargo-nxrs
+        run: cargo install --path tools/cargo-nxrs --locked || cargo install --path tools/cargo-nxrs

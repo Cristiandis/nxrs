@@ -1,0 +1,13 @@
+[package]
+name = "{{name}}"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[[bin]]
+name = "{{name}}"
+path = "src/main.rs"
+
+[dependencies]
+nxrs = "1.0.0"

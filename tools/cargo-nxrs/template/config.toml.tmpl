@@ -1,0 +1,6 @@
+[target.aarch64-unknown-none]
+linker = "scripts/nx-linker.sh"
+rustflags = [
+    "-C", "linker-flavor=gcc",
+    "-C", "relocation-model=pie",
+]

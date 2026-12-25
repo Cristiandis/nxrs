@@ -1,0 +1,25 @@
+[package]
+name = "deko3d-sys"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Raw deko3d 0.5.0 bindings for Nintendo Switch homebrew"
+links = "deko3d"
+include = [
+    "Cargo.toml",
+    "build.rs",
+    "src/**",
+    "wrapper.h",
+    "pregen/**",
+]
+
+[lib]
+name = "deko3d_sys"
+
+[features]
+# Link against libdeko3dd, which enables deko3d debug checks.
+debug = []
+
+[build-dependencies]
+bindgen.workspace = true
+nxrs-sys-build = { version = "1.0.0", path = "../tools/sys-build" }

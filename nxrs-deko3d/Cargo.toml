@@ -1,0 +1,16 @@
+[package]
+name = "nxrs-deko3d"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Safe Rust wrappers over deko3d for Nintendo Switch homebrew"
+include = ["Cargo.toml", "src/**"]
+
+[dependencies]
+deko3d-sys = { path = "../deko3d-sys", version = "1.0.0" }
+nxrs-sys = { path = "../nxrs-sys", version = "1.0.0" }
+
+[features]
+# Use libdeko3dd, which enables deko3d debug checks.
+debug = ["deko3d-sys/debug"]
+

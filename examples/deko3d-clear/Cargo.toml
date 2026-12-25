@@ -1,0 +1,15 @@
+[package]
+name = "deko3d-clear"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[[bin]]
+name = "deko3d-clear"
+path = "src/main.rs"
+
+[dependencies]
+deko3d-sys = { path = "../../deko3d-sys" }
+nxrs = { path = "../../nxrs" }
+nxrs-deko3d = { path = "../../nxrs-deko3d" }
