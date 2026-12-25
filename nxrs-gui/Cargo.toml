@@ -9,7 +9,6 @@ repository = "https://github.com/Cristiandis/nxrs"
 homepage = "https://github.com/Cristiandis/nxrs"
 keywords = ["switch", "homebrew", "gui", "ui"]
 categories = ["embedded", "gui"]
-publish = false
 
 [dependencies]
 nxrs = { path = "../nxrs", version = "1.0.0" }
