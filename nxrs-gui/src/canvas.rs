@@ -296,3 +296,34 @@ impl DrawTarget for Canvas<'_, '_> {
         Canvas::image(self, image, a);
     }
 }
+
+#[cfg(any(feature = "deko3d", feature = "vulkan"))]
+pub(crate) fn rgba(color: u32, alpha: u32) -> (f32, f32, f32, f32) {
+    (
+        ((color >> 16) & 0xff) as f32 / 255.0,
+        ((color >> 8) & 0xff) as f32 / 255.0,
+        (color & 0xff) as f32 / 255.0,
+        (alpha.min(255) as f32) / 255.0,
+    )
+}
+
+#[cfg(any(feature = "deko3d", feature = "vulkan"))]
+// No math crate needed.
+pub(crate) fn sin_cos(x: f32) -> (f32, f32) {
+    let tau = core::f32::consts::TAU;
+    let mut x = x % tau;
+    if x > core::f32::consts::PI {
+        x -= tau;
+    } else if x < -core::f32::consts::PI {
+        x += tau;
+    }
+    let x2 = x * x;
+    let sin = x
+        * (1.0
+            - x2 / 6.0 * (1.0 - x2 / 20.0 * (1.0 - x2 / 42.0 * (1.0 - x2 / 72.0 * (1.0 - x2 / 110.0)))));
+    let cos = 1.0
+        - x2 / 2.0
+            * (1.0
+                - x2 / 12.0 * (1.0 - x2 / 30.0 * (1.0 - x2 / 56.0 * (1.0 - x2 / 90.0))));
+    (cos, sin)
+}

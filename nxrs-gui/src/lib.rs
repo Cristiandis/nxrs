@@ -39,6 +39,7 @@ extern crate alloc;
 
 pub mod app;
 pub mod canvas;
+#[cfg(feature = "deko3d")]
 pub mod deko;
 pub mod frame;
 pub mod image;
@@ -50,8 +51,11 @@ mod layout;
 pub mod theme;
 pub mod views;
 
-pub use app::{Error, run, run_deko3d};
+pub use app::{Error, run};
+#[cfg(feature = "deko3d")]
+pub use app::run_deko3d;
 pub use canvas::{Canvas, DrawTarget, Rect, Text};
+#[cfg(feature = "deko3d")]
 pub use deko::DekoRenderer;
 pub use frame::{Dialog, Key, Tab, Ui};
 pub use image::Image;

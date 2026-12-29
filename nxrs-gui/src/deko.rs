@@ -8,7 +8,7 @@
 //! in the same atlas as four planes (alpha, red, green, blue). It is drawn by
 //! darkening what is behind it by the alpha plane, then adding each color.
 
-use crate::canvas::{DrawTarget, Glyph, Rect, Text};
+use crate::canvas::{rgba, sin_cos, DrawTarget, Glyph, Rect, Text};
 use crate::frame::Ui;
 use crate::image::Image as Picture;
 use crate::theme::Theme;
@@ -69,14 +69,6 @@ fn align_up(value: u64, align: u64) -> u64 {
     (value + align - 1) & !(align - 1)
 }
 
-pub(crate) fn rgba(color: u32, alpha: u32) -> (f32, f32, f32, f32) {
-    (
-        ((color >> 16) & 0xff) as f32 / 255.0,
-        ((color >> 8) & 0xff) as f32 / 255.0,
-        (color & 0xff) as f32 / 255.0,
-        (alpha.min(255) as f32) / 255.0,
-    )
-}
 
 /// The GPU objects and buffers used to draw the UI.
 ///
@@ -712,24 +704,4 @@ impl DrawTarget for DekoCanvas<'_, '_> {
         }
         self.additive = false;
     }
-}
-
-// Small sine and cosine so nxrs-gui does not need a math crate.
-pub(crate) fn sin_cos(x: f32) -> (f32, f32) {
-    let tau = core::f32::consts::TAU;
-    let mut x = x % tau;
-    if x > core::f32::consts::PI {
-        x -= tau;
-    } else if x < -core::f32::consts::PI {
-        x += tau;
-    }
-    let x2 = x * x;
-    let sin = x
-        * (1.0
-            - x2 / 6.0 * (1.0 - x2 / 20.0 * (1.0 - x2 / 42.0 * (1.0 - x2 / 72.0 * (1.0 - x2 / 110.0)))));
-    let cos = 1.0
-        - x2 / 2.0
-            * (1.0
-                - x2 / 12.0 * (1.0 - x2 / 30.0 * (1.0 - x2 / 56.0 * (1.0 - x2 / 90.0))));
-    (cos, sin)
 }

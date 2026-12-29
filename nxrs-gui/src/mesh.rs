@@ -2,8 +2,7 @@
 //!
 //! Build it on any thread, then hand it to [`crate::VkRenderer::upload`].
 
-use crate::canvas::{DrawTarget, Rect, Text};
-use crate::deko::{rgba, sin_cos};
+use crate::canvas::{rgba, sin_cos, DrawTarget, Rect, Text};
 use crate::image::Image;
 use alloc::collections::BTreeMap;
 use alloc::vec;

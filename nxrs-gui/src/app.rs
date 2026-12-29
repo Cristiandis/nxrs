@@ -1,6 +1,7 @@
 //! Runs a [`Ui`] on the console.
 
 use crate::canvas::{Canvas, Text};
+#[cfg(feature = "deko3d")]
 use crate::deko::DekoRenderer;
 use crate::frame::{Key, Ui};
 use crate::theme::{DARK, LIGHT, Theme};
@@ -18,6 +19,7 @@ use nxrs::swkbd::{Swkbd, SwkbdType};
 pub enum Error {
     /// A libnx call failed.
     Nx(nxrs::Error),
+    #[cfg(feature = "deko3d")]
     /// A deko3d call failed.
     Deko(nxrs_deko3d::Error),
     /// The system font could not be loaded or parsed.
@@ -30,6 +32,7 @@ impl From<nxrs::Error> for Error {
     }
 }
 
+#[cfg(feature = "deko3d")]
 impl From<nxrs_deko3d::Error> for Error {
     fn from(e: nxrs_deko3d::Error) -> Self {
         Error::Deko(e)
@@ -130,10 +133,12 @@ impl Presenter for CpuPresenter {
     }
 }
 
+#[cfg(feature = "deko3d")]
 struct GpuPresenter {
     renderer: DekoRenderer,
 }
 
+#[cfg(feature = "deko3d")]
 impl Presenter for GpuPresenter {
     fn draw(
         &mut self,
@@ -170,6 +175,7 @@ pub fn run(ui: &mut Ui, mut on_event: impl FnMut(&mut Ui, Event)) -> Result<(), 
     })
 }
 
+#[cfg(feature = "deko3d")]
 /// Shows `ui` until + is pressed, drawing with deko3d and a swapchain.
 ///
 /// `on_event` may change the UI. Use this instead of [`run`] when the app

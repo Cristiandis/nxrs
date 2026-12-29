@@ -1,6 +1,6 @@
 [package]
 name = "nxrs-gui"
-version = "2.1.0"
+version = "2.2.0"
 edition.workspace = true
 license = "MIT"
 readme = "README.md"
@@ -12,11 +12,13 @@ keywords = ["switch", "homebrew", "gui", "ui"]
 categories = ["embedded", "gui"]
 
 [features]
-default = []
+default = ["deko3d"]
+# deko3d backend and `run_deko3d`.
+deko3d = ["dep:nxrs-deko3d"]
 # Vulkan backend. Requires switch-mesa's NVK library; set NVK_SDK to its stage directory.
 vulkan = []
 
 [dependencies]
 nxrs = { path = "../nxrs", version = "1.0.1" }
-nxrs-deko3d = { path = "../nxrs-deko3d", version = "1.0.1" }
+nxrs-deko3d = { path = "../nxrs-deko3d", version = "1.0.1", optional = true }
 ab_glyph = { version = "0.2", default-features = false, features = ["libm"] }
