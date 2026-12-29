@@ -84,6 +84,8 @@ fn main() {
     println!("cargo:rustc-link-lib=static=deko3d_wrappers");
     println!("cargo:rustc-link-lib=static={deko3d_lib}");
     println!("cargo:rustc-link-lib=static=sysbase");
-    println!("cargo:rustc-link-lib=static=c");
-    println!("cargo:rustc-link-lib=static=m");
+    // `c` and `m` come from the Switch linker's start group, after libnx.
+    // Bundling newlib's `c` here would pull its fcntl before libnx's socket
+    // object, and programs that use both (for example with Vulkan) would get
+    // a duplicate symbol error.
 }

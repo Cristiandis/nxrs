@@ -147,6 +147,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "gui-vk-demo"
+version = "1.0.1"
+dependencies = [
+ "nxrs",
+ "nxrs-gui",
+]
+
+[[package]]
 name = "hello"
 version = "1.0.1"
 dependencies = [
@@ -236,7 +244,7 @@ dependencies = [
 
 [[package]]
 name = "nxrs-gui"
-version = "2.0.0"
+version = "2.1.0"
 dependencies = [
  "ab_glyph",
  "nxrs",

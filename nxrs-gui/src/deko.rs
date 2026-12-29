@@ -69,7 +69,7 @@ fn align_up(value: u64, align: u64) -> u64 {
     (value + align - 1) & !(align - 1)
 }
 
-fn rgba(color: u32, alpha: u32) -> (f32, f32, f32, f32) {
+pub(crate) fn rgba(color: u32, alpha: u32) -> (f32, f32, f32, f32) {
     (
         ((color >> 16) & 0xff) as f32 / 255.0,
         ((color >> 8) & 0xff) as f32 / 255.0,
@@ -715,7 +715,7 @@ impl DrawTarget for DekoCanvas<'_, '_> {
 }
 
 // Small sine and cosine so nxrs-gui does not need a math crate.
-fn sin_cos(x: f32) -> (f32, f32) {
+pub(crate) fn sin_cos(x: f32) -> (f32, f32) {
     let tau = core::f32::consts::TAU;
     let mut x = x % tau;
     if x > core::f32::consts::PI {

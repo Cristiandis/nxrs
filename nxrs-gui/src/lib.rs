@@ -42,6 +42,10 @@ pub mod canvas;
 pub mod deko;
 pub mod frame;
 pub mod image;
+#[cfg(feature = "vulkan")]
+pub mod mesh;
+#[cfg(feature = "vulkan")]
+pub mod vk;
 mod layout;
 pub mod theme;
 pub mod views;
@@ -51,4 +55,8 @@ pub use canvas::{Canvas, DrawTarget, Rect, Text};
 pub use deko::DekoRenderer;
 pub use frame::{Dialog, Key, Tab, Ui};
 pub use image::Image;
+#[cfg(feature = "vulkan")]
+pub use mesh::Mesh;
+#[cfg(feature = "vulkan")]
+pub use vk::{VkRenderer, VkTarget};
 pub use views::{Event, InputKind, Item, Style};
