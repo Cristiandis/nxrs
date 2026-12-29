@@ -3,7 +3,7 @@
 //! The UI is a list of tabs in a sidebar. Each tab holds a vertical list of
 //! [`Item`] cells such as buttons, toggles, sliders, selectors, and text
 //! inputs. [`Ui`] handles focus, scrolling, touch input, dropdowns, and
-//! dialogs, and sends change events to the callback passed to [`run`] or
+//! dialogs, can show pictures ([`Image`]), and sends change events to the callback passed to [`run`] or
 //! [`run_deko3d`].
 //!
 //! [`run`] draws through a CPU framebuffer. [`run_deko3d`] draws with the GPU
@@ -41,6 +41,7 @@ pub mod app;
 pub mod canvas;
 pub mod deko;
 pub mod frame;
+pub mod image;
 mod layout;
 pub mod theme;
 pub mod views;
@@ -49,4 +50,5 @@ pub use app::{Error, run, run_deko3d};
 pub use canvas::{Canvas, DrawTarget, Rect, Text};
 pub use deko::DekoRenderer;
 pub use frame::{Dialog, Key, Tab, Ui};
+pub use image::Image;
 pub use views::{Event, InputKind, Item, Style};

@@ -236,7 +236,7 @@ dependencies = [
 
 [[package]]
 name = "nxrs-gui"
-version = "1.0.1"
+version = "2.0.0"
 dependencies = [
  "ab_glyph",
  "nxrs",

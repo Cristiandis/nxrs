@@ -3,9 +3,14 @@
 //! Shapes and text are turned into triangles in one vertex buffer per frame.
 //! Text is rasterized into a glyph atlas image, and the GPU draws the whole
 //! frame with a swapchain and a fence.
+//!
+//! The shader only reads one channel as a coverage mask, so a picture is kept
+//! in the same atlas as four planes (alpha, red, green, blue). It is drawn by
+//! darkening what is behind it by the alpha plane, then adding each color.
 
 use crate::canvas::{DrawTarget, Glyph, Rect, Text};
 use crate::frame::Ui;
+use crate::image::Image as Picture;
 use crate::theme::Theme;
 use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
@@ -26,6 +31,8 @@ const ATLAS_SIZE: u32 = 2048;
 const SHADER_ALIGN: u32 = 0x100;
 const MEMBLOCK_ALIGN: u64 = 4096;
 const DESC_STRIDE: u32 = 256;
+// Four planes of this size still fit the atlas several times.
+const MAX_PICTURE_SIDE: u32 = 512;
 
 const VERTEX_SHADER: &[u8] = include_bytes!("../shaders/ui_vsh.dksh");
 const FRAGMENT_SHADER: &[u8] = include_bytes!("../shaders/ui_fsh.dksh");
@@ -47,6 +54,7 @@ struct Batch {
     first: u32,
     count: u32,
     scissor: DkScissor,
+    additive: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -85,11 +93,13 @@ pub struct DekoRenderer {
     vertex_mem: MemBlock,
     vertices: Vec<Vertex>,
     batches: Vec<Batch>,
-    batch_clip: Option<Rect>,
+    batch_clip: Option<(Rect, bool)>,
     atlas_mem: MemBlock,
     atlas_mem_size: u32,
     _atlas_view: ImageView,
     atlas: BTreeMap<(char, u32), AtlasEntry>,
+    // Keyed by image id and drawn size.
+    pictures: BTreeMap<(u32, u32, u32), AtlasEntry>,
     atlas_x: u32,
     atlas_y: u32,
     atlas_row_h: u32,
@@ -102,6 +112,7 @@ pub struct DekoRenderer {
     color_state: DkColorState,
     color_write: DkColorWriteState,
     blend_state: DkBlendState,
+    add_state: DkBlendState,
     attribs: [DkVtxAttribState; 3],
     vtx_buffer_state: [DkVtxBufferState; 1],
     viewport: DkViewport,
@@ -236,6 +247,16 @@ impl DekoRenderer {
             BLEND_FACTOR_INV_SRC_ALPHA,
         );
 
+        let mut add_state = blend_state_defaults();
+        blend_state_set_ops(&mut add_state, BLEND_OP_ADD, BLEND_OP_ADD);
+        blend_state_set_factors(
+            &mut add_state,
+            BLEND_FACTOR_SRC_ALPHA,
+            BLEND_FACTOR_ONE,
+            BLEND_FACTOR_ZERO,
+            BLEND_FACTOR_ONE,
+        );
+
         let attribs = [
             vtx_attrib_state(0, 0, ATTRIB_SIZE_2X32, ATTRIB_TYPE_FLOAT),
             vtx_attrib_state(0, 8, ATTRIB_SIZE_4X32, ATTRIB_TYPE_FLOAT),
@@ -269,6 +290,7 @@ impl DekoRenderer {
             atlas_mem_size,
             _atlas_view: atlas_view,
             atlas: BTreeMap::new(),
+            pictures: BTreeMap::new(),
             atlas_x: 1,
             atlas_y: 0,
             atlas_row_h: 1,
@@ -281,11 +303,74 @@ impl DekoRenderer {
             color_state,
             color_write,
             blend_state,
+            add_state,
             attribs,
             vtx_buffer_state,
             viewport,
             texture_handle,
         })
+    }
+
+    // Reserves a `w` by `h` area of the atlas.
+    fn atlas_alloc(&mut self, w: u32, h: u32) -> Option<(u32, u32)> {
+        if w > ATLAS_SIZE || h > ATLAS_SIZE {
+            return None;
+        }
+        if self.atlas_x + w > ATLAS_SIZE {
+            self.atlas_x = 0;
+            self.atlas_y += self.atlas_row_h;
+            self.atlas_row_h = 0;
+        }
+        if self.atlas_y + h > ATLAS_SIZE {
+            // The atlas is full: discard its contents and start over so that
+            // new characters keep being rasterized instead of disappearing.
+            self.atlas.clear();
+            self.pictures.clear();
+            let bytes = self.atlas_mem.cpu_slice()?;
+            bytes.fill(0);
+            // Solid shapes need their white pixel back.
+            bytes[0] = 0xff;
+            self.atlas_x = 1;
+            self.atlas_y = 0;
+            self.atlas_row_h = 1;
+            if self.atlas_x + w > ATLAS_SIZE {
+                self.atlas_x = 0;
+                self.atlas_y += self.atlas_row_h;
+                self.atlas_row_h = 0;
+            }
+            if self.atlas_y + h > ATLAS_SIZE {
+                return None;
+            }
+        }
+        let origin = (self.atlas_x, self.atlas_y);
+        self.atlas_x += w;
+        self.atlas_row_h = self.atlas_row_h.max(h);
+        self.atlas_dirty = true;
+        Some(origin)
+    }
+
+    // The four planes of `picture` scaled to `w` by `h`, laid out 2 by 2.
+    // The returned size is that of one plane.
+    fn atlas_picture(&mut self, picture: &Picture, w: u32, h: u32) -> Option<AtlasEntry> {
+        let key = (picture.id(), w, h);
+        if let Some(entry) = self.pictures.get(&key) {
+            return Some(*entry);
+        }
+        let (ax, ay) = self.atlas_alloc(w * 2, h * 2)?;
+        let bytes = self.atlas_mem.cpu_slice()?;
+        for y in 0..h {
+            for x in 0..w {
+                let [r, g, b, a] = picture.sample(x, y, w, h);
+                for (plane, value) in [a, r, g, b].into_iter().enumerate() {
+                    let px = ax + x + (plane as u32 % 2) * w;
+                    let py = ay + y + (plane as u32 / 2) * h;
+                    bytes[(py * ATLAS_SIZE + px) as usize] = value;
+                }
+            }
+        }
+        let entry = AtlasEntry { x: ax, y: ay, w, h };
+        self.pictures.insert(key, entry);
+        Some(entry)
     }
 
     /// Draws an atlas glyph and returns its position, adding it when needed.
@@ -298,34 +383,7 @@ impl DekoRenderer {
         if h == 0 {
             return None;
         }
-        if self.atlas_x + w > ATLAS_SIZE {
-            self.atlas_x = 0;
-            self.atlas_y += self.atlas_row_h;
-            self.atlas_row_h = 0;
-        }
-        if self.atlas_y + h > ATLAS_SIZE {
-            // The atlas is full: discard its contents and start over so that
-            // new characters keep being rasterized instead of disappearing.
-            self.atlas.clear();
-            if let Some(bytes) = self.atlas_mem.cpu_slice() {
-                for byte in bytes.iter_mut() {
-                    *byte = 0;
-                }
-            }
-            self.atlas_x = 1;
-            self.atlas_y = 0;
-            self.atlas_row_h = 1;
-            self.atlas_dirty = true;
-            if self.atlas_x + w > ATLAS_SIZE {
-                self.atlas_x = 0;
-                self.atlas_y += self.atlas_row_h;
-                self.atlas_row_h = 0;
-            }
-            if self.atlas_y + h > ATLAS_SIZE {
-                return None;
-            }
-        }
-        let (ax, ay) = (self.atlas_x, self.atlas_y);
+        let (ax, ay) = self.atlas_alloc(w, h)?;
         {
             let bytes = self.atlas_mem.cpu_slice()?;
             for row in 0..h {
@@ -338,16 +396,13 @@ impl DekoRenderer {
                 bytes[dst..dst + len].copy_from_slice(&g.coverage[src..src + len]);
             }
         }
-        self.atlas_x += w;
-        self.atlas_row_h = self.atlas_row_h.max(h);
-        self.atlas_dirty = true;
         let entry = AtlasEntry { x: ax, y: ay, w, h };
         self.atlas.insert(key, entry);
         Some(entry)
     }
 
-    fn ensure_batch(&mut self, clip: Rect) {
-        if self.batch_clip == Some(clip) {
+    fn ensure_batch(&mut self, clip: Rect, additive: bool) {
+        if self.batch_clip == Some((clip, additive)) {
             return;
         }
         let x0 = clip.x.clamp(0, WIDTH as i32);
@@ -363,12 +418,13 @@ impl DekoRenderer {
                 width: (x1 - x0).max(0) as u32,
                 height: (y1 - y0).max(0) as u32,
             },
+            additive,
         });
-        self.batch_clip = Some(clip);
+        self.batch_clip = Some((clip, additive));
     }
 
-    fn push(&mut self, clip: Rect, v: Vertex) {
-        self.ensure_batch(clip);
+    fn push(&mut self, clip: Rect, additive: bool, v: Vertex) {
+        self.ensure_batch(clip, additive);
         if self.vertices.len() >= MAX_VERTICES {
             return;
         }
@@ -394,6 +450,7 @@ impl DekoRenderer {
                 renderer: self,
                 text,
                 clip: crate::layout::SCREEN,
+                additive: false,
             };
             ui.draw(&mut canvas, theme, tick);
         }
@@ -446,6 +503,8 @@ impl DekoRenderer {
                 if batch.count == 0 {
                     continue;
                 }
+                let blend = if batch.additive { &self.add_state } else { &self.blend_state };
+                self.cmdbuf.bind_blend_state(0, blend);
                 self.cmdbuf.set_scissors(0, &[batch.scissor]);
                 self.cmdbuf
                     .draw(PRIMITIVE_TRIANGLES, batch.count, 1, batch.first, 0);
@@ -465,6 +524,7 @@ struct DekoCanvas<'a, 'f> {
     renderer: &'a mut DekoRenderer,
     text: &'a mut Text<'f>,
     clip: Rect,
+    additive: bool,
 }
 
 impl DekoCanvas<'_, '_> {
@@ -485,8 +545,8 @@ impl DekoCanvas<'_, '_> {
             u: uv.0,
             v: uv.1,
         };
-        let clip = self.clip;
-        self.renderer.push(clip, v);
+        let (clip, additive) = (self.clip, self.additive);
+        self.renderer.push(clip, additive, v);
     }
 
     fn push_triangle(
@@ -627,6 +687,30 @@ impl DrawTarget for DekoCanvas<'_, '_> {
             }
             pen += advance;
         }
+    }
+
+    fn image(&mut self, image: &Picture, a: Rect) {
+        if a.w <= 0 || a.h <= 0 {
+            return;
+        }
+        // Huge pictures are stored smaller and stretched by the GPU.
+        let w = (a.w as u32).min(MAX_PICTURE_SIDE);
+        let h = (a.h as u32).min(MAX_PICTURE_SIDE);
+        let Some(e) = self.renderer.atlas_picture(image, w, h) else { return };
+        let inv = 1.0 / ATLAS_SIZE as f32;
+        let (x0, y0) = (a.x as f32, a.y as f32);
+        let (x1, y1) = ((a.x + a.w) as f32, (a.y + a.h) as f32);
+        // Alpha first with normal blending, then the colors added on top.
+        let colors = [(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)];
+        for (plane, (r, g, b)) in colors.into_iter().enumerate() {
+            let u = e.x + (plane as u32 % 2) * e.w;
+            let v = e.y + (plane as u32 / 2) * e.h;
+            let uv0 = (u as f32 * inv, v as f32 * inv);
+            let uv1 = ((u + e.w) as f32 * inv, (v + e.h) as f32 * inv);
+            self.additive = plane > 0;
+            self.push_quad((r, g, b, 1.0), x0, y0, x1, y1, uv0, uv1);
+        }
+        self.additive = false;
     }
 }
 

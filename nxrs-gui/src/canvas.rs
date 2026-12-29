@@ -1,5 +1,6 @@
 //! Software drawing into a linear RGBA8888 buffer.
 
+use crate::image::Image;
 use ab_glyph::{Font, FontRef, ScaleFont, point};
 use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
@@ -123,6 +124,8 @@ pub trait DrawTarget {
     }
     /// Draws one line. `mid` is the vertical center of the line.
     fn text(&mut self, s: &str, x: i32, mid: i32, size: u32, color: u32);
+    /// Draws `image` scaled to fill `a`, blended using its alpha.
+    fn image(&mut self, image: &Image, a: Rect);
 }
 
 fn blend(data: &mut [u8], stride: usize, x: i32, y: i32, color: u32, alpha: u32) {
@@ -215,6 +218,29 @@ impl<'a, 'f> Canvas<'a, 'f> {
         self.round_rect(a, 0, color, 255);
     }
 
+    /// Draws `image` scaled to fill `a`, blended using its alpha.
+    pub fn image(&mut self, image: &Image, a: Rect) {
+        if a.w <= 0 || a.h <= 0 {
+            return;
+        }
+        let (x0, y0, x1, y1) = self.visible(a);
+        for y in y0..y1 {
+            for x in x0..x1 {
+                let s = image.sample((x - a.x) as u32, (y - a.y) as u32, a.w as u32, a.h as u32);
+                if s[3] == 0 {
+                    continue;
+                }
+                let o = y as usize * self.stride + x as usize * 4;
+                let px = &mut self.data[o..o + 4];
+                let keep = 255 - s[3] as u32;
+                for i in 0..3 {
+                    px[i] = (s[i] as u32 + (px[i] as u32 * keep + 127) / 255).min(255) as u8;
+                }
+                px[3] = 0xff;
+            }
+        }
+    }
+
     /// Draws one line. `mid` is the vertical center of the line.
     pub fn text(&mut self, s: &str, x: i32, mid: i32, size: u32, color: u32) {
         let baseline = mid + self.text.baseline_offset(size);
@@ -264,5 +290,9 @@ impl DrawTarget for Canvas<'_, '_> {
 
     fn text(&mut self, s: &str, x: i32, mid: i32, size: u32, color: u32) {
         Canvas::text(self, s, x, mid, size, color);
+    }
+
+    fn image(&mut self, image: &Image, a: Rect) {
+        Canvas::image(self, image, a);
     }
 }

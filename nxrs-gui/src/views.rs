@@ -1,12 +1,25 @@
 //! The views that can be placed in a tab, matching borealis cells and widgets.
 
 use crate::canvas::{DrawTarget, Rect};
+use crate::image::Image;
 use crate::layout;
 use crate::theme::Theme;
 use alloc::string::String;
 use alloc::vec::Vec;
 
 const LABEL_LINE_H: i32 = 34;
+const PICTURE_SIDE: i32 = 80;
+
+// The largest rectangle with the image's shape, centered in `area`.
+fn fit(image: &Image, area: Rect) -> Rect {
+    let (iw, ih) = (image.width() as i32, image.height() as i32);
+    let (w, h) = if iw * area.h > ih * area.w {
+        (area.w, (area.w * ih / iw).max(1))
+    } else {
+        ((area.h * iw / ih).max(1), area.h)
+    };
+    Rect::new(area.x + (area.w - w) / 2, area.y + (area.h - h) / 2, w, h)
+}
 
 fn value<C: DrawTarget>(c: &mut C, a: Rect, s: &str, mid: i32, color: u32) {
     let w = c.text_width(s, 20);
@@ -44,7 +57,7 @@ pub enum InputKind {
 /// What the user did. `id` is the one given when the view was created.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Event {
-    /// A button or detail cell was activated.
+    /// A button, detail or picture cell was activated.
     Click(u32),
     /// A boolean cell changed.
     Toggle(u32, bool),
@@ -58,6 +71,7 @@ pub enum Event {
 
 /// One view in a tab's content column.
 #[allow(missing_docs)]
+#[non_exhaustive]
 pub enum Item {
     Header(String),
     Label(String),
@@ -69,6 +83,9 @@ pub enum Item {
     Slider { id: u32, title: String, value: u8 },
     Progress { title: String, value: u8 },
     Spinner,
+    /// A detail cell with a picture on the left, such as an avatar. A gray
+    /// box is shown while `image` is `None`.
+    Picture { id: u32, image: Option<Image>, title: String, detail: String },
     Input { id: u32, title: String, value: String, placeholder: String, max_len: u32, kind: InputKind },
 }
 
@@ -85,6 +102,7 @@ impl Item {
             Item::Label(t) => LABEL_LINE_H * t.lines().count().max(1) as i32 + 12,
             Item::Button { .. } => 72,
             Item::Spinner => 90,
+            Item::Picture { .. } => 100,
             _ => 70,
         }
     }
@@ -126,6 +144,16 @@ impl Item {
             Item::Detail { title: t, detail, .. } => {
                 title(c, a, t, th);
                 value(c, a, detail, mid, th.value);
+            }
+            Item::Picture { image, title: t, detail, .. } => {
+                let area = Rect::new(a.x + 10, mid - PICTURE_SIDE / 2, PICTURE_SIDE, PICTURE_SIDE);
+                match image {
+                    Some(image) => c.image(image, fit(image, area)),
+                    None => c.round_rect(area, 8, th.slider_empty, 90),
+                }
+                c.text(t, area.x + area.w + 20, mid, 22, th.text);
+                value(c, a, detail, mid, th.value);
+                c.rect(Rect::new(a.x, a.y + a.h - 1, a.w, 1), th.line);
             }
             Item::Bool { title: t, on, .. } => {
                 title(c, a, t, th);

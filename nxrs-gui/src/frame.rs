@@ -100,7 +100,7 @@ impl Ui {
         let tab = self.tabs.get_mut(self.tab)?;
         let mut group = None;
         let event = match tab.items.get_mut(index)? {
-            Item::Button { id, .. } | Item::Detail { id, .. } => Some(Event::Click(*id)),
+            Item::Button { id, .. } | Item::Detail { id, .. } | Item::Picture { id, .. } => Some(Event::Click(*id)),
             Item::Bool { id, on, .. } => {
                 *on = !*on;
                 Some(Event::Toggle(*id, *on))
