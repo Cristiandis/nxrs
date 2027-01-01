@@ -32,7 +32,7 @@ pub fn run(args: RunArgs) -> Result<(), String> {
     let cwd = current_dir()?;
     let req = BuildRequest {
         release: args.profile.use_release(true),
-        target: &args.profile.target,
+        target: args.profile.target_name(),
         nro: &args.nro,
         cargo_args: &args.cargo_args,
         cwd: &cwd,

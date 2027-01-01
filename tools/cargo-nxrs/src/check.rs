@@ -7,7 +7,7 @@ use crate::workspace::workspace;
 pub fn run(args: CheckArgs) -> Result<(), String> {
     let ws = workspace()?;
     let release = args.profile.use_release(false);
-    let mut cmd = cargo_switch("check", &args.profile.target, release);
+    let mut cmd = cargo_switch("check", &ws, args.profile.target_name(), release)?;
     cmd.current_dir(&ws.root);
     for package in args.package.specs() {
         cmd.arg("-p").arg(package);

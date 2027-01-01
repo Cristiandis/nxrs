@@ -1,5 +1,7 @@
 //! devkitPro and Cargo tool helpers.
 
+use crate::switch_std;
+use crate::workspace::Workspace;
 use std::env;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -11,17 +13,25 @@ pub fn cargo_bin() -> String {
 }
 
 /// Creates a cargo command for the Switch target with build-std options.
-pub fn cargo_switch(subcommand: &str, target: &str, release: bool) -> Command {
+pub fn cargo_switch(
+    subcommand: &str,
+    ws: &Workspace,
+    target: &str,
+    release: bool,
+) -> Result<Command, String> {
     let mut cmd = Command::new(cargo_bin());
-    cmd.env("RUSTC_BOOTSTRAP", "1");
-    cmd.arg(subcommand)
-        .arg("--target")
-        .arg(target)
-        .arg(format!("-Zbuild-std={BUILD_STD}"));
+    cmd.env("RUSTC_BOOTSTRAP", "1").arg(subcommand);
+    if target == switch_std::TARGET {
+        switch_std::configure(&mut cmd, &ws.target_dir)?;
+    } else {
+        cmd.arg("--target")
+            .arg(target)
+            .arg(format!("-Zbuild-std={BUILD_STD}"));
+    }
     if release {
         cmd.arg("--release");
     }
-    cmd
+    Ok(cmd)
 }
 
 pub fn current_dir() -> Result<PathBuf, String> {

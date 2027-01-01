@@ -66,7 +66,11 @@
 //! - `alloc`: enables the `alloc` crate and a global allocator backed by the
 //!   newlib heap that libnx sets up.
 //! - `panic-handler`: installs a panic handler on AArch64 that shows error
-//!   2345-0999 instead of hanging.
+//!   2345-0999 instead of hanging. The `std` feature replaces it.
+//! - `std`: for programs that use the Rust standard library. Build them with
+//!   `cargo nxrs build --std`. A panic shows its message on the screen, and
+//!   then error 2345-0999. Needs `cargo-nxrs`, because plain Cargo would use C
+//!   definitions that are wrong for the Switch.
 //!
 //! # Errors and panics
 //!
@@ -91,7 +95,17 @@ pub extern crate alloc;
 #[cfg(feature = "alloc")]
 pub mod allocator;
 
-#[cfg(all(feature = "panic-handler", target_arch = "aarch64"))]
+#[cfg(feature = "std")]
+extern crate std;
+
+#[cfg(all(feature = "std", target_os = "horizon"))]
+mod panic_hook;
+
+#[cfg(all(
+    feature = "panic-handler",
+    not(feature = "std"),
+    target_arch = "aarch64"
+))]
 #[panic_handler]
 fn panic(_info: &core::panic::PanicInfo) -> ! {
     // Show an error screen (2345-0999) instead of hanging silently.

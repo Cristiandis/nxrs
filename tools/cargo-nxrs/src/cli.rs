@@ -66,12 +66,24 @@ pub struct ProfileArgs {
     /// Use the release profile
     #[arg(long)]
     pub release: bool,
+    /// Build with the Rust standard library
+    #[arg(long, conflicts_with = "target")]
+    pub std: bool,
     /// Rust target triple
     #[arg(long, default_value = DEFAULT_TARGET, value_name = "TRIPLE")]
     pub target: String,
 }
 
 impl ProfileArgs {
+    /// The name of the target, which is also its output folder.
+    pub fn target_name(&self) -> &str {
+        if self.std {
+            crate::switch_std::TARGET
+        } else {
+            &self.target
+        }
+    }
+
     /// The release flag, falling back to the command default.
     pub fn use_release(&self, default_release: bool) -> bool {
         if self.debug {

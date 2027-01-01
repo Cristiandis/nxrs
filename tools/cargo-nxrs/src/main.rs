@@ -7,6 +7,7 @@ mod clean;
 mod doctor;
 mod new;
 mod run;
+mod switch_std;
 mod tools;
 mod workspace;
 
@@ -15,6 +16,9 @@ use cli::{Cli, Command};
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
+    if let Some(code) = switch_std::run_as_wrapper() {
+        return ExitCode::from(code.clamp(0, 255) as u8);
+    }
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     // Cargo passes the subcommand name as the first argument.
     if args.first().map(String::as_str) == Some("nxrs") {

@@ -12,6 +12,7 @@ fn main() {
         "nxrs_extra_headers.h",
         "nxrs_wrappers.h",
         "wrappers.c",
+        "std_support.c",
     ] {
         println!("cargo:rerun-if-changed={file}");
     }
@@ -54,7 +55,11 @@ fn main() {
         manifest_dir: &manifest_dir,
         out_dir: &out_dir,
     });
-    let sources = [manifest_dir.join("wrappers.c"), wrappers.source];
+    let sources = [
+        manifest_dir.join("wrappers.c"),
+        manifest_dir.join("std_support.c"),
+        wrappers.source,
+    ];
     compile_wrappers(&CompileConfig {
         archive_name: "libnxrs_wrappers.a",
         sources: &sources,

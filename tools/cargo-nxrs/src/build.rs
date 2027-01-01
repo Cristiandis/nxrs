@@ -15,7 +15,7 @@ pub struct BuildRequest<'a> {
 }
 
 fn compile(ws: &Workspace, req: &BuildRequest, bins: &[Bin]) -> Result<(), String> {
-    let mut cmd = cargo_switch("build", req.target, req.release);
+    let mut cmd = cargo_switch("build", ws, req.target, req.release)?;
     cmd.current_dir(&ws.root);
     let mut packages: Vec<&str> = bins.iter().map(|b| b.package.as_str()).collect();
     packages.sort_unstable();
@@ -120,7 +120,7 @@ pub fn run(args: BuildArgs) -> Result<(), String> {
     let cwd = current_dir()?;
     let req = BuildRequest {
         release: args.profile.use_release(true),
-        target: &args.profile.target,
+        target: args.profile.target_name(),
         nro: &args.nro,
         cargo_args: &args.cargo_args,
         cwd: &cwd,

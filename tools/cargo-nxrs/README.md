@@ -14,6 +14,9 @@ cargo install cargo-nxrs
 cargo nxrs build
 ```
 
+Add `--std` to `build`, `check` or `run` for an app that uses the Rust standard
+library. It also needs the `std` feature of `nxrs`.
+
 See the [repository](https://github.com/Cristiandis/nxrs) for full documentation.
 
 ## License

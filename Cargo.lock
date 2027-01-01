@@ -220,7 +220,7 @@ dependencies = [
 
 [[package]]
 name = "nxrs"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "nxrs-sys",
 ]
@@ -252,7 +252,7 @@ dependencies = [
 
 [[package]]
 name = "nxrs-sys"
-version = "1.0.2"
+version = "1.1.0"
 dependencies = [
  "bindgen",
  "nxrs-sys-build",

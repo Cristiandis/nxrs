@@ -84,6 +84,50 @@ RUSTC_BOOTSTRAP=1 cargo build --release -p hello --target aarch64-unknown-none \
 `cargo nxrs build` then calls `nacptool` and `elf2nro` from `$DEVKITPRO/tools/bin`
 to create the NACP and NRO.
 
+## Using the standard library
+
+Apps are `#![no_std]` by default. To use `std`, turn on the `std` feature of
+`nxrs` and build with `--std`:
+
+```toml
+[dependencies]
+nxrs = { version = "2.2", features = ["std"] }
+```
+
+```rust
+use nxrs::console::Console;
+
+fn main() {
+    let mut console = Console::new();
+    println!("{:?}", std::fs::read_to_string("sdmc:/hello.txt"));
+    console.update();
+    std::thread::sleep(std::time::Duration::from_secs(5));
+}
+```
+
+```sh
+cargo nxrs build --std
+```
+
+Files, folders, threads, locks, thread-locals, `HashMap`, clocks and
+`std::net` work. `println!` needs an open `Console`, and `std::net` needs an
+open `nxrs::socket::Socket`. A panic shows its message on the screen, and then
+error 2345-0999.
+
+These do not work, because Horizon or libnx has nothing for them: child
+processes, `std::env::args`, `available_parallelism`, changing file
+permissions or times, Unix sockets, and unwinding (`catch_unwind`).
+
+Things to know:
+
+- Plain `cargo build` does not work for this. Rust describes `horizon` as the
+  Nintendo 3DS, and `cargo nxrs` replaces those C definitions while it builds.
+- The app must use `nxrs` somewhere, because `nxrs-sys` has the C functions
+  that `std` needs. `use nxrs as _;` is enough.
+- The target is `aarch64-nintendo-switch`. It is built into `cargo nxrs`.
+- Some crates do not know this target. `getrandom`, which `rand` uses, needs a
+  [custom backend](https://docs.rs/getrandom/latest/getrandom/#custom-backend).
+
 ## Linker
 
 `scripts/nx-linker.sh` drives the devkitA64 GCC linker with
