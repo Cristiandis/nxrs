@@ -14,8 +14,8 @@
 //! # Ok::<(), nxrs::Error>(())
 //! ```
 
-use core::mem;
 use crate::guard::Guard;
+use core::mem;
 use nxrs_sys as sys;
 
 static OPEN: Guard = Guard::new();
@@ -41,8 +41,7 @@ impl Ldn {
     ///
     /// Returns `None` when another [`Ldn`] guard is already alive.
     pub fn open(service_type: sys::LdnServiceType) -> crate::Result<Option<Self>> {
-        if !OPEN.acquire()
-        {
+        if !OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `ldn` guard.
@@ -72,7 +71,6 @@ impl Ldn {
 
     /// Gets the IPv4 address and subnet mask.
     pub fn get_ipv4_address(&self) -> crate::Result<(sys::LdnIpv4Address, sys::LdnSubnetMask)> {
-        // structs.
         let mut addr: sys::LdnIpv4Address = unsafe { mem::zeroed() };
         let mut mask: sys::LdnSubnetMask = unsafe { mem::zeroed() };
         let res = unsafe { sys::ldnGetIpv4Address(&mut addr, &mut mask) };
@@ -110,10 +108,7 @@ impl Ldn {
         nodes: &mut [sys::LdnNodeLatestUpdate; 8],
     ) -> crate::Result<sys::LdnNetworkInfo> {
         let mut info: sys::LdnNetworkInfo = unsafe { mem::zeroed() };
-        // `ldn` guard is open.
-        let res = unsafe {
-            sys::ldnGetNetworkInfoAndHistory(&mut info, nodes.as_mut_ptr(), 8)
-        };
+        let res = unsafe { sys::ldnGetNetworkInfoAndHistory(&mut info, nodes.as_mut_ptr(), 8) };
         crate::result::check(res)?;
         Ok(info)
     }
@@ -129,7 +124,6 @@ impl Ldn {
     ) -> crate::Result<usize> {
         let count = network_info.len().min(i32::MAX as usize) as sys::s32;
         let mut total: sys::s32 = 0;
-        // `count` entries, and `total` is writable.
         let res = unsafe {
             sys::ldnScan(
                 channel,
@@ -154,7 +148,6 @@ impl Ldn {
     ) -> crate::Result<usize> {
         let count = network_info.len().min(i32::MAX as usize) as sys::s32;
         let mut total: sys::s32 = 0;
-        // `count` entries, and `total` is writable.
         let res = unsafe {
             sys::ldnScanPrivate(
                 channel,
@@ -173,9 +166,7 @@ impl Ldn {
         &self,
         restriction: sys::LdnWirelessControllerRestriction,
     ) -> crate::Result<()> {
-        let res = unsafe {
-            sys::ldnSetWirelessControllerRestriction(restriction)
-        };
+        let res = unsafe { sys::ldnSetWirelessControllerRestriction(restriction) };
         crate::result::check(res)
     }
 
@@ -204,9 +195,7 @@ impl Ldn {
         user_config: &sys::LdnUserConfig,
         network_config: &sys::LdnNetworkConfig,
     ) -> crate::Result<()> {
-        let res = unsafe {
-            sys::ldnCreateNetwork(sec_config, user_config, network_config)
-        };
+        let res = unsafe { sys::ldnCreateNetwork(sec_config, user_config, network_config) };
         crate::result::check(res)
     }
 
@@ -225,7 +214,6 @@ impl Ldn {
         } else {
             addrs.as_ptr()
         };
-        // guard is open.
         let res = unsafe {
             sys::ldnCreateNetworkPrivate(
                 sec_config,
@@ -258,16 +246,12 @@ impl Ldn {
         } else {
             data.as_ptr().cast()
         };
-        // open.
         let res = unsafe { sys::ldnSetAdvertiseData(ptr, data.len()) };
         crate::result::check(res)
     }
 
     /// Sets the station accept policy.
-    pub fn set_station_accept_policy(
-        &self,
-        policy: sys::LdnAcceptPolicy,
-    ) -> crate::Result<()> {
+    pub fn set_station_accept_policy(&self, policy: sys::LdnAcceptPolicy) -> crate::Result<()> {
         let res = unsafe { sys::ldnSetStationAcceptPolicy(policy) };
         crate::result::check(res)
     }
@@ -305,9 +289,8 @@ impl Ldn {
         option: u32,
         network_info: &sys::LdnNetworkInfo,
     ) -> crate::Result<()> {
-        let res = unsafe {
-            sys::ldnConnect(sec_config, user_config, version, option, network_info)
-        };
+        let res =
+            unsafe { sys::ldnConnect(sec_config, user_config, version, option, network_info) };
         crate::result::check(res)
     }
 
@@ -347,10 +330,7 @@ impl Ldn {
     }
 
     /// Enables action frames with `settings`.
-    pub fn enable_action_frame(
-        &self,
-        settings: &sys::LdnActionFrameSettings,
-    ) -> crate::Result<()> {
+    pub fn enable_action_frame(&self, settings: &sys::LdnActionFrameSettings) -> crate::Result<()> {
         let res = unsafe { sys::ldnEnableActionFrame(settings) };
         crate::result::check(res)
     }
@@ -370,7 +350,6 @@ impl Ldn {
         channel: i16,
         flags: u32,
     ) -> crate::Result<()> {
-        // open.
         let res = unsafe {
             sys::ldnSendActionFrame(
                 data.as_ptr().cast(),
@@ -393,13 +372,11 @@ impl Ldn {
         data: &mut [u8],
         flags: u32,
     ) -> crate::Result<(sys::LdnMacAddress, sys::LdnMacAddress, i16, u32, i32)> {
-        // structs.
         let mut addr0: sys::LdnMacAddress = unsafe { mem::zeroed() };
         let mut addr1: sys::LdnMacAddress = unsafe { mem::zeroed() };
         let mut channel: i16 = 0;
         let mut out_size: u32 = 0;
         let mut link_level: sys::s32 = 0;
-        // writable, and the `ldn` guard is open.
         let res = unsafe {
             sys::ldnRecvActionFrame(
                 data.as_mut_ptr().cast(),
@@ -455,8 +432,7 @@ impl Ldnm {
     ///
     /// Returns `None` when another [`Ldnm`] guard is already alive.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !MONITOR_OPEN.acquire()
-        {
+        if !MONITOR_OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `ldn:m` guard.
@@ -486,7 +462,6 @@ impl Ldnm {
 
     /// Gets the IPv4 address and subnet mask.
     pub fn get_ipv4_address(&self) -> crate::Result<(sys::LdnIpv4Address, sys::LdnSubnetMask)> {
-        // structs.
         let mut addr: sys::LdnIpv4Address = unsafe { mem::zeroed() };
         let mut mask: sys::LdnSubnetMask = unsafe { mem::zeroed() };
         let res = unsafe { sys::ldnmGetIpv4Address(&mut addr, &mut mask) };
@@ -520,16 +495,41 @@ impl Drop for Ldnm {
         MONITOR_OPEN.release();
     }
 }
-pub fn ldn_get_service_session_i_client_process_monitor() -> *mut sys::Service {
-    unsafe { sys::ldnGetServiceSession_IClientProcessMonitor() }
+
+impl Ldn {
+    /// Gets the Service object for IClientProcessMonitor, only valid with 18.0.0+.
+    ///
+    /// Calls `ldnGetServiceSession_IClientProcessMonitor`.
+    pub fn service_session_i_client_process_monitor(&self) -> *mut sys::Service {
+        unsafe { sys::ldnGetServiceSession_IClientProcessMonitor() }
+    }
+
+    /// Gets the Service object for
+    /// IUserLocalCommunicationService/ISystemLocalCommunicationService.
+    ///
+    /// Calls `ldnGetServiceSession_LocalCommunicationService`.
+    pub fn service_session_local_communication_service(&self) -> *mut sys::Service {
+        unsafe { sys::ldnGetServiceSession_LocalCommunicationService() }
+    }
+
+    /// Gets the state change event.
+    ///
+    /// Calls `ldnGetStateChangeEvent`.
+    pub fn state_change_event(&self) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::ldnGetStateChangeEvent(&mut out_event) };
+        crate::result::check(res)?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(out_event) })
+    }
 }
-pub fn ldn_get_service_session_local_communication_service() -> *mut sys::Service {
-    unsafe { sys::ldnGetServiceSession_LocalCommunicationService() }
-}
-pub fn ldn_get_state_change_event(out_event: &mut sys::Event) -> crate::Result<()> {
-    let res = unsafe { sys::ldnGetStateChangeEvent(out_event) };
-    crate::result::check(res)
-}
-pub fn ldnm_get_service_session_monitor_service() -> *mut sys::Service {
-    unsafe { sys::ldnmGetServiceSession_MonitorService() }
+
+impl Ldnm {
+    /// Gets the Service object for IMonitorService.
+    ///
+    /// Calls `ldnmGetServiceSession_MonitorService`.
+    pub fn service_session_monitor_service(&self) -> *mut sys::Service {
+        unsafe { sys::ldnmGetServiceSession_MonitorService() }
+    }
 }

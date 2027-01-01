@@ -16,13 +16,12 @@
 //! # Ok::<(), nxrs::Error>(())
 //! ```
 
-use core::mem;
 use crate::guard::Guard;
+use core::mem;
 use nxrs_sys as sys;
 
 use crate::nfc::DeviceHandle;
 
-// libnx 4.12.0 declares `nfpFormat` in `nfc.h` but exports it as `nfcFormat`.
 unsafe extern "C" {
     fn nfcFormat(handle: *const sys::NfcDeviceHandle) -> sys::Result;
 }
@@ -55,8 +54,10 @@ impl DeviceType {
     }
 }
 
-fn get_struct<T: Copy>(f: unsafe extern "C" fn(*const sys::NfcDeviceHandle, *mut T) -> sys::Result,
-    handle: &DeviceHandle) -> crate::Result<T> {
+fn get_struct<T: Copy>(
+    f: unsafe extern "C" fn(*const sys::NfcDeviceHandle, *mut T) -> sys::Result,
+    handle: &DeviceHandle,
+) -> crate::Result<T> {
     // SAFETY: zero bytes form the initial value of the libnx plain C struct.
     let mut out: T = unsafe { mem::zeroed() };
     let res = unsafe { f(handle.raw_handle(), &mut out) };
@@ -64,8 +65,10 @@ fn get_struct<T: Copy>(f: unsafe extern "C" fn(*const sys::NfcDeviceHandle, *mut
     Ok(out)
 }
 
-fn get_bool(f: unsafe extern "C" fn(*const sys::NfcDeviceHandle, *mut bool) -> sys::Result,
-    handle: &DeviceHandle) -> crate::Result<bool> {
+fn get_bool(
+    f: unsafe extern "C" fn(*const sys::NfcDeviceHandle, *mut bool) -> sys::Result,
+    handle: &DeviceHandle,
+) -> crate::Result<bool> {
     let mut out = false;
     let res = unsafe { f(handle.raw_handle(), &mut out) };
     crate::result::check(res)?;
@@ -82,8 +85,7 @@ impl Nfp {
     ///
     /// Returns `None` when another [`Nfp`] guard is already alive.
     pub fn open(service_type: ServiceType) -> crate::Result<Option<Self>> {
-        if !OPEN.acquire()
-        {
+        if !OPEN.acquire() {
             return Ok(None);
         }
         let raw_type = match service_type {
@@ -104,9 +106,7 @@ impl Nfp {
     pub fn list_devices(&self, out: &mut [DeviceHandle]) -> crate::Result<usize> {
         let count = out.len().min(i32::MAX as usize) as sys::s32;
         let mut total: sys::s32 = 0;
-        let res = unsafe {
-            sys::nfpListDevices(&mut total, out.as_mut_ptr().cast(), count)
-        };
+        let res = unsafe { sys::nfpListDevices(&mut total, out.as_mut_ptr().cast(), count) };
         crate::result::check(res)?;
         Ok(total.max(0) as usize)
     }
@@ -148,7 +148,11 @@ impl Nfp {
     }
 
     /// Reads the application area into `buf` and returns the written size.
-    pub fn get_application_area(&self, handle: &DeviceHandle, buf: &mut [u8]) -> crate::Result<u32> {
+    pub fn get_application_area(
+        &self,
+        handle: &DeviceHandle,
+        buf: &mut [u8],
+    ) -> crate::Result<u32> {
         let mut size = 0u32;
         let res = unsafe {
             sys::nfpGetApplicationArea(
@@ -334,7 +338,11 @@ impl Nfp {
     }
 
     /// Breaks the tag with `break_type`.
-    pub fn break_tag(&self, handle: &DeviceHandle, break_type: sys::NfpBreakType) -> crate::Result<()> {
+    pub fn break_tag(
+        &self,
+        handle: &DeviceHandle,
+        break_type: sys::NfpBreakType,
+    ) -> crate::Result<()> {
         let res = unsafe { sys::nfpBreakTag(handle.raw_handle(), break_type) };
         crate::result::check(res)
     }
@@ -370,7 +378,12 @@ impl Nfp {
         data: &[u8],
     ) -> crate::Result<()> {
         let res = unsafe {
-            sys::nfpWriteNtf(handle.raw_handle(), write_type, data.as_ptr().cast(), data.len())
+            sys::nfpWriteNtf(
+                handle.raw_handle(),
+                write_type,
+                data.as_ptr().cast(),
+                data.len(),
+            )
         };
         crate::result::check(res)
     }

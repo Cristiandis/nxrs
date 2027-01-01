@@ -30,7 +30,6 @@ impl RingCon {
     /// Calls `ringconCreate`. The device must be attached to `id`. The
     /// device is closed when the value is dropped.
     pub fn open(id: sys::HidNpadIdType) -> crate::Result<Self> {
-        // and libnx fills the fields during create.
         let mut raw: sys::RingCon = unsafe { mem::zeroed() };
         let res = unsafe { sys::ringconCreate(&mut raw, id) };
         crate::result::check(res)?;
@@ -58,13 +57,9 @@ impl RingCon {
     ///
     /// Calls `ringconGetPollingData`. Returns the total number of entries
     /// reported by libnx. libnx writes at most `out.len()` entries.
-    pub fn polling_data(
-        &mut self,
-        out: &mut [sys::RingConPollingData],
-    ) -> crate::Result<usize> {
+    pub fn polling_data(&mut self, out: &mut [sys::RingConPollingData]) -> crate::Result<usize> {
         let count = out.len().min(i32::MAX as usize) as sys::s32;
         let mut total: sys::s32 = 0;
-        // and `total` is writable.
         let res = unsafe {
             sys::ringconGetPollingData(&mut self.raw, out.as_mut_ptr(), count, &mut total)
         };
@@ -189,9 +184,7 @@ impl RingCon {
     pub fn read_rep_count(&mut self) -> crate::Result<(i32, sys::RingConDataValid)> {
         let mut count = 0i32;
         let mut valid: sys::RingConDataValid = 0;
-        let res = unsafe {
-            sys::ringconReadRepCount(&mut self.raw, &mut count, &mut valid)
-        };
+        let res = unsafe { sys::ringconReadRepCount(&mut self.raw, &mut count, &mut valid) };
         crate::result::check(res)?;
         Ok((count, valid))
     }
@@ -201,9 +194,7 @@ impl RingCon {
     pub fn read_total_push_count(&mut self) -> crate::Result<(i32, sys::RingConDataValid)> {
         let mut count = 0i32;
         let mut valid: sys::RingConDataValid = 0;
-        let res = unsafe {
-            sys::ringconReadTotalPushCount(&mut self.raw, &mut count, &mut valid)
-        };
+        let res = unsafe { sys::ringconReadTotalPushCount(&mut self.raw, &mut count, &mut valid) };
         crate::result::check(res)?;
         Ok((count, valid))
     }

@@ -16,10 +16,10 @@
 //! # Ok::<(), nxrs::Error>(())
 //! ```
 
+use crate::guard::Guard;
 use core::ffi::CStr;
 use core::marker::PhantomData;
 use core::mem;
-use crate::guard::Guard;
 use nxrs_sys as sys;
 
 static OPEN: Guard = Guard::new();
@@ -34,8 +34,7 @@ impl Lr {
     ///
     /// Returns `None` when another [`Lr`] guard is already alive.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !OPEN.acquire()
-        {
+        if !OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `lr` guard.
@@ -48,7 +47,10 @@ impl Lr {
     }
 
     /// Opens a location resolver for `storage`.
-    pub fn open_location_resolver(&self, storage: sys::NcmStorageId) -> crate::Result<LocationResolver<'_>> {
+    pub fn open_location_resolver(
+        &self,
+        storage: sys::NcmStorageId,
+    ) -> crate::Result<LocationResolver<'_>> {
         let mut raw: sys::LrLocationResolver = unsafe { mem::zeroed() };
         let res = unsafe { sys::lrOpenLocationResolver(storage, &mut raw) };
         crate::result::check(res)?;
@@ -91,7 +93,8 @@ pub struct LocationResolver<'a> {
 impl LocationResolver<'_> {
     /// Resolves the program path for `tid` into `out`.
     pub fn resolve_program_path(&mut self, tid: u64, out: &mut [u8; 0x301]) -> crate::Result<()> {
-        let res = unsafe { sys::lrLrResolveProgramPath(&mut self.raw, tid, out.as_mut_ptr().cast()) };
+        let res =
+            unsafe { sys::lrLrResolveProgramPath(&mut self.raw, tid, out.as_mut_ptr().cast()) };
         crate::result::check(res)
     }
 
@@ -102,7 +105,11 @@ impl LocationResolver<'_> {
     }
 
     /// Resolves the application control path for `tid` into `out`.
-    pub fn resolve_application_control_path(&mut self, tid: u64, out: &mut [u8; 0x301]) -> crate::Result<()> {
+    pub fn resolve_application_control_path(
+        &mut self,
+        tid: u64,
+        out: &mut [u8; 0x301],
+    ) -> crate::Result<()> {
         let res = unsafe {
             sys::lrLrResolveApplicationControlPath(&mut self.raw, tid, out.as_mut_ptr().cast())
         };
@@ -220,9 +227,8 @@ pub struct RegisteredLocationResolver<'a> {
 impl RegisteredLocationResolver<'_> {
     /// Resolves the program path for `tid` into `out`.
     pub fn resolve_program_path(&mut self, tid: u64, out: &mut [u8; 0x301]) -> crate::Result<()> {
-        let res = unsafe {
-            sys::lrRegLrResolveProgramPath(&mut self.raw, tid, out.as_mut_ptr().cast())
-        };
+        let res =
+            unsafe { sys::lrRegLrResolveProgramPath(&mut self.raw, tid, out.as_mut_ptr().cast()) };
         crate::result::check(res)
     }
 }
@@ -235,6 +241,12 @@ impl Drop for RegisteredLocationResolver<'_> {
         }
     }
 }
-pub fn lr_get_service_session() -> *mut sys::Service {
-    unsafe { sys::lrGetServiceSession() }
+
+impl Lr {
+    /// Gets the Service object for the actual lr service session.
+    ///
+    /// Calls `lrGetServiceSession`.
+    pub fn service_session(&self) -> *mut sys::Service {
+        unsafe { sys::lrGetServiceSession() }
+    }
 }

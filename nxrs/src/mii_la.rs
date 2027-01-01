@@ -26,7 +26,6 @@ pub fn edit_mii(
     input: &sys::MiiCharInfo,
 ) -> crate::Result<sys::MiiCharInfo> {
     let mut out: sys::MiiCharInfo = unsafe { mem::zeroed() };
-    // on success.
     let res = unsafe { sys::miiLaEditMii(special_key_code, input, &mut out) };
     crate::result::check(res)?;
     Ok(out)
@@ -42,7 +41,6 @@ pub fn append_mii(special_key_code: sys::MiiSpecialKeyCode) -> crate::Result<i32
 
 /// Appends Mii images for the given UUIDs and returns the image index.
 ///
-///
 /// # Panics
 ///
 /// Panics if `valid_uuid_array` has more than `i32::MAX` entries.
@@ -50,19 +48,25 @@ pub fn append_mii_image(
     special_key_code: sys::MiiSpecialKeyCode,
     valid_uuid_array: &[sys::Uuid],
 ) -> crate::Result<i32> {
-    assert!(valid_uuid_array.len() <= i32::MAX as usize, "too many UUIDs");
+    assert!(
+        valid_uuid_array.len() <= i32::MAX as usize,
+        "too many UUIDs"
+    );
     let count = valid_uuid_array.len() as i32;
     let mut index: sys::s32 = 0;
-    // is writable.
     let res = unsafe {
-        sys::miiLaAppendMiiImage(special_key_code, valid_uuid_array.as_ptr(), count, &mut index)
+        sys::miiLaAppendMiiImage(
+            special_key_code,
+            valid_uuid_array.as_ptr(),
+            count,
+            &mut index,
+        )
     };
     crate::result::check(res)?;
     Ok(index)
 }
 
 /// Updates Mii images for the given UUIDs and returns the image index.
-///
 ///
 /// # Panics
 ///
@@ -72,10 +76,12 @@ pub fn update_mii_image(
     valid_uuid_array: &[sys::Uuid],
     used_uuid: sys::Uuid,
 ) -> crate::Result<i32> {
-    assert!(valid_uuid_array.len() <= i32::MAX as usize, "too many UUIDs");
+    assert!(
+        valid_uuid_array.len() <= i32::MAX as usize,
+        "too many UUIDs"
+    );
     let count = valid_uuid_array.len() as i32;
     let mut index: sys::s32 = 0;
-    // is plain data, and `index` is writable.
     let res = unsafe {
         sys::miiLaUpdateMiiImage(
             special_key_code,

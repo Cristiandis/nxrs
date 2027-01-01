@@ -30,7 +30,6 @@ pub fn create_controller_key_remapping_arg() -> sys::HidLaControllerKeyRemapping
 
 /// Sets the explain text for controller `id`.
 ///
-///
 /// # Panics
 ///
 /// Panics if `id` is 8 or more, or if `text` is longer than `0x80` bytes
@@ -41,8 +40,10 @@ pub fn set_explain_text(
     id: sys::HidNpadIdType,
 ) -> crate::Result<()> {
     assert!(id < 8, "controller id must be less than 8");
-    assert!(text.to_bytes().len() <= 0x80, "explain text must not exceed 0x80 bytes");
-    // length, and `id` is in range.
+    assert!(
+        text.to_bytes().len() <= 0x80,
+        "explain text must not exceed 0x80 bytes"
+    );
     let res = unsafe { sys::hidLaSetExplainText(arg, text.as_ptr(), id) };
     crate::result::check(res)
 }

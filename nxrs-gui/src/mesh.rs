@@ -2,7 +2,7 @@
 //!
 //! Build it on any thread, then hand it to [`crate::VkRenderer::upload`].
 
-use crate::canvas::{rgba, sin_cos, DrawTarget, Rect, Text};
+use crate::canvas::{DrawTarget, Rect, Text, rgba, sin_cos};
 use crate::image::Image;
 use alloc::collections::BTreeMap;
 use alloc::vec;
@@ -87,7 +87,11 @@ impl Mesh {
         }
         self.vertices.clear();
         self.batches.clear();
-        draw(&mut MeshCanvas { mesh: self, text, clip: crate::layout::SCREEN });
+        draw(&mut MeshCanvas {
+            mesh: self,
+            text,
+            clip: crate::layout::SCREEN,
+        });
     }
 
     fn reset(&mut self) {
@@ -127,9 +131,14 @@ impl Mesh {
         }
         match self.batches.last_mut() {
             Some(batch) if batch.clip == clip => batch.count += 3,
-            _ => self.batches.push(Batch { clip, first: self.vertices.len() as u32, count: 3 }),
+            _ => self.batches.push(Batch {
+                clip,
+                first: self.vertices.len() as u32,
+                count: 3,
+            }),
         }
-        self.vertices.extend(points.map(|(pos, uv)| Vertex { pos, color, uv }));
+        self.vertices
+            .extend(points.map(|(pos, uv)| Vertex { pos, color, uv }));
     }
 
     fn quad(&mut self, clip: Rect, color: [f32; 4], a: Rect, uv: Option<Area>) {
@@ -137,7 +146,12 @@ impl Mesh {
         let (x1, y1) = ((a.x + a.w) as f32, (a.y + a.h) as f32);
         let k = 1.0 / ATLAS_SIZE as f32;
         let (u0, v0, u1, v1) = match uv {
-            Some((x, y, w, h)) => (x as f32 * k, y as f32 * k, (x + w) as f32 * k, (y + h) as f32 * k),
+            Some((x, y, w, h)) => (
+                x as f32 * k,
+                y as f32 * k,
+                (x + w) as f32 * k,
+                (y + h) as f32 * k,
+            ),
             None => (0.5 * k, 0.5 * k, 0.5 * k, 0.5 * k),
         };
         let (a, b) = (([x0, y0], [u0, v0]), ([x1, y0], [u1, v0]));
@@ -189,7 +203,12 @@ impl DrawTarget for MeshCanvas<'_, '_> {
         let segments = (r + 1).clamp(4, 16);
         let quarter = core::f32::consts::FRAC_PI_2;
         let mut ring = Vec::new();
-        let corners = [(x0 + rf, y0 + rf), (x1 - rf, y0 + rf), (x1 - rf, y1 - rf), (x0 + rf, y1 - rf)];
+        let corners = [
+            (x0 + rf, y0 + rf),
+            (x1 - rf, y0 + rf),
+            (x1 - rf, y1 - rf),
+            (x0 + rf, y1 - rf),
+        ];
         for (n, (cx, cy)) in corners.into_iter().enumerate() {
             for i in 0..=segments {
                 let angle = quarter * (n as f32 + 2.0 + i as f32 / segments as f32);
@@ -200,7 +219,11 @@ impl DrawTarget for MeshCanvas<'_, '_> {
         let center = [(x0 + x1) * 0.5, (y0 + y1) * 0.5];
         for i in 0..ring.len() {
             let next = ring[(i + 1) % ring.len()];
-            self.mesh.triangle(self.clip, color, [(center, white), (ring[i], white), (next, white)]);
+            self.mesh.triangle(
+                self.clip,
+                color,
+                [(center, white), (ring[i], white), (next, white)],
+            );
         }
     }
 
@@ -214,7 +237,9 @@ impl DrawTarget for MeshCanvas<'_, '_> {
             if g.w > 0 && !g.coverage.is_empty() {
                 let (w, h) = (g.w as u32, g.coverage.len() as u32 / g.w as u32);
                 let area = self.mesh.glyphs.get(&(ch, size)).copied().or_else(|| {
-                    let area = self.mesh.store(w, h, |x, y| [g.coverage[(y * w + x) as usize]; 4])?;
+                    let area = self
+                        .mesh
+                        .store(w, h, |x, y| [g.coverage[(y * w + x) as usize]; 4])?;
                     self.mesh.glyphs.insert((ch, size), area);
                     Some(area)
                 });

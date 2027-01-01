@@ -19,10 +19,8 @@ pub fn mount_cache_storage(
     application_id: u64,
     save_data_index: u16,
 ) -> crate::Result<()> {
-    // values.
-    let res = unsafe {
-        sys::fsdevMountCacheStorage(name.as_ptr(), application_id, save_data_index)
-    };
+    let res =
+        unsafe { sys::fsdevMountCacheStorage(name.as_ptr(), application_id, save_data_index) };
     crate::result::check(res)
 }
 
@@ -38,7 +36,6 @@ pub fn mount_save_data(
     application_id: u64,
     uid: sys::AccountUid,
 ) -> crate::Result<()> {
-    // values.
     let res = unsafe { sys::fsdevMountSaveData(name.as_ptr(), application_id, uid) };
     crate::result::check(res)
 }
@@ -49,7 +46,6 @@ pub fn mount_save_data_read_only(
     application_id: u64,
     uid: sys::AccountUid,
 ) -> crate::Result<()> {
-    // values.
     let res = unsafe { sys::fsdevMountSaveDataReadOnly(name.as_ptr(), application_id, uid) };
     crate::result::check(res)
 }
@@ -67,14 +63,8 @@ pub fn mount_system_save_data(
     system_save_data_id: u64,
     uid: sys::AccountUid,
 ) -> crate::Result<()> {
-    // values.
     let res = unsafe {
-        sys::fsdevMountSystemSaveData(
-            name.as_ptr(),
-            save_data_space_id,
-            system_save_data_id,
-            uid,
-        )
+        sys::fsdevMountSystemSaveData(name.as_ptr(), save_data_space_id, system_save_data_id, uid)
     };
     crate::result::check(res)
 }
@@ -116,7 +106,6 @@ pub fn commit_device(name: &CStr) -> crate::Result<()> {
 ///
 /// Calls `fsdevCreateFile`. `flags` are passed to the file system.
 pub fn create_file(path: &CStr, size: usize, flags: u32) -> crate::Result<()> {
-    // values.
     let res = unsafe { sys::fsdevCreateFile(path.as_ptr(), size, flags) };
     crate::result::check(res)
 }
@@ -137,9 +126,7 @@ pub fn set_concatenation_file_attribute(path: &CStr) -> crate::Result<()> {
 /// card.
 pub fn is_valid_signed_system_partition_on_sd_card(name: &CStr) -> crate::Result<bool> {
     let mut out = false;
-    let res = unsafe {
-        sys::fsdevIsValidSignedSystemPartitionOnSdCard(name.as_ptr(), &mut out)
-    };
+    let res = unsafe { sys::fsdevIsValidSignedSystemPartitionOnSdCard(name.as_ptr(), &mut out) };
     crate::result::check(res)?;
     Ok(out)
 }
@@ -155,9 +142,12 @@ pub fn is_valid_signed_system_partition_on_sd_card(name: &CStr) -> crate::Result
 /// Panics if `outpath` is smaller than 0x301 bytes.
 pub fn translate_path(path: &CStr, outpath: &mut [u8]) -> core::ffi::c_int {
     assert!(outpath.len() >= 0x301, "outpath buffer too small");
-    // `outpath` is writable for at least FS_MAX_PATH bytes.
     unsafe {
-        sys::fsdevTranslatePath(path.as_ptr(), core::ptr::null_mut(), outpath.as_mut_ptr().cast())
+        sys::fsdevTranslatePath(
+            path.as_ptr(),
+            core::ptr::null_mut(),
+            outpath.as_mut_ptr().cast(),
+        )
     }
 }
 

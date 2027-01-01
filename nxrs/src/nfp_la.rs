@@ -30,9 +30,8 @@ pub fn start_game_data_eraser(
 ) -> crate::Result<(sys::NfpTagInfo, sys::NfcDeviceHandle)> {
     let mut tag_info: sys::NfpTagInfo = unsafe { mem::zeroed() };
     let mut handle: sys::NfcDeviceHandle = unsafe { mem::zeroed() };
-    let res = unsafe {
-        sys::nfpLaStartGameDataEraser(in_param, in_tag_info, &mut tag_info, &mut handle)
-    };
+    let res =
+        unsafe { sys::nfpLaStartGameDataEraser(in_param, in_tag_info, &mut tag_info, &mut handle) };
     crate::result::check(res)?;
     Ok((tag_info, handle))
 }
@@ -45,7 +44,12 @@ pub fn start_nickname_and_owner_settings(
     in_param: &sys::NfpLaAmiiboSettingsStartParam,
     in_tag_info: &sys::NfpTagInfo,
     in_reg_info: &sys::NfpRegisterInfo,
-) -> crate::Result<(sys::NfpTagInfo, sys::NfcDeviceHandle, bool, sys::NfpRegisterInfo)> {
+) -> crate::Result<(
+    sys::NfpTagInfo,
+    sys::NfcDeviceHandle,
+    bool,
+    sys::NfpRegisterInfo,
+)> {
     let mut tag_info: sys::NfpTagInfo = unsafe { mem::zeroed() };
     let mut handle: sys::NfcDeviceHandle = unsafe { mem::zeroed() };
     let mut flag = false;
@@ -76,9 +80,7 @@ pub fn start_restorer(
 ) -> crate::Result<(sys::NfpTagInfo, sys::NfcDeviceHandle)> {
     let mut tag_info: sys::NfpTagInfo = unsafe { mem::zeroed() };
     let mut handle: sys::NfcDeviceHandle = unsafe { mem::zeroed() };
-    let res = unsafe {
-        sys::nfpLaStartRestorer(in_param, in_tag_info, &mut tag_info, &mut handle)
-    };
+    let res = unsafe { sys::nfpLaStartRestorer(in_param, in_tag_info, &mut tag_info, &mut handle) };
     crate::result::check(res)?;
     Ok((tag_info, handle))
 }

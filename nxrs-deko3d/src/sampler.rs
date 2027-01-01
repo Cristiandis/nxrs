@@ -1,5 +1,6 @@
 //! Sampler wrapper.
 
+use crate::enums::{CompareOp, Filter, MipFilter, SamplerReduction, WrapMode};
 use core::mem;
 use deko3d_sys as sys;
 
@@ -19,25 +20,15 @@ impl Sampler {
     }
 
     /// Sets the minification, magnification, and mipmap filters.
-    pub fn set_filter(
-        &mut self,
-        min: sys::DkFilter,
-        mag: sys::DkFilter,
-        mip: sys::DkMipFilter,
-    ) {
-        self.raw.minFilter = min;
-        self.raw.magFilter = mag;
-        self.raw.mipFilter = mip;
+    pub fn set_filter(&mut self, min: Filter, mag: Filter, mip: MipFilter) {
+        self.raw.minFilter = min.raw();
+        self.raw.magFilter = mag.raw();
+        self.raw.mipFilter = mip.raw();
     }
 
     /// Sets the wrap mode for the U, V, and P axes.
-    pub fn set_wrap_mode(
-        &mut self,
-        u: sys::DkWrapMode,
-        v: sys::DkWrapMode,
-        p: sys::DkWrapMode,
-    ) {
-        self.raw.wrapMode = [u, v, p];
+    pub fn set_wrap_mode(&mut self, u: WrapMode, v: WrapMode, p: WrapMode) {
+        self.raw.wrapMode = [u.raw(), v.raw(), p.raw()];
     }
 
     /// Sets the minimum and maximum level of detail clamp.
@@ -57,9 +48,9 @@ impl Sampler {
     }
 
     /// Enables or disables depth comparison and sets the compare operation.
-    pub fn set_depth_compare(&mut self, enable: bool, op: sys::DkCompareOp) {
+    pub fn set_depth_compare(&mut self, enable: bool, op: CompareOp) {
         self.raw.compareEnable = enable;
-        self.raw.compareOp = op;
+        self.raw.compareOp = op.raw();
     }
 
     /// Sets the border color as four floating point values.
@@ -89,8 +80,8 @@ impl Sampler {
     }
 
     /// Sets the reduction mode.
-    pub fn set_reduction_mode(&mut self, mode: sys::DkSamplerReduction) {
-        self.raw.reductionMode = mode;
+    pub fn set_reduction_mode(&mut self, mode: SamplerReduction) {
+        self.raw.reductionMode = mode.raw();
     }
 
     pub(crate) fn raw(&self) -> &sys::DkSampler {

@@ -13,8 +13,8 @@
 //! # Ok::<(), nxrs::Error>(())
 //! ```
 
-use core::mem;
 use crate::guard::Guard;
+use core::mem;
 use nxrs_sys as sys;
 
 static SHELL_OPEN: Guard = Guard::new();
@@ -31,8 +31,7 @@ impl LdrShell {
     ///
     /// Returns `None` when another [`LdrShell`] guard is already alive.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !SHELL_OPEN.acquire()
-        {
+        if !SHELL_OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `ldr:shell` guard.
@@ -47,11 +46,7 @@ impl LdrShell {
     /// Sets program arguments.
     pub fn set_program_arguments(&self, program_id: u64, args: &[u8]) -> crate::Result<()> {
         let res = unsafe {
-            sys::ldrShellSetProgramArguments(
-                program_id,
-                args.as_ptr().cast(),
-                args.len(),
-            )
+            sys::ldrShellSetProgramArguments(program_id, args.as_ptr().cast(), args.len())
         };
         crate::result::check(res)
     }
@@ -83,8 +78,7 @@ impl LdrDmnt {
     ///
     /// Returns `None` when another [`LdrDmnt`] guard is already alive.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !DMNT_OPEN.acquire()
-        {
+        if !DMNT_OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `ldr:dmnt` guard.
@@ -99,11 +93,7 @@ impl LdrDmnt {
     /// Sets program arguments.
     pub fn set_program_arguments(&self, program_id: u64, args: &[u8]) -> crate::Result<()> {
         let res = unsafe {
-            sys::ldrDmntSetProgramArguments(
-                program_id,
-                args.as_ptr().cast(),
-                args.len(),
-            )
+            sys::ldrDmntSetProgramArguments(program_id, args.as_ptr().cast(), args.len())
         };
         crate::result::check(res)
     }
@@ -123,7 +113,6 @@ impl LdrDmnt {
         out_module_infos: &mut [sys::LoaderModuleInfo],
     ) -> crate::Result<usize> {
         let mut num_out: sys::s32 = 0;
-        // writable, and the guard is open.
         let res = unsafe {
             sys::ldrDmntGetProcessModuleInfo(
                 pid,
@@ -157,8 +146,7 @@ impl LdrPm {
     ///
     /// Returns `None` when another [`LdrPm`] guard is already alive.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !PM_OPEN.acquire()
-        {
+        if !PM_OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `ldr:pm` guard.
@@ -181,10 +169,7 @@ impl LdrPm {
         attrs: &sys::LoaderProgramAttributes,
     ) -> crate::Result<sys::Handle> {
         let mut out: sys::Handle = 0;
-        // open.
-        let res = unsafe {
-            sys::ldrPmCreateProcess(pin_id, flags, reslimit_h, attrs, &mut out)
-        };
+        let res = unsafe { sys::ldrPmCreateProcess(pin_id, flags, reslimit_h, attrs, &mut out) };
         crate::result::check(res)?;
         Ok(out)
     }
@@ -196,7 +181,6 @@ impl LdrPm {
         attrs: &sys::LoaderProgramAttributes,
     ) -> crate::Result<sys::LoaderProgramInfo> {
         let mut out: sys::LoaderProgramInfo = unsafe { mem::zeroed() };
-        // guard is open.
         let res = unsafe { sys::ldrPmGetProgramInfo(loc, attrs, &mut out) };
         crate::result::check(res)?;
         Ok(out)
@@ -208,7 +192,6 @@ impl LdrPm {
         loc: &sys::NcmProgramLocation,
     ) -> crate::Result<sys::LoaderProgramInfoV1> {
         let mut out: sys::LoaderProgramInfoV1 = unsafe { mem::zeroed() };
-        // open.
         let res = unsafe { sys::ldrPmGetProgramInfoV1(loc, &mut out) };
         crate::result::check(res)?;
         Ok(out)
@@ -217,7 +200,6 @@ impl LdrPm {
     /// Pins a program and returns the pin id.
     pub fn pin_program(&self, loc: &sys::NcmProgramLocation) -> crate::Result<u64> {
         let mut out: u64 = 0;
-        // open.
         let res = unsafe { sys::ldrPmPinProgram(loc, &mut out) };
         crate::result::check(res)?;
         Ok(out)
@@ -245,12 +227,24 @@ impl Drop for LdrPm {
         PM_OPEN.release();
     }
 }
+
+/// Gets the Service object for the actual ldr:dmnt service session.
+///
+/// Calls `ldrDmntGetServiceSession`.
 pub fn ldr_dmnt_get_service_session() -> *mut sys::Service {
     unsafe { sys::ldrDmntGetServiceSession() }
 }
+
+/// Gets the Service object for the actual ldr:pm service session.
+///
+/// Calls `ldrPmGetServiceSession`.
 pub fn ldr_pm_get_service_session() -> *mut sys::Service {
     unsafe { sys::ldrPmGetServiceSession() }
 }
+
+/// Gets the Service object for the actual ldr:shel service session.
+///
+/// Calls `ldrShellGetServiceSession`.
 pub fn ldr_shell_get_service_session() -> *mut sys::Service {
     unsafe { sys::ldrShellGetServiceSession() }
 }

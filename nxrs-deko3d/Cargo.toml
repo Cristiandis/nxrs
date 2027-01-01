@@ -1,6 +1,6 @@
 [package]
 name = "nxrs-deko3d"
-version.workspace = true
+version = "2.0.0"
 edition.workspace = true
 license.workspace = true
 readme = "README.md"
@@ -14,6 +14,7 @@ include = ["Cargo.toml", "src/**"]
 
 [dependencies]
 deko3d-sys = { path = "../deko3d-sys", version = "1.0.1" }
+nxrs = { path = "../nxrs", version = "2.0.0", default-features = false }
 nxrs-sys = { path = "../nxrs-sys", version = "1.0.1" }
 
 [features]

@@ -1,10 +1,12 @@
 //! Device, fence, and variable wrappers.
 
-use crate::error::{check, Error, Result};
+use crate::enums::VarOp;
+use crate::error::{Error, Result, check};
 use crate::flags::define_flags;
 use crate::memory::{MemBlock, MemBlockInner};
 use alloc::rc::Rc;
-use core::cell::UnsafeCell;
+use core::cell::{RefCell, UnsafeCell};
+use core::ffi::{CStr, c_char, c_void};
 use core::mem;
 use deko3d_sys as sys;
 
@@ -34,6 +36,9 @@ impl Drop for DeviceInner {
     }
 }
 
+/// Receives deko3d errors and warnings. See [`Device::with_debug`].
+pub type DebugFn = fn(context: &CStr, error: Option<Error>, message: &CStr);
+
 /// The root deko3d device object.
 ///
 /// Child objects keep the device alive after this handle is dropped.
@@ -54,10 +59,58 @@ impl Device {
     /// Calls `dkDeviceMakerDefaults` and `dkDeviceCreate`.
     pub fn with_flags(flags: DeviceFlags) -> Result<Self> {
         let mut maker: sys::DkDeviceMaker = unsafe { mem::zeroed() };
+        // SAFETY: `maker` is writable.
         unsafe { sys::deko3d_inline_dkDeviceMakerDefaults(&mut maker) };
         maker.flags = flags.bits();
+        // SAFETY: the maker only holds deko3d's defaults.
+        unsafe { Self::from_maker(&maker) }
+    }
+
+    /// Creates a device that reports errors and warnings to `report`.
+    ///
+    /// `report` gets the name of the deko3d function, the error, and a
+    /// message. The error is `None` for warnings. Without this, deko3d ends
+    /// the program when it finds an error.
+    pub fn with_debug(flags: DeviceFlags, report: DebugFn) -> Result<Self> {
+        unsafe extern "C" fn run(
+            user_data: *mut c_void,
+            context: *const c_char,
+            result: sys::DkResult,
+            message: *const c_char,
+        ) {
+            // SAFETY: `user_data` is the function pointer stored below.
+            let report = unsafe { mem::transmute::<*mut c_void, DebugFn>(user_data) };
+            let text = |ptr: *const c_char| {
+                if ptr.is_null() {
+                    c""
+                } else {
+                    // SAFETY: deko3d passes NUL-terminated strings.
+                    unsafe { CStr::from_ptr(ptr) }
+                }
+            };
+            report(text(context), check(result).err(), text(message));
+        }
+        let mut maker: sys::DkDeviceMaker = unsafe { mem::zeroed() };
+        // SAFETY: `maker` is writable.
+        unsafe { sys::deko3d_inline_dkDeviceMakerDefaults(&mut maker) };
+        maker.flags = flags.bits();
+        maker.userData = report as *mut c_void;
+        maker.cbDebug = Some(run);
+        // SAFETY: `run` matches the callback type and its user data never
+        // becomes invalid.
+        unsafe { Self::from_maker(&maker) }
+    }
+
+    /// Creates a device from a raw maker, for example to set custom memory
+    /// callbacks.
+    ///
+    /// # Safety
+    ///
+    /// The callbacks in `maker` must follow the deko3d documentation, and
+    /// `userData` must stay valid until every object of the device is dropped.
+    pub unsafe fn from_maker(maker: &sys::DkDeviceMaker) -> Result<Self> {
         // SAFETY: `maker` is valid for the call.
-        let raw = unsafe { sys::dkDeviceCreate(&maker) };
+        let raw = unsafe { sys::dkDeviceCreate(maker) };
         if raw.is_null() {
             return Err(Error::CreationFailed);
         }
@@ -101,6 +154,8 @@ impl Device {
 
 struct FenceInner {
     raw: UnsafeCell<sys::DkFence>,
+    // A signaled `DkFence` points into memory that the device owns.
+    device: RefCell<Option<Rc<DeviceInner>>>,
 }
 
 /// A GPU synchronization fence.
@@ -120,6 +175,7 @@ impl Fence {
         Self {
             inner: Rc::new(FenceInner {
                 raw: UnsafeCell::new(raw),
+                device: RefCell::new(None),
             }),
         }
     }
@@ -132,6 +188,12 @@ impl Fence {
         // SAFETY: the `DkFence` is at a stable heap address and lives while
         // this handle exists.
         check(unsafe { sys::dkFenceWait(self.raw_ptr(), timeout_ns) })
+    }
+
+    /// Returns the pointer to pass to a call that signals this fence.
+    pub(crate) fn signal_ptr(&self, device: &Rc<DeviceInner>) -> *mut sys::DkFence {
+        *self.inner.device.borrow_mut() = Some(Rc::clone(device));
+        self.raw_ptr()
     }
 
     pub(crate) fn raw_ptr(&self) -> *mut sys::DkFence {
@@ -156,7 +218,13 @@ impl Default for Fence {
 /// A GPU synchronization variable stored in a memory block.
 pub struct Variable {
     raw: sys::DkVariable,
-    _mem: Rc<MemBlockInner>,
+    mem: Rc<MemBlockInner>,
+}
+
+impl Drop for Variable {
+    fn drop(&mut self) {
+        self.mem.variables.set(self.mem.variables.get() - 1);
+    }
 }
 
 impl Variable {
@@ -166,20 +234,25 @@ impl Variable {
     ///
     /// # Panics
     ///
-    /// Panics if `offset` is outside `mem`.
+    /// Panics if `offset` is not a multiple of 4, if the 4 bytes of the
+    /// variable do not fit in `mem`, or if the CPU cannot access `mem`.
     pub fn new(mem: &MemBlock, offset: u32) -> Self {
+        assert!(offset % 4 == 0, "variable offset must be a multiple of 4");
         assert!(
-            (offset as u64) < mem.size() as u64,
-            "variable offset is outside the memory block"
+            offset.checked_add(4).is_some_and(|end| end <= mem.size()),
+            "variable is outside the memory block"
         );
+        let inner = mem.keepalive();
+        assert!(
+            !inner.cpu_addr().is_null(),
+            "a variable needs memory that the CPU can access"
+        );
+        inner.variables.set(inner.variables.get() + 1);
         let mut raw: sys::DkVariable = unsafe { mem::zeroed() };
         // SAFETY: `mem` is kept alive by this value and the offset is in
         // bounds.
         unsafe { sys::dkVariableInitialize(&mut raw, mem.raw(), offset) };
-        Self {
-            raw,
-            _mem: mem.keepalive(),
-        }
+        Self { raw, mem: inner }
     }
 
     /// Reads the variable value.
@@ -188,11 +261,16 @@ impl Variable {
     }
 
     /// Signals the variable from the CPU.
-    pub fn signal(&self, op: sys::DkVarOp, value: u32) {
-        unsafe { sys::dkVariableSignal(&self.raw, op, value) };
+    pub fn signal(&self, op: VarOp, value: u32) {
+        // SAFETY: the variable is inside a live block that the CPU can access.
+        unsafe { sys::dkVariableSignal(&self.raw, op.raw(), value) };
     }
 
     pub(crate) fn raw(&self) -> &sys::DkVariable {
         &self.raw
+    }
+
+    pub(crate) fn keepalive(&self) -> &Rc<MemBlockInner> {
+        &self.mem
     }
 }

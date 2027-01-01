@@ -1,8 +1,9 @@
 //! Input service wrappers from `switch/services/ins.h`.
 //!
 //! [`Insr`] is an exclusive guard for the global `insr` service. [`Inss`] is
-//! an exclusive guard for the global `inss` service. The event output methods
-//! are not wrapped because an event handle needs its own owner.
+//! an exclusive guard for the global `inss` service.
+//! Events that the service hands out are returned as owned
+//! [`Event`](crate::sync::Event) values.
 //!
 //! # Examples
 //!
@@ -31,8 +32,7 @@ impl Insr {
     ///
     /// Returns `None` when another [`Insr`] guard is already alive.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !INSR_OPEN.acquire()
-        {
+        if !INSR_OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `insr` guard.
@@ -73,8 +73,7 @@ impl Inss {
     ///
     /// Returns `None` when another [`Inss`] guard is already alive.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !INSS_OPEN.acquire()
-        {
+        if !INSS_OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `inss` guard.
@@ -96,17 +95,50 @@ impl Drop for Inss {
         INSS_OPEN.release();
     }
 }
-pub fn insr_get_readable_event(id: sys::u32_, out: &mut sys::Event) -> crate::Result<()> {
-    let res = unsafe { sys::insrGetReadableEvent(id, out) };
-    crate::result::check(res)
+
+impl Insr {
+    /// Retrieves the event corresponding to the ID.
+    ///
+    /// The event is only signaled once per second at minimum.
+    ///
+    /// Calls `insrGetReadableEvent`.
+    pub fn readable_event(&self, id: sys::u32_) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out: sys::Event = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::insrGetReadableEvent(id, &mut out) };
+        crate::result::check(res)?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(out) })
+    }
+
+    /// Gets the Service object for the actual ins:r service session.
+    ///
+    /// Calls `insrGetServiceSession`.
+    pub fn service_session(&self) -> *mut sys::Service {
+        unsafe { sys::insrGetServiceSession() }
+    }
 }
-pub fn insr_get_service_session() -> *mut sys::Service {
-    unsafe { sys::insrGetServiceSession() }
-}
-pub fn inss_get_service_session() -> *mut sys::Service {
-    unsafe { sys::inssGetServiceSession() }
-}
-pub fn inss_get_writable_event(id: sys::u32_, out: &mut sys::Event) -> crate::Result<()> {
-    let res = unsafe { sys::inssGetWritableEvent(id, out) };
-    crate::result::check(res)
+
+impl Inss {
+    /// Gets the Service object for the actual ins:s service session.
+    ///
+    /// Calls `inssGetServiceSession`.
+    pub fn service_session(&self) -> *mut sys::Service {
+        unsafe { sys::inssGetServiceSession() }
+    }
+
+    /// Retrieves the event corresponding to the ID.
+    ///
+    /// The returned event cannot be waited on, only signaled. Clearing is handled by the
+    /// service.
+    ///
+    /// Calls `inssGetWritableEvent`.
+    pub fn writable_event(&self, id: sys::u32_) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out: sys::Event = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::inssGetWritableEvent(id, &mut out) };
+        crate::result::check(res)?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(out) })
+    }
 }

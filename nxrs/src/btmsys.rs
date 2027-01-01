@@ -1,8 +1,8 @@
 //! Bluetooth system service wrappers from `switch/services/btmsys.h`.
 //!
-//! [`Btmsys`] is an exclusive guard for the global `btmsys` service. Event
-//! output methods are not wrapped because an event handle needs its own
-//! owner.
+//! [`Btmsys`] is an exclusive guard for the global `btmsys` service.
+//! Events that the service hands out are returned as owned
+//! [`Event`](crate::sync::Event) values.
 //!
 //! # Examples
 //!
@@ -30,8 +30,7 @@ impl Btmsys {
     ///
     /// Returns `None` when another [`Btmsys`] guard is already alive.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !OPEN.acquire()
-        {
+        if !OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `btmsys` guard.
@@ -126,10 +125,8 @@ impl Btmsys {
     ) -> crate::Result<usize> {
         let count = out.len().min(i32::MAX as usize) as i32;
         let mut total: i32 = 0;
-        // writable, and the guard is open.
-        let res = unsafe {
-            sys::btmsysGetDiscoveredAudioDevice(out.as_mut_ptr(), count, &mut total)
-        };
+        let res =
+            unsafe { sys::btmsysGetDiscoveredAudioDevice(out.as_mut_ptr(), count, &mut total) };
         crate::result::check(res)?;
         Ok(total.max(0) as usize)
     }
@@ -151,16 +148,11 @@ impl Btmsys {
     /// Gets connected audio devices.
     ///
     /// Returns the total number of output entries.
-    pub fn connected_audio_devices(
-        &self,
-        out: &mut [sys::BtmAudioDevice],
-    ) -> crate::Result<usize> {
+    pub fn connected_audio_devices(&self, out: &mut [sys::BtmAudioDevice]) -> crate::Result<usize> {
         let count = out.len().min(i32::MAX as usize) as i32;
         let mut total: i32 = 0;
-        // writable, and the guard is open.
-        let res = unsafe {
-            sys::btmsysGetConnectedAudioDevices(out.as_mut_ptr(), count, &mut total)
-        };
+        let res =
+            unsafe { sys::btmsysGetConnectedAudioDevices(out.as_mut_ptr(), count, &mut total) };
         crate::result::check(res)?;
         Ok(total.max(0) as usize)
     }
@@ -174,16 +166,10 @@ impl Btmsys {
     /// Gets paired audio devices.
     ///
     /// Returns the total number of output entries.
-    pub fn paired_audio_devices(
-        &self,
-        out: &mut [sys::BtmAudioDevice],
-    ) -> crate::Result<usize> {
+    pub fn paired_audio_devices(&self, out: &mut [sys::BtmAudioDevice]) -> crate::Result<usize> {
         let count = out.len().min(i32::MAX as usize) as i32;
         let mut total: i32 = 0;
-        // writable, and the guard is open.
-        let res = unsafe {
-            sys::btmsysGetPairedAudioDevices(out.as_mut_ptr(), count, &mut total)
-        };
+        let res = unsafe { sys::btmsysGetPairedAudioDevices(out.as_mut_ptr(), count, &mut total) };
         crate::result::check(res)?;
         Ok(total.max(0) as usize)
     }
@@ -216,26 +202,82 @@ impl Drop for Btmsys {
         OPEN.release();
     }
 }
-pub fn btmsys_acquire_audio_device_connection_event(out_event: &mut sys::Event) -> crate::Result<()> {
-    let res = unsafe { sys::btmsysAcquireAudioDeviceConnectionEvent(out_event) };
-    crate::result::check(res)
+
+/// Gets the Service object for the actual btm:sys service session. This object must be closed
+/// by the user once finished using cmds with this.
+///
+/// Calls `btmsysGetServiceSession`.
+pub fn open_service_session() -> crate::Result<sys::Service> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut raw: sys::Service = unsafe { core::mem::zeroed() };
+    let res = unsafe { sys::btmsysGetServiceSession(&mut raw) };
+    crate::result::check(res)?;
+    Ok(raw)
 }
-pub fn btmsys_acquire_gamepad_pairing_event(out_event: &mut sys::Event) -> crate::Result<()> {
-    let res = unsafe { sys::btmsysAcquireGamepadPairingEvent(out_event) };
-    crate::result::check(res)
-}
-pub fn btmsys_acquire_paired_audio_device_info_changed_event(out_event: &mut sys::Event) -> crate::Result<()> {
-    let res = unsafe { sys::btmsysAcquirePairedAudioDeviceInfoChangedEvent(out_event) };
-    crate::result::check(res)
-}
-pub fn btmsys_acquire_radio_event(out_event: &mut sys::Event) -> crate::Result<()> {
-    let res = unsafe { sys::btmsysAcquireRadioEvent(out_event) };
-    crate::result::check(res)
-}
-pub fn btmsys_get_service_session(srv_out: &mut sys::Service) -> crate::Result<()> {
-    let res = unsafe { sys::btmsysGetServiceSession(srv_out) };
-    crate::result::check(res)
-}
-pub fn btmsys_get_service_session_i_btm_system_core() -> *mut sys::Service {
-    unsafe { sys::btmsysGetServiceSession_IBtmSystemCore() }
+
+impl Btmsys {
+    /// Acquires the audio device connection event.
+    ///
+    /// Only available on 13.0.0+.
+    ///
+    /// Calls `btmsysAcquireAudioDeviceConnectionEvent`.
+    pub fn acquire_audio_device_connection_event(&self) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::btmsysAcquireAudioDeviceConnectionEvent(&mut out_event) };
+        crate::result::check(res)?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(out_event) })
+    }
+
+    /// Acquires the gamepad pairing event.
+    ///
+    /// Only available on 3.0.0+.
+    ///
+    /// Calls `btmsysAcquireGamepadPairingEvent`.
+    pub fn acquire_gamepad_pairing_event(&self) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::btmsysAcquireGamepadPairingEvent(&mut out_event) };
+        crate::result::check(res)?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(out_event) })
+    }
+
+    /// Acquires the paired audio device info changed event.
+    ///
+    /// Only available on 13.0.0+.
+    ///
+    /// Calls `btmsysAcquirePairedAudioDeviceInfoChangedEvent`.
+    pub fn acquire_paired_audio_device_info_changed_event(
+        &self,
+    ) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::btmsysAcquirePairedAudioDeviceInfoChangedEvent(&mut out_event) };
+        crate::result::check(res)?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(out_event) })
+    }
+
+    /// Acquires the radio event.
+    ///
+    /// Only available on 3.0.0+.
+    ///
+    /// Calls `btmsysAcquireRadioEvent`.
+    pub fn acquire_radio_event(&self) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::btmsysAcquireRadioEvent(&mut out_event) };
+        crate::result::check(res)?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(out_event) })
+    }
+
+    /// Gets the Service object for IBtmSystemCore.
+    ///
+    /// Calls `btmsysGetServiceSession_IBtmSystemCore`.
+    pub fn service_session_i_btm_system_core(&self) -> *mut sys::Service {
+        unsafe { sys::btmsysGetServiceSession_IBtmSystemCore() }
+    }
 }

@@ -8,8 +8,9 @@ use nxrs::console::Console;
 use nxrs::fs;
 use nxrs::pad::{Buttons, Pad};
 
-#[unsafe(no_mangle)]
-pub extern "C" fn main(_argc: i32, _argv: *const *const u8) -> i32 {
+nxrs::entry!(main);
+
+fn main() {
     let mut console = Console::new();
     let mut pad = Pad::new_default();
 
@@ -45,6 +46,4 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8) -> i32 {
         }
         console.update();
     }
-
-    0
 }

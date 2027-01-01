@@ -15,9 +15,9 @@
 //! # Ok::<(), nxrs::Error>(())
 //! ```
 
+use crate::guard::Guard;
 use core::marker::PhantomData;
 use core::mem;
-use crate::guard::Guard;
 use nxrs_sys as sys;
 
 static OPEN: Guard = Guard::new();
@@ -32,8 +32,7 @@ impl I2c {
     ///
     /// Returns `None` when another [`I2c`] guard is already alive.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !OPEN.acquire()
-        {
+        if !OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `i2c` guard.
@@ -81,12 +80,7 @@ impl Session<'_> {
         option: sys::I2cTransactionOption,
     ) -> crate::Result<()> {
         let res = unsafe {
-            sys::i2csessionSendAuto(
-                &mut self.raw,
-                data.as_ptr().cast(),
-                data.len(),
-                option,
-            )
+            sys::i2csessionSendAuto(&mut self.raw, data.as_ptr().cast(), data.len(), option)
         };
         crate::result::check(res)
     }
@@ -98,23 +92,13 @@ impl Session<'_> {
         option: sys::I2cTransactionOption,
     ) -> crate::Result<()> {
         let res = unsafe {
-            sys::i2csessionReceiveAuto(
-                &mut self.raw,
-                data.as_mut_ptr().cast(),
-                data.len(),
-                option,
-            )
+            sys::i2csessionReceiveAuto(&mut self.raw, data.as_mut_ptr().cast(), data.len(), option)
         };
         crate::result::check(res)
     }
 
     /// Executes the raw `cmd_list` and writes the output into `dst`.
-    pub fn execute_command_list(
-        &mut self,
-        dst: &mut [u8],
-        cmd_list: &[u8],
-    ) -> crate::Result<()> {
-        // for its length, and the session is open.
+    pub fn execute_command_list(&mut self, dst: &mut [u8], cmd_list: &[u8]) -> crate::Result<()> {
         let res = unsafe {
             sys::i2csessionExecuteCommandList(
                 &mut self.raw,
@@ -137,6 +121,12 @@ impl Drop for Session<'_> {
         }
     }
 }
-pub fn i2c_get_service_session() -> *mut sys::Service {
-    unsafe { sys::i2cGetServiceSession() }
+
+impl I2c {
+    /// Gets the Service object for the actual i2c service session.
+    ///
+    /// Calls `i2cGetServiceSession`.
+    pub fn service_session(&self) -> *mut sys::Service {
+        unsafe { sys::i2cGetServiceSession() }
+    }
 }

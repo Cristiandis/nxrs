@@ -18,9 +18,9 @@
 //! # Ok::<(), nxrs::Error>(())
 //! ```
 
+use crate::guard::Guard;
 use core::marker::PhantomData;
 use core::mem;
-use crate::guard::Guard;
 use nxrs_sys as sys;
 
 static OPEN: Guard = Guard::new();
@@ -35,8 +35,7 @@ impl Htcs {
     ///
     /// Returns `None` when another [`Htcs`] guard is already alive.
     pub fn open(num_sessions: u32) -> crate::Result<Option<Self>> {
-        if !OPEN.acquire()
-        {
+        if !OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `htcs` guard.
@@ -73,13 +72,8 @@ impl Htcs {
     ) -> crate::Result<(Socket<'_>, i32)> {
         let mut err: i32 = 0;
         let mut raw: sys::HtcsSocket = unsafe { mem::zeroed() };
-        let res = unsafe {
-            sys::htcsCreateSocket(
-                &mut err,
-                &mut raw,
-                enable_disconnection_emulation,
-            )
-        };
+        let res =
+            unsafe { sys::htcsCreateSocket(&mut err, &mut raw, enable_disconnection_emulation) };
         crate::result::check(res)?;
         Ok((
             Socket {
@@ -114,10 +108,7 @@ impl Socket<'_> {
     pub fn connect(&mut self, address: &sys::HtcsSockAddr) -> crate::Result<(i32, i32)> {
         let mut err: i32 = 0;
         let mut res_out: i32 = 0;
-        // socket is open.
-        let res = unsafe {
-            sys::htcsSocketConnect(&mut self.raw, &mut err, &mut res_out, address)
-        };
+        let res = unsafe { sys::htcsSocketConnect(&mut self.raw, &mut err, &mut res_out, address) };
         crate::result::check(res)?;
         Ok((err, res_out))
     }
@@ -128,10 +119,7 @@ impl Socket<'_> {
     pub fn bind(&mut self, address: &sys::HtcsSockAddr) -> crate::Result<(i32, i32)> {
         let mut err: i32 = 0;
         let mut res_out: i32 = 0;
-        // socket is open.
-        let res = unsafe {
-            sys::htcsSocketBind(&mut self.raw, &mut err, &mut res_out, address)
-        };
+        let res = unsafe { sys::htcsSocketBind(&mut self.raw, &mut err, &mut res_out, address) };
         crate::result::check(res)?;
         Ok((err, res_out))
     }
@@ -142,9 +130,8 @@ impl Socket<'_> {
     pub fn listen(&mut self, backlog_count: i32) -> crate::Result<(i32, i32)> {
         let mut err: i32 = 0;
         let mut res_out: i32 = 0;
-        let res = unsafe {
-            sys::htcsSocketListen(&mut self.raw, &mut err, &mut res_out, backlog_count)
-        };
+        let res =
+            unsafe { sys::htcsSocketListen(&mut self.raw, &mut err, &mut res_out, backlog_count) };
         crate::result::check(res)?;
         Ok((err, res_out))
     }
@@ -155,9 +142,7 @@ impl Socket<'_> {
     pub fn shutdown(&mut self, how: i32) -> crate::Result<(i32, i32)> {
         let mut err: i32 = 0;
         let mut res_out: i32 = 0;
-        let res = unsafe {
-            sys::htcsSocketShutdown(&mut self.raw, &mut err, &mut res_out, how)
-        };
+        let res = unsafe { sys::htcsSocketShutdown(&mut self.raw, &mut err, &mut res_out, how) };
         crate::result::check(res)?;
         Ok((err, res_out))
     }
@@ -168,9 +153,8 @@ impl Socket<'_> {
     pub fn fcntl(&mut self, command: i32, value: i32) -> crate::Result<(i32, i32)> {
         let mut err: i32 = 0;
         let mut res_out: i32 = 0;
-        let res = unsafe {
-            sys::htcsSocketFcntl(&mut self.raw, &mut err, &mut res_out, command, value)
-        };
+        let res =
+            unsafe { sys::htcsSocketFcntl(&mut self.raw, &mut err, &mut res_out, command, value) };
         crate::result::check(res)?;
         Ok((err, res_out))
     }
@@ -208,18 +192,18 @@ impl Htcs {
 
     /// Ends a select operation.
     pub fn end_select(
-        out_err: &mut i32,
-        out_count: &mut i32,
         read: &mut [i32],
         write: &mut [i32],
         except: &mut [i32],
         task_id: u32,
-    ) -> crate::Result<()> {
+    ) -> crate::Result<(i32, i32)> {
+        let mut out_err: i32 = 0;
+        let mut out_count: i32 = 0;
         // SAFETY: all slices and outputs are writable.
         let res = unsafe {
             sys::htcsEndSelect(
-                out_err,
-                out_count,
+                &mut out_err,
+                &mut out_count,
                 read.as_mut_ptr(),
                 read.len(),
                 write.as_mut_ptr(),
@@ -229,7 +213,8 @@ impl Htcs {
                 task_id,
             )
         };
-        crate::result::check(res)
+        crate::result::check(res)?;
+        Ok((out_err, out_count))
     }
 
     /// Starts a select operation.
@@ -289,19 +274,13 @@ impl Socket<'_> {
     pub fn accept_start(&mut self) -> crate::Result<(u32, sys::Handle)> {
         let mut task_id: u32 = 0;
         let mut event: sys::Handle = 0;
-        let res = unsafe {
-            sys::htcsSocketAcceptStart(&mut self.raw, &mut task_id, &mut event)
-        };
+        let res = unsafe { sys::htcsSocketAcceptStart(&mut self.raw, &mut task_id, &mut event) };
         crate::result::check(res)?;
         Ok((task_id, event))
     }
 
     /// Continues a send operation.
-    pub fn continue_send(
-        &mut self,
-        buffer: &[u8],
-        task_id: u32,
-    ) -> crate::Result<(i64, bool)> {
+    pub fn continue_send(&mut self, buffer: &[u8], task_id: u32) -> crate::Result<(i64, bool)> {
         let mut size: i64 = 0;
         let mut wait = false;
         let res = unsafe {
@@ -319,11 +298,7 @@ impl Socket<'_> {
     }
 
     /// Ends a receive operation.
-    pub fn end_recv(
-        &mut self,
-        buffer: &mut [u8],
-        task_id: u32,
-    ) -> crate::Result<(i32, i64)> {
+    pub fn end_recv(&mut self, buffer: &mut [u8], task_id: u32) -> crate::Result<(i32, i64)> {
         let mut err: i32 = 0;
         let mut size: i64 = 0;
         let res = unsafe {
@@ -344,19 +319,13 @@ impl Socket<'_> {
     pub fn end_send(&mut self, task_id: u32) -> crate::Result<(i32, i64)> {
         let mut err: i32 = 0;
         let mut size: i64 = 0;
-        let res = unsafe {
-            sys::htcsSocketEndSend(&mut self.raw, &mut err, &mut size, task_id)
-        };
+        let res = unsafe { sys::htcsSocketEndSend(&mut self.raw, &mut err, &mut size, task_id) };
         crate::result::check(res)?;
         Ok((err, size))
     }
 
     /// Gets receive results.
-    pub fn recv_results(
-        &mut self,
-        buffer: &mut [u8],
-        task_id: u32,
-    ) -> crate::Result<(i32, i64)> {
+    pub fn recv_results(&mut self, buffer: &mut [u8], task_id: u32) -> crate::Result<(i32, i64)> {
         let mut err: i32 = 0;
         let mut size: i64 = 0;
         let res = unsafe {
@@ -388,19 +357,14 @@ impl Socket<'_> {
     pub fn send_results(&mut self, task_id: u32) -> crate::Result<(i32, i64)> {
         let mut err: i32 = 0;
         let mut size: i64 = 0;
-        let res = unsafe {
-            sys::htcsSocketSendResults(&mut self.raw, &mut err, &mut size, task_id)
-        };
+        let res =
+            unsafe { sys::htcsSocketSendResults(&mut self.raw, &mut err, &mut size, task_id) };
         crate::result::check(res)?;
         Ok((err, size))
     }
 
     /// Starts sending `buffer`.
-    pub fn send_start(
-        &mut self,
-        buffer: &[u8],
-        flags: i32,
-    ) -> crate::Result<(u32, sys::Handle)> {
+    pub fn send_start(&mut self, buffer: &[u8], flags: i32) -> crate::Result<(u32, sys::Handle)> {
         let mut task_id: u32 = 0;
         let mut event: sys::Handle = 0;
         let res = unsafe {
@@ -429,17 +393,20 @@ impl Socket<'_> {
     }
 
     /// Starts sending with a size limit.
-    pub fn start_send(
-        &mut self,
-        size: i64,
-        flags: i32,
-    ) -> crate::Result<(u32, sys::Handle, i64)> {
+    pub fn start_send(&mut self, size: i64, flags: i32) -> crate::Result<(u32, sys::Handle, i64)> {
         let mut task_id: u32 = 0;
         let mut event: sys::Handle = 0;
         let mut max_size: i64 = 0;
         // SAFETY: all outputs are writable and the socket is open.
         let res = unsafe {
-            sys::htcsSocketStartSend(&mut self.raw, &mut task_id, &mut event, &mut max_size, size, flags)
+            sys::htcsSocketStartSend(
+                &mut self.raw,
+                &mut task_id,
+                &mut event,
+                &mut max_size,
+                size,
+                flags,
+            )
         };
         crate::result::check(res)?;
         Ok((task_id, event, max_size))

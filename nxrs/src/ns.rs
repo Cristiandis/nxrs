@@ -17,10 +17,10 @@
 //! # Ok::<(), nxrs::Error>(())
 //! ```
 
+use crate::guard::Guard;
 use core::ffi::CStr;
 use core::marker::PhantomData;
 use core::mem;
-use crate::guard::Guard;
 use nxrs_sys as sys;
 
 static NS_OPEN: Guard = Guard::new();
@@ -62,8 +62,7 @@ impl Ns {
     ///
     /// Returns `None` when another [`Ns`] guard is already alive.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !NS_OPEN.acquire()
-        {
+        if !NS_OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `ns` guard.
@@ -111,7 +110,6 @@ impl Ns {
     ) -> crate::Result<(u64, u32)> {
         let mut actual_size: u64 = 0;
         let mut unk: u32 = 0;
-        // writable.
         let res = unsafe {
             sys::nsGetApplicationControlData2(
                 source,
@@ -175,9 +173,7 @@ impl Ns {
     pub fn reset_to_factory_settings_with_platform_region_authentication(
         &self,
     ) -> crate::Result<()> {
-        let res = unsafe {
-            sys::nsResetToFactorySettingsWithPlatformRegionAuthentication()
-        };
+        let res = unsafe { sys::nsResetToFactorySettingsWithPlatformRegionAuthentication() };
         crate::result::check(res)
     }
 
@@ -191,7 +187,6 @@ impl Ns {
     ) -> crate::Result<usize> {
         let count = count_i32(records.len());
         let mut total: sys::s32 = 0;
-        // writable.
         let res = unsafe {
             sys::nsListApplicationRecord(records.as_mut_ptr(), count, entry_offset, &mut total)
         };
@@ -208,11 +203,7 @@ impl Ns {
         let count = count_i32(views.len().min(application_ids.len()));
         // SAFETY: both slices have at least `count` entries.
         let res = unsafe {
-            sys::nsGetApplicationViewDeprecated(
-                views.as_mut_ptr(),
-                application_ids.as_ptr(),
-                count,
-            )
+            sys::nsGetApplicationViewDeprecated(views.as_mut_ptr(), application_ids.as_ptr(), count)
         };
         crate::result::check(res)
     }
@@ -242,9 +233,8 @@ impl Ns {
         storage_id: sys::NcmStorageId,
     ) -> crate::Result<bool> {
         let mut out = false;
-        let res = unsafe {
-            sys::nsIsApplicationEntityMovable(application_id, storage_id, &mut out)
-        };
+        let res =
+            unsafe { sys::nsIsApplicationEntityMovable(application_id, storage_id, &mut out) };
         crate::result::check(res)?;
         Ok(out)
     }
@@ -264,8 +254,8 @@ impl Ns {
         &self,
         application_id: u64,
     ) -> crate::Result<AsyncValue> {
-        request_async_value(|raw| {
-            unsafe { sys::nsRequestApplicationUpdateInfo(raw, application_id) }
+        request_async_value(|raw| unsafe {
+            sys::nsRequestApplicationUpdateInfo(raw, application_id)
         })
     }
 
@@ -331,9 +321,7 @@ impl Ns {
         application_id: u64,
         res: crate::Error,
     ) -> crate::Result<()> {
-        let out = unsafe {
-            sys::nsSetApplicationTerminateResult(application_id, res.raw())
-        };
+        let out = unsafe { sys::nsSetApplicationTerminateResult(application_id, res.raw()) };
         crate::result::check(out)
     }
 
@@ -397,10 +385,7 @@ impl Ns {
     }
 
     /// Returns the total and free storage size for `storage_id`.
-    pub fn get_storage_size(
-        &self,
-        storage_id: sys::NcmStorageId,
-    ) -> crate::Result<(i64, i64)> {
+    pub fn get_storage_size(&self, storage_id: sys::NcmStorageId) -> crate::Result<(i64, i64)> {
         let mut total: i64 = 0;
         let mut free: i64 = 0;
         let res = unsafe { sys::nsGetStorageSize(storage_id, &mut total, &mut free) };
@@ -409,13 +394,8 @@ impl Ns {
     }
 
     /// Requests an update for `application_id`.
-    pub fn request_update_application2(
-        &self,
-        application_id: u64,
-    ) -> crate::Result<AsyncResult> {
-        request_async_result(|raw| {
-            unsafe { sys::nsRequestUpdateApplication2(raw, application_id) }
-        })
+    pub fn request_update_application2(&self, application_id: u64) -> crate::Result<AsyncResult> {
+        request_async_result(|raw| unsafe { sys::nsRequestUpdateApplication2(raw, application_id) })
     }
 
     /// Deletes all user save data for `uid`.
@@ -425,8 +405,7 @@ impl Ns {
         &self,
         uid: sys::AccountUid,
     ) -> crate::Result<DeleteUserSaveDataMonitor<'_>> {
-        let mut raw: sys::NsProgressMonitorForDeleteUserSaveDataAll =
-            unsafe { mem::zeroed() };
+        let mut raw: sys::NsProgressMonitorForDeleteUserSaveDataAll = unsafe { mem::zeroed() };
         let res = unsafe { sys::nsDeleteUserSaveDataAll(&mut raw, uid) };
         crate::result::check(res)?;
         Ok(DeleteUserSaveDataMonitor {
@@ -466,9 +445,7 @@ impl Ns {
         &self,
         uid: sys::AccountUid,
     ) -> crate::Result<()> {
-        let res = unsafe {
-            sys::nsUnregisterNetworkServiceAccountWithUserSaveDataDeletion(uid)
-        };
+        let res = unsafe { sys::nsUnregisterNetworkServiceAccountWithUserSaveDataDeletion(uid) };
         crate::result::check(res)
     }
 
@@ -477,8 +454,8 @@ impl Ns {
         &self,
         application_id: u64,
     ) -> crate::Result<AsyncResult> {
-        request_async_result(|raw| {
-            unsafe { sys::nsRequestDownloadApplicationControlData(raw, application_id) }
+        request_async_result(|raw| unsafe {
+            sys::nsRequestDownloadApplicationControlData(raw, application_id)
         })
     }
 
@@ -487,8 +464,8 @@ impl Ns {
         &self,
         application_id: u64,
     ) -> crate::Result<AsyncResult> {
-        request_async_result(|raw| {
-            unsafe { sys::nsRequestCheckGameCardRegistration(raw, application_id) }
+        request_async_result(|raw| unsafe {
+            sys::nsRequestCheckGameCardRegistration(raw, application_id)
         })
     }
 
@@ -499,20 +476,22 @@ impl Ns {
         uid: sys::AccountUid,
         application_id: u64,
     ) -> crate::Result<AsyncValue> {
-        request_async_value(|raw| {
-            unsafe { sys::nsRequestGameCardRegistrationGoldPoint(raw, uid, application_id) }
+        request_async_value(|raw| unsafe {
+            sys::nsRequestGameCardRegistrationGoldPoint(raw, uid, application_id)
         })
     }
 
     /// Registers a game card for `uid` and `application_id`.
+    ///
+    /// libnx does not know what `unknown` means.
     pub fn request_register_game_card(
         &self,
         uid: sys::AccountUid,
         application_id: u64,
-        inval: i32,
+        unknown: i32,
     ) -> crate::Result<AsyncResult> {
-        request_async_result(|raw| {
-            unsafe { sys::nsRequestRegisterGameCard(raw, uid, application_id, inval) }
+        request_async_result(|raw| unsafe {
+            sys::nsRequestRegisterGameCard(raw, uid, application_id, unknown)
         })
     }
 
@@ -545,13 +524,8 @@ impl Ns {
     ) -> crate::Result<usize> {
         let count = count_i32(application_ids.len());
         let mut total: sys::s32 = 0;
-        // `total` is writable.
         let res = unsafe {
-            sys::nsListApplicationIdOnGameCard(
-                application_ids.as_mut_ptr(),
-                count,
-                &mut total,
-            )
+            sys::nsListApplicationIdOnGameCard(application_ids.as_mut_ptr(), count, &mut total)
         };
         crate::result::check(res)?;
         Ok(total.max(0) as usize)
@@ -572,9 +546,8 @@ impl Ns {
     ) -> crate::Result<Option<u32>> {
         let mut flag = false;
         let mut out: u32 = 0;
-        let res = unsafe {
-            sys::nsIsApplicationUpdateRequested(application_id, &mut flag, &mut out)
-        };
+        let res =
+            unsafe { sys::nsIsApplicationUpdateRequested(application_id, &mut flag, &mut out) };
         crate::result::check(res)?;
         Ok(if flag { Some(out) } else { None })
     }
@@ -587,14 +560,9 @@ impl Ns {
 
     /// Returns whether any application entity is installed for
     /// `application_id`.
-    pub fn is_any_application_entity_installed(
-        &self,
-        application_id: u64,
-    ) -> crate::Result<bool> {
+    pub fn is_any_application_entity_installed(&self, application_id: u64) -> crate::Result<bool> {
         let mut out = false;
-        let res = unsafe {
-            sys::nsIsAnyApplicationEntityInstalled(application_id, &mut out)
-        };
+        let res = unsafe { sys::nsIsAnyApplicationEntityInstalled(application_id, &mut out) };
         crate::result::check(res)?;
         Ok(out)
     }
@@ -605,9 +573,7 @@ impl Ns {
         application_id: u64,
         uid: sys::AccountUid,
     ) -> crate::Result<()> {
-        let res = unsafe {
-            sys::nsCleanupUnavailableAddOnContents(application_id, uid)
-        };
+        let res = unsafe { sys::nsCleanupUnavailableAddOnContents(application_id, uid) };
         crate::result::check(res)
     }
 
@@ -621,7 +587,6 @@ impl Ns {
     ) -> crate::Result<i64> {
         let count = count_i32(storage_ids.len());
         let mut out: i64 = 0;
-        // writable, and the `ns` guard is open.
         let res = unsafe {
             sys::nsEstimateSizeToMove(
                 storage_ids.as_ptr().cast_mut(),
@@ -676,9 +641,8 @@ impl Ns {
         application_id: u64,
     ) -> crate::Result<sys::ErrorContext> {
         let mut context: sys::ErrorContext = unsafe { mem::zeroed() };
-        let res = unsafe {
-            sys::nsGetApplicationViewDownloadErrorContext(application_id, &mut context)
-        };
+        let res =
+            unsafe { sys::nsGetApplicationViewDownloadErrorContext(application_id, &mut context) };
         crate::result::check(res)?;
         Ok(context)
     }
@@ -706,10 +670,8 @@ impl Ns {
         &self,
         application_id: u64,
     ) -> crate::Result<AsyncResult> {
-        request_async_result(|raw| {
-            unsafe {
-                sys::nsRequestDownloadApplicationPrepurchasedRights(raw, application_id)
-            }
+        request_async_result(|raw| unsafe {
+            sys::nsRequestDownloadApplicationPrepurchasedRights(raw, application_id)
         })
     }
 
@@ -767,7 +729,6 @@ impl Ns {
     ) -> crate::Result<usize> {
         let count = count_i32(info.len());
         let mut total: sys::s32 = 0;
-        // writable.
         let res = unsafe {
             sys::nsGetApplicationDeliveryInfo(
                 info.as_mut_ptr(),
@@ -787,7 +748,6 @@ impl Ns {
         info: &sys::NsApplicationDeliveryInfo,
     ) -> crate::Result<bool> {
         let mut out = false;
-        // is open.
         let res = unsafe { sys::nsHasAllContentsToDeliver(info, 1, &mut out) };
         crate::result::check(res)?;
         Ok(out)
@@ -800,10 +760,7 @@ impl Ns {
         info1: &sys::NsApplicationDeliveryInfo,
     ) -> crate::Result<i32> {
         let mut out: sys::s32 = 0;
-        // guard is open.
-        let res = unsafe {
-            sys::nsCompareApplicationDeliveryInfo(info0, 1, info1, 1, &mut out)
-        };
+        let res = unsafe { sys::nsCompareApplicationDeliveryInfo(info0, 1, info1, 1, &mut out) };
         crate::result::check(res)?;
         Ok(out)
     }
@@ -819,10 +776,7 @@ impl Ns {
             Some(info) => (info as *const sys::NsApplicationDeliveryInfo, 1),
             None => (core::ptr::null(), 0),
         };
-        // is writable, and the `ns` guard is open.
-        let res = unsafe {
-            sys::nsCanDeliverApplication(ptr0, count0, info1, 1, &mut out)
-        };
+        let res = unsafe { sys::nsCanDeliverApplication(ptr0, count0, info1, 1, &mut out) };
         crate::result::check(res)?;
         Ok(out)
     }
@@ -838,7 +792,6 @@ impl Ns {
     ) -> crate::Result<usize> {
         let count = count_i32(meta.len());
         let mut total: sys::s32 = 0;
-        // readable, and `total` is writable.
         let res = unsafe {
             sys::nsListContentMetaKeyToDeliverApplication(
                 meta.as_mut_ptr(),
@@ -860,33 +813,17 @@ impl Ns {
         sys_info: &sys::NsSystemDeliveryInfo,
     ) -> crate::Result<bool> {
         let mut out = false;
-        // guard is open.
-        let res = unsafe {
-            sys::nsNeedsSystemUpdateToDeliverApplication(
-                info,
-                1,
-                sys_info,
-                &mut out,
-            )
-        };
+        let res =
+            unsafe { sys::nsNeedsSystemUpdateToDeliverApplication(info, 1, sys_info, &mut out) };
         crate::result::check(res)?;
         Ok(out)
     }
 
     /// Estimates the required size for the content meta keys.
-    pub fn estimate_required_size(
-        &self,
-        meta: &[sys::NcmContentMetaKey],
-    ) -> crate::Result<i64> {
+    pub fn estimate_required_size(&self, meta: &[sys::NcmContentMetaKey]) -> crate::Result<i64> {
         let mut out: i64 = 0;
-        // the `ns` guard is open.
-        let res = unsafe {
-            sys::nsEstimateRequiredSize(
-                meta.as_ptr(),
-                count_i32(meta.len()),
-                &mut out,
-            )
-        };
+        let res =
+            unsafe { sys::nsEstimateRequiredSize(meta.as_ptr(), count_i32(meta.len()), &mut out) };
         crate::result::check(res)?;
         Ok(out)
     }
@@ -900,19 +837,16 @@ impl Ns {
         meta: &[sys::NcmContentMetaKey],
         storage_id: sys::NcmStorageId,
     ) -> crate::Result<AsyncResult> {
-        request_async_result(|raw| {
-            // and the `ns` guard is open.
-            unsafe {
-                sys::nsRequestReceiveApplication(
-                    raw,
-                    addr,
-                    port,
-                    application_id,
-                    meta.as_ptr(),
-                    count_i32(meta.len()),
-                    storage_id,
-                )
-            }
+        request_async_result(|raw| unsafe {
+            sys::nsRequestReceiveApplication(
+                raw,
+                addr,
+                port,
+                application_id,
+                meta.as_ptr(),
+                count_i32(meta.len()),
+                storage_id,
+            )
         })
     }
 
@@ -928,9 +862,7 @@ impl Ns {
         application_id: u64,
     ) -> crate::Result<sys::NsReceiveApplicationProgress> {
         let mut out: sys::NsReceiveApplicationProgress = unsafe { mem::zeroed() };
-        let res = unsafe {
-            sys::nsGetReceiveApplicationProgress(application_id, &mut out)
-        };
+        let res = unsafe { sys::nsGetReceiveApplicationProgress(application_id, &mut out) };
         crate::result::check(res)?;
         Ok(out)
     }
@@ -943,18 +875,15 @@ impl Ns {
         application_id: u64,
         meta: &[sys::NcmContentMetaKey],
     ) -> crate::Result<AsyncResult> {
-        request_async_result(|raw| {
-            // and the `ns` guard is open.
-            unsafe {
-                sys::nsRequestSendApplication(
-                    raw,
-                    addr,
-                    port,
-                    application_id,
-                    meta.as_ptr(),
-                    count_i32(meta.len()),
-                )
-            }
+        request_async_result(|raw| unsafe {
+            sys::nsRequestSendApplication(
+                raw,
+                addr,
+                port,
+                application_id,
+                meta.as_ptr(),
+                count_i32(meta.len()),
+            )
         })
     }
 
@@ -964,9 +893,7 @@ impl Ns {
         application_id: u64,
     ) -> crate::Result<sys::NsSendApplicationProgress> {
         let mut out: sys::NsSendApplicationProgress = unsafe { mem::zeroed() };
-        let res = unsafe {
-            sys::nsGetSendApplicationProgress(application_id, &mut out)
-        };
+        let res = unsafe { sys::nsGetSendApplicationProgress(application_id, &mut out) };
         crate::result::check(res)?;
         Ok(out)
     }
@@ -978,10 +905,7 @@ impl Ns {
         info1: &sys::NsSystemDeliveryInfo,
     ) -> crate::Result<i32> {
         let mut out: sys::s32 = 0;
-        // guard is open.
-        let res = unsafe {
-            sys::nsCompareSystemDeliveryInfo(info0, info1, &mut out)
-        };
+        let res = unsafe { sys::nsCompareSystemDeliveryInfo(info0, info1, &mut out) };
         crate::result::check(res)?;
         Ok(out)
     }
@@ -989,21 +913,22 @@ impl Ns {
     /// Lists not committed content meta entries.
     ///
     /// Returns the total number of output entries.
+    ///
+    /// libnx does not know what `unknown` means.
     pub fn list_not_committed_content_meta(
         &self,
         meta: &mut [sys::NcmContentMetaKey],
         application_id: u64,
-        unk: i32,
+        unknown: i32,
     ) -> crate::Result<usize> {
         let count = count_i32(meta.len());
         let mut total: sys::s32 = 0;
-        // writable, and the `ns` guard is open.
         let res = unsafe {
             sys::nsListNotCommittedContentMeta(
                 meta.as_mut_ptr(),
                 count,
                 application_id,
-                unk,
+                unknown,
                 &mut total,
             )
         };
@@ -1017,7 +942,6 @@ impl Ns {
         info: &[sys::NsApplicationDeliveryInfo],
         out_hash: &mut [u8; 0x20],
     ) -> crate::Result<()> {
-        // for 0x20 bytes, and the `ns` guard is open.
         let res = unsafe {
             sys::nsGetApplicationDeliveryInfoHash(
                 info.as_ptr(),
@@ -1036,9 +960,7 @@ impl Ns {
         application_id: u64,
     ) -> crate::Result<Option<crate::Error>> {
         let mut out: sys::Result = 0;
-        let res = unsafe {
-            sys::nsGetApplicationTerminateResult(application_id, &mut out)
-        };
+        let res = unsafe { sys::nsGetApplicationTerminateResult(application_id, &mut out) };
         crate::result::check(res)?;
         Ok(crate::Error::from_raw(out))
     }
@@ -1055,7 +977,6 @@ impl Ns {
     ) -> crate::Result<usize> {
         let count = count_i32(rights.len());
         let mut total: sys::s32 = 0;
-        // writable, and the `ns` guard is open.
         let res = unsafe {
             sys::nsGetApplicationRightsOnClient(
                 rights.as_mut_ptr(),
@@ -1075,10 +996,8 @@ impl Ns {
         &self,
         application_id: u64,
     ) -> crate::Result<AsyncValue> {
-        request_async_value(|raw| {
-            unsafe {
-                sys::nsRequestNoDownloadRightsErrorResolution(raw, application_id)
-            }
+        request_async_value(|raw| unsafe {
+            sys::nsRequestNoDownloadRightsErrorResolution(raw, application_id)
         })
     }
 
@@ -1087,10 +1006,8 @@ impl Ns {
         &self,
         application_id: u64,
     ) -> crate::Result<AsyncValue> {
-        request_async_value(|raw| {
-            unsafe {
-                sys::nsRequestResolveNoDownloadRightsError(raw, application_id)
-            }
+        request_async_value(|raw| unsafe {
+            sys::nsRequestResolveNoDownloadRightsError(raw, application_id)
         })
     }
 
@@ -1101,9 +1018,7 @@ impl Ns {
         uid: sys::AccountUid,
     ) -> crate::Result<sys::NsPromotionInfo> {
         let mut promotion: sys::NsPromotionInfo = unsafe { mem::zeroed() };
-        let res = unsafe {
-            sys::nsGetPromotionInfo(&mut promotion, application_id, uid)
-        };
+        let res = unsafe { sys::nsGetPromotionInfo(&mut promotion, application_id, uid) };
         crate::result::check(res)?;
         Ok(promotion)
     }
@@ -1122,9 +1037,7 @@ impl Ns {
 
     /// Requests ensuring a download task.
     pub fn request_ensure_download_task(&self) -> crate::Result<AsyncResult> {
-        request_async_result(|raw| {
-            unsafe { sys::nsRequestEnsureDownloadTask(raw) }
-        })
+        request_async_result(|raw| unsafe { sys::nsRequestEnsureDownloadTask(raw) })
     }
 
     /// Lists download task status entries.
@@ -1136,19 +1049,14 @@ impl Ns {
     ) -> crate::Result<usize> {
         let count = count_i32(tasks.len());
         let mut total: sys::s32 = 0;
-        // writable, and the `ns` guard is open.
-        let res = unsafe {
-            sys::nsListDownloadTaskStatus(tasks.as_mut_ptr(), count, &mut total)
-        };
+        let res = unsafe { sys::nsListDownloadTaskStatus(tasks.as_mut_ptr(), count, &mut total) };
         crate::result::check(res)?;
         Ok(total.max(0) as usize)
     }
 
     /// Requests the download task list data.
     pub fn request_download_task_list_data(&self) -> crate::Result<AsyncValue> {
-        request_async_value(|raw| {
-            unsafe { sys::nsRequestDownloadTaskListData(raw) }
-        })
+        request_async_value(|raw| unsafe { sys::nsRequestDownloadTaskListData(raw) })
     }
 
     /// Tries to commit the current application download task.
@@ -1181,9 +1089,7 @@ impl Ns {
         application_id: u64,
     ) -> crate::Result<sys::NsApplicationOccupiedSize> {
         let mut out: sys::NsApplicationOccupiedSize = unsafe { mem::zeroed() };
-        let res = unsafe {
-            sys::nsCalculateApplicationOccupiedSize(application_id, &mut out)
-        };
+        let res = unsafe { sys::nsCalculateApplicationOccupiedSize(application_id, &mut out) };
         crate::result::check(res)?;
         Ok(out)
     }
@@ -1213,9 +1119,7 @@ impl Ns {
     /// Counts application content meta entries.
     pub fn count_application_content_meta(&self, application_id: u64) -> crate::Result<i32> {
         let mut out: sys::s32 = 0;
-        let res = unsafe {
-            sys::nsCountApplicationContentMeta(application_id, &mut out)
-        };
+        let res = unsafe { sys::nsCountApplicationContentMeta(application_id, &mut out) };
         crate::result::check(res)?;
         Ok(out)
     }
@@ -1231,7 +1135,6 @@ impl Ns {
     ) -> crate::Result<usize> {
         let count = count_i32(list.len());
         let mut total: sys::s32 = 0;
-        // writable, and the `ns` guard is open.
         let res = unsafe {
             sys::nsListApplicationContentMetaStatus(
                 application_id,
@@ -1255,23 +1158,17 @@ impl Ns {
 
     /// Requests linking a device to `uid`.
     pub fn request_link_device(&self, uid: sys::AccountUid) -> crate::Result<AsyncResult> {
-        request_async_result(|raw| {
-            unsafe { sys::nsRequestLinkDevice(raw, uid) }
-        })
+        request_async_result(|raw| unsafe { sys::nsRequestLinkDevice(raw, uid) })
     }
 
     /// Requests a rights sync.
     pub fn request_sync_rights(&self) -> crate::Result<AsyncResult> {
-        request_async_result(|raw| {
-            unsafe { sys::nsRequestSyncRights(raw) }
-        })
+        request_async_result(|raw| unsafe { sys::nsRequestSyncRights(raw) })
     }
 
     /// Requests unlinking a device from `uid`.
     pub fn request_unlink_device(&self, uid: sys::AccountUid) -> crate::Result<AsyncResult> {
-        request_async_result(|raw| {
-            unsafe { sys::nsRequestUnlinkDevice(raw, uid) }
-        })
+        request_async_result(|raw| unsafe { sys::nsRequestUnlinkDevice(raw, uid) })
     }
 }
 
@@ -1312,10 +1209,7 @@ impl DeleteUserSaveDataMonitor<'_> {
     pub fn is_finished(&mut self) -> crate::Result<bool> {
         let mut out = false;
         let res = unsafe {
-            sys::nsProgressMonitorForDeleteUserSaveDataAllIsFinished(
-                &mut self.raw,
-                &mut out,
-            )
+            sys::nsProgressMonitorForDeleteUserSaveDataAllIsFinished(&mut self.raw, &mut out)
         };
         crate::result::check(res)?;
         Ok(out)
@@ -1324,21 +1218,15 @@ impl DeleteUserSaveDataMonitor<'_> {
     /// Returns the operation result when it is finished.
     pub fn get_result(&mut self) -> crate::Result<()> {
         // SAFETY: the monitor is open.
-        let res = unsafe {
-            sys::nsProgressMonitorForDeleteUserSaveDataAllGetResult(&mut self.raw)
-        };
+        let res = unsafe { sys::nsProgressMonitorForDeleteUserSaveDataAllGetResult(&mut self.raw) };
         crate::result::check(res)
     }
 
     /// Gets the progress of the operation.
     pub fn get_progress(&mut self) -> crate::Result<sys::NsProgressForDeleteUserSaveDataAll> {
-        let mut progress: sys::NsProgressForDeleteUserSaveDataAll =
-            unsafe { mem::zeroed() };
+        let mut progress: sys::NsProgressForDeleteUserSaveDataAll = unsafe { mem::zeroed() };
         let res = unsafe {
-            sys::nsProgressMonitorForDeleteUserSaveDataAllGetProgress(
-                &mut self.raw,
-                &mut progress,
-            )
+            sys::nsProgressMonitorForDeleteUserSaveDataAllGetProgress(&mut self.raw, &mut progress)
         };
         crate::result::check(res)?;
         Ok(progress)
@@ -1349,9 +1237,7 @@ impl Drop for DeleteUserSaveDataMonitor<'_> {
     fn drop(&mut self) {
         // SAFETY: this monitor was opened by `delete_user_save_data_all` and
         // is owned here.
-        let _ = unsafe {
-            sys::nsProgressMonitorForDeleteUserSaveDataAllClose(&mut self.raw)
-        };
+        let _ = unsafe { sys::nsProgressMonitorForDeleteUserSaveDataAllClose(&mut self.raw) };
     }
 }
 
@@ -1382,9 +1268,7 @@ impl AsyncResult {
     /// Gets the error context from the operation.
     pub fn error_context(&mut self) -> crate::Result<sys::ErrorContext> {
         let mut context: sys::ErrorContext = unsafe { mem::zeroed() };
-        let res = unsafe {
-            sys::asyncResultGetErrorContext(&mut self.raw, &mut context)
-        };
+        let res = unsafe { sys::asyncResultGetErrorContext(&mut self.raw, &mut context) };
         crate::result::check(res)?;
         Ok(context)
     }
@@ -1422,10 +1306,8 @@ impl AsyncValue {
 
     /// Gets the value into `buffer`.
     pub fn get(&mut self, buffer: &mut [u8]) -> crate::Result<()> {
-        // is open.
-        let res = unsafe {
-            sys::asyncValueGet(&mut self.raw, buffer.as_mut_ptr().cast(), buffer.len())
-        };
+        let res =
+            unsafe { sys::asyncValueGet(&mut self.raw, buffer.as_mut_ptr().cast(), buffer.len()) };
         crate::result::check(res)
     }
 
@@ -1438,9 +1320,7 @@ impl AsyncValue {
     /// Gets the error context from the operation.
     pub fn error_context(&mut self) -> crate::Result<sys::ErrorContext> {
         let mut context: sys::ErrorContext = unsafe { mem::zeroed() };
-        let res = unsafe {
-            sys::asyncValueGetErrorContext(&mut self.raw, &mut context)
-        };
+        let res = unsafe { sys::asyncValueGetErrorContext(&mut self.raw, &mut context) };
         crate::result::check(res)?;
         Ok(context)
     }
@@ -1466,8 +1346,7 @@ impl Nsvm {
     ///
     /// Returns `None` when another [`Nsvm`] guard is already alive.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !NSVM_OPEN.acquire()
-        {
+        if !NSVM_OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `ns:vm` guard.
@@ -1516,8 +1395,7 @@ impl Nsdev {
     ///
     /// Returns `None` when another [`Nsdev`] guard is already alive.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !NSDEV_OPEN.acquire()
-        {
+        if !NSDEV_OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `ns:dev` guard.
@@ -1536,10 +1414,7 @@ impl Nsdev {
         flags: u32,
     ) -> crate::Result<u64> {
         let mut pid: u64 = 0;
-        // `ns:dev` guard is open.
-        let res = unsafe {
-            sys::nsdevLaunchProgram(&mut pid, properties, flags)
-        };
+        let res = unsafe { sys::nsdevLaunchProgram(&mut pid, properties, flags) };
         crate::result::check(res)?;
         Ok(pid)
     }
@@ -1576,13 +1451,8 @@ impl Nsdev {
         path: &CStr,
     ) -> crate::Result<sys::NsLaunchProperties> {
         let mut out: sys::NsLaunchProperties = unsafe { mem::zeroed() };
-        // `ns:dev` guard is open.
         let res = unsafe {
-            sys::nsdevPrepareLaunchProgramFromHost(
-                &mut out,
-                path.as_ptr(),
-                path.to_bytes().len(),
-            )
+            sys::nsdevPrepareLaunchProgramFromHost(&mut out, path.as_ptr(), path.to_bytes().len())
         };
         crate::result::check(res)?;
         Ok(out)
@@ -1595,25 +1465,14 @@ impl Nsdev {
         flags: u32,
     ) -> crate::Result<u64> {
         let mut pid: u64 = 0;
-        let res = unsafe {
-            sys::nsdevLaunchApplicationForDevelop(
-                &mut pid,
-                application_id,
-                flags,
-            )
-        };
+        let res = unsafe { sys::nsdevLaunchApplicationForDevelop(&mut pid, application_id, flags) };
         crate::result::check(res)?;
         Ok(pid)
     }
 
     /// Launches an application from a host path.
-    pub fn launch_application_from_host(
-        &self,
-        path: &CStr,
-        flags: u32,
-    ) -> crate::Result<u64> {
+    pub fn launch_application_from_host(&self, path: &CStr, flags: u32) -> crate::Result<u64> {
         let mut pid: u64 = 0;
-        // `ns:dev` guard is open.
         let res = unsafe {
             sys::nsdevLaunchApplicationFromHost(
                 &mut pid,
@@ -1659,9 +1518,7 @@ impl Nsdev {
     /// Gets the running application process id for development.
     pub fn get_running_application_process_id_for_develop(&self) -> crate::Result<u64> {
         let mut pid: u64 = 0;
-        let res = unsafe {
-            sys::nsdevGetRunningApplicationProcessIdForDevelop(&mut pid)
-        };
+        let res = unsafe { sys::nsdevGetRunningApplicationProcessIdForDevelop(&mut pid) };
         crate::result::check(res)?;
         Ok(pid)
     }
@@ -1672,9 +1529,7 @@ impl Nsdev {
         can_be_active: bool,
     ) -> crate::Result<()> {
         let res = unsafe {
-            sys::nsdevSetCurrentApplicationRightsEnvironmentCanBeActiveForDevelop(
-                can_be_active,
-            )
+            sys::nsdevSetCurrentApplicationRightsEnvironmentCanBeActiveForDevelop(can_be_active)
         };
         crate::result::check(res)
     }
@@ -1700,8 +1555,7 @@ impl Nssu {
     ///
     /// Returns `None` when another [`Nssu`] guard is already alive.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !NSSU_OPEN.acquire()
-        {
+        if !NSSU_OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `ns:su` guard.
@@ -1792,18 +1646,13 @@ impl Nssu {
         port: u16,
         info: &mut sys::NsSystemDeliveryInfo,
     ) -> crate::Result<AsyncResult> {
-        request_async_result(|raw| {
-            // `ns:su` guard is open.
-            unsafe {
-                sys::nssuRequestSendSystemUpdate(raw, addr, port, info)
-            }
+        request_async_result(|raw| unsafe {
+            sys::nssuRequestSendSystemUpdate(raw, addr, port, info)
         })
     }
 
     /// Gets the send system update progress.
-    pub fn get_send_system_update_progress(
-        &self,
-    ) -> crate::Result<sys::NsSystemUpdateProgress> {
+    pub fn get_send_system_update_progress(&self) -> crate::Result<sys::NsSystemUpdateProgress> {
         let mut out: sys::NsSystemUpdateProgress = unsafe { mem::zeroed() };
         let res = unsafe { sys::nssuGetSendSystemUpdateProgress(&mut out) };
         crate::result::check(res)?;
@@ -1838,24 +1687,22 @@ impl SystemUpdateControl<'_> {
 
     /// Requests a check for the latest update.
     pub fn request_check_latest_update(&mut self) -> crate::Result<AsyncValue> {
-        request_async_value(|raw| {
-            unsafe { sys::nssuControlRequestCheckLatestUpdate(&mut self.raw, raw) }
+        request_async_value(|raw| unsafe {
+            sys::nssuControlRequestCheckLatestUpdate(&mut self.raw, raw)
         })
     }
 
     /// Requests a download of the latest update.
     pub fn request_download_latest_update(&mut self) -> crate::Result<AsyncResult> {
-        request_async_result(|raw| {
-            unsafe { sys::nssuControlRequestDownloadLatestUpdate(&mut self.raw, raw) }
+        request_async_result(|raw| unsafe {
+            sys::nssuControlRequestDownloadLatestUpdate(&mut self.raw, raw)
         })
     }
 
     /// Gets the download progress.
     pub fn get_download_progress(&mut self) -> crate::Result<sys::NsSystemUpdateProgress> {
         let mut out: sys::NsSystemUpdateProgress = unsafe { mem::zeroed() };
-        let res = unsafe {
-            sys::nssuControlGetDownloadProgress(&mut self.raw, &mut out)
-        };
+        let res = unsafe { sys::nssuControlGetDownloadProgress(&mut self.raw, &mut out) };
         crate::result::check(res)?;
         Ok(out)
     }
@@ -1868,8 +1715,8 @@ impl SystemUpdateControl<'_> {
 
     /// Requests preparing a card update.
     pub fn request_prepare_card_update(&mut self) -> crate::Result<AsyncResult> {
-        request_async_result(|raw| {
-            unsafe { sys::nssuControlRequestPrepareCardUpdate(&mut self.raw, raw) }
+        request_async_result(|raw| unsafe {
+            sys::nssuControlRequestPrepareCardUpdate(&mut self.raw, raw)
         })
     }
 
@@ -1878,9 +1725,7 @@ impl SystemUpdateControl<'_> {
         &mut self,
     ) -> crate::Result<sys::NsSystemUpdateProgress> {
         let mut out: sys::NsSystemUpdateProgress = unsafe { mem::zeroed() };
-        let res = unsafe {
-            sys::nssuControlGetPrepareCardUpdateProgress(&mut self.raw, &mut out)
-        };
+        let res = unsafe { sys::nssuControlGetPrepareCardUpdateProgress(&mut self.raw, &mut out) };
         crate::result::check(res)?;
         Ok(out)
     }
@@ -1888,9 +1733,7 @@ impl SystemUpdateControl<'_> {
     /// Returns whether a card update was prepared.
     pub fn has_prepared_card_update(&mut self) -> crate::Result<bool> {
         let mut out = false;
-        let res = unsafe {
-            sys::nssuControlHasPreparedCardUpdate(&mut self.raw, &mut out)
-        };
+        let res = unsafe { sys::nssuControlHasPreparedCardUpdate(&mut self.raw, &mut out) };
         crate::result::check(res)?;
         Ok(out)
     }
@@ -1904,13 +1747,8 @@ impl SystemUpdateControl<'_> {
     /// Gets the size of downloaded EULA data at `path`.
     pub fn get_downloaded_eula_data_size(&mut self, path: &CStr) -> crate::Result<u64> {
         let mut filesize: u64 = 0;
-        // the control session is open.
         let res = unsafe {
-            sys::nssuControlGetDownloadedEulaDataSize(
-                &mut self.raw,
-                path.as_ptr(),
-                &mut filesize,
-            )
+            sys::nssuControlGetDownloadedEulaDataSize(&mut self.raw, path.as_ptr(), &mut filesize)
         };
         crate::result::check(res)?;
         Ok(filesize)
@@ -1925,8 +1763,6 @@ impl SystemUpdateControl<'_> {
         buffer: &mut [u8],
     ) -> crate::Result<u64> {
         let mut filesize: u64 = 0;
-        // writable, `path` is a valid C string, and the control session is
-        // open.
         let res = unsafe {
             sys::nssuControlGetDownloadedEulaData(
                 &mut self.raw,
@@ -1956,12 +1792,8 @@ impl SystemUpdateControl<'_> {
     }
 
     /// Gets the size of prepared card update EULA data at `path`.
-    pub fn get_prepared_card_update_eula_data_size(
-        &mut self,
-        path: &CStr,
-    ) -> crate::Result<u64> {
+    pub fn get_prepared_card_update_eula_data_size(&mut self, path: &CStr) -> crate::Result<u64> {
         let mut filesize: u64 = 0;
-        // the control session is open.
         let res = unsafe {
             sys::nssuControlGetPreparedCardUpdateEulaDataSize(
                 &mut self.raw,
@@ -1982,8 +1814,6 @@ impl SystemUpdateControl<'_> {
         buffer: &mut [u8],
     ) -> crate::Result<u64> {
         let mut filesize: u64 = 0;
-        // writable, `path` is a valid C string, and the control session is
-        // open.
         let res = unsafe {
             sys::nssuControlGetPreparedCardUpdateEulaData(
                 &mut self.raw,
@@ -2027,26 +1857,15 @@ impl SystemUpdateControl<'_> {
         port: u16,
         info: &mut sys::NsSystemDeliveryInfo,
     ) -> crate::Result<AsyncResult> {
-        request_async_result(|raw| {
-            // session is open.
-            unsafe {
-                sys::nssuControlRequestReceiveSystemUpdate(
-                    &mut self.raw,
-                    raw,
-                    addr,
-                    port,
-                    info,
-                )
-            }
+        request_async_result(|raw| unsafe {
+            sys::nssuControlRequestReceiveSystemUpdate(&mut self.raw, raw, addr, port, info)
         })
     }
 
     /// Gets the receive progress.
     pub fn get_receive_progress(&mut self) -> crate::Result<sys::NsSystemUpdateProgress> {
         let mut out: sys::NsSystemUpdateProgress = unsafe { mem::zeroed() };
-        let res = unsafe {
-            sys::nssuControlGetReceiveProgress(&mut self.raw, &mut out)
-        };
+        let res = unsafe { sys::nssuControlGetReceiveProgress(&mut self.raw, &mut out) };
         crate::result::check(res)?;
         Ok(out)
     }
@@ -2060,13 +1879,8 @@ impl SystemUpdateControl<'_> {
     /// Gets the size of received EULA data at `path`.
     pub fn get_received_eula_data_size(&mut self, path: &CStr) -> crate::Result<u64> {
         let mut filesize: u64 = 0;
-        // the control session is open.
         let res = unsafe {
-            sys::nssuControlGetReceivedEulaDataSize(
-                &mut self.raw,
-                path.as_ptr(),
-                &mut filesize,
-            )
+            sys::nssuControlGetReceivedEulaDataSize(&mut self.raw, path.as_ptr(), &mut filesize)
         };
         crate::result::check(res)?;
         Ok(filesize)
@@ -2075,14 +1889,8 @@ impl SystemUpdateControl<'_> {
     /// Gets received EULA data at `path` into `buffer`.
     ///
     /// Returns the file size.
-    pub fn get_received_eula_data(
-        &mut self,
-        path: &CStr,
-        buffer: &mut [u8],
-    ) -> crate::Result<u64> {
+    pub fn get_received_eula_data(&mut self, path: &CStr, buffer: &mut [u8]) -> crate::Result<u64> {
         let mut filesize: u64 = 0;
-        // writable, `path` is a valid C string, and the control session is
-        // open.
         let res = unsafe {
             sys::nssuControlGetReceivedEulaData(
                 &mut self.raw,
@@ -2106,13 +1914,8 @@ impl SystemUpdateControl<'_> {
     pub fn request_check_latest_update_includes_rebootless_update(
         &mut self,
     ) -> crate::Result<AsyncValue> {
-        request_async_value(|raw| {
-            unsafe {
-                sys::nssuControlRequestCheckLatestUpdateIncludesRebootlessUpdate(
-                    &mut self.raw,
-                    raw,
-                )
-            }
+        request_async_value(|raw| unsafe {
+            sys::nssuControlRequestCheckLatestUpdateIncludesRebootlessUpdate(&mut self.raw, raw)
         })
     }
 }
@@ -2227,21 +2030,6 @@ pub fn read_only_application_record_interface() -> crate::Result<sys::Service> {
     Ok(srv)
 }
 
-/// Returns the raw `ns:dev` service session.
-pub fn nsdev_service_session() -> *mut sys::Service {
-    unsafe { sys::nsdevGetServiceSession() }
-}
-
-/// Returns the raw `ns:su` service session.
-pub fn nssu_service_session() -> *mut sys::Service {
-    unsafe { sys::nssuGetServiceSession() }
-}
-
-/// Returns the raw `ns:vm` service session.
-pub fn nsvm_service_session() -> *mut sys::Service {
-    unsafe { sys::nsvmGetServiceSession() }
-}
-
 impl AsyncValue {
     /// Lists application icon data.
     pub fn list_application_icon(
@@ -2286,109 +2074,243 @@ impl AsyncValue {
     }
 }
 
-/// Cancels a progress async result.
-pub fn progress_async_result_cancel(result: &mut sys::NsProgressAsyncResult) -> crate::Result<()> {
-    let res = unsafe { sys::nsProgressAsyncResultCancel(result) };
-    crate::result::check(res)
-}
+impl Nsdev {
+    /// Returns the raw `ns:dev` service session.
+    pub fn service_session(&self) -> *mut sys::Service {
+        unsafe { sys::nsdevGetServiceSession() }
+    }
 
-/// Closes a progress async result.
-pub fn progress_async_result_close(result: &mut sys::NsProgressAsyncResult) {
-    unsafe {
-        sys::nsProgressAsyncResultClose(result);
+    /// Gets the shell event.
+    ///
+    /// Calls `nsdevGetShellEvent`.
+    pub fn shell_event(&self) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::nsdevGetShellEvent(&mut out_event) };
+        crate::result::check(res)?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(out_event) })
     }
 }
 
-/// Gets a progress async result.
-pub fn progress_async_result_get(result: &mut sys::NsProgressAsyncResult) -> crate::Result<()> {
-    let res = unsafe { sys::nsProgressAsyncResultGet(result) };
-    crate::result::check(res)
+impl Nssu {
+    /// Returns the raw `ns:su` service session.
+    pub fn service_session(&self) -> *mut sys::Service {
+        unsafe { sys::nssuGetServiceSession() }
+    }
+
+    /// Gets an Event which can be signaled by `nssuNotifySystemUpdateForContentDelivery`.
+    ///
+    /// Calls `nssuGetSystemUpdateNotificationEventForContentDelivery`.
+    pub fn system_update_notification_event_for_content_delivery(
+        &self,
+    ) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+        let res =
+            unsafe { sys::nssuGetSystemUpdateNotificationEventForContentDelivery(&mut out_event) };
+        crate::result::check(res)?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(out_event) })
+    }
 }
 
-/// Gets the detail result of a progress async result.
-pub fn progress_async_result_get_detail_result(
-    result: &mut sys::NsProgressAsyncResult,
-) -> crate::Result<()> {
-    let res = unsafe { sys::nsProgressAsyncResultGetDetailResult(result) };
-    crate::result::check(res)
+impl Nsvm {
+    /// Returns the raw `ns:vm` service session.
+    pub fn service_session(&self) -> *mut sys::Service {
+        unsafe { sys::nsvmGetServiceSession() }
+    }
 }
 
-/// Gets the error context of a progress async result.
-pub fn progress_async_result_get_error_context(
-    result: &mut sys::NsProgressAsyncResult,
-    context: &mut sys::ErrorContext,
-) -> crate::Result<()> {
-    // SAFETY: both pointers are valid.
-    let res = unsafe { sys::nsProgressAsyncResultGetErrorContext(result, context) };
-    crate::result::check(res)
+impl Ns {
+    /// Gets the application record update system event.
+    ///
+    /// Calls `nsGetApplicationRecordUpdateSystemEvent`.
+    pub fn application_record_update_system_event(&self) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::nsGetApplicationRecordUpdateSystemEvent(&mut out_event) };
+        crate::result::check(res)?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(out_event) })
+    }
+
+    /// Gets the game card mount failure event.
+    ///
+    /// Only available on 3.0.0+.
+    ///
+    /// Calls `nsGetGameCardMountFailureEvent`.
+    pub fn game_card_mount_failure_event(&self) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::nsGetGameCardMountFailureEvent(&mut out_event) };
+        crate::result::check(res)?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(out_event) })
+    }
+
+    /// Gets the game card update detection event.
+    ///
+    /// Calls `nsGetGameCardUpdateDetectionEvent`.
+    pub fn game_card_update_detection_event(&self) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::nsGetGameCardUpdateDetectionEvent(&mut out_event) };
+        crate::result::check(res)?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(out_event) })
+    }
+
+    /// Gets the sd card mount status changed event.
+    ///
+    /// Calls `nsGetSdCardMountStatusChangedEvent`.
+    pub fn sd_card_mount_status_changed_event(&self) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::nsGetSdCardMountStatusChangedEvent(&mut out_event) };
+        crate::result::check(res)?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(out_event) })
+    }
 }
 
-/// Gets the progress data of a progress async result.
-pub fn progress_async_result_get_progress(
-    result: &mut sys::NsProgressAsyncResult,
-    buffer: &mut [u8],
-) -> crate::Result<()> {
-    let res = unsafe {
-        sys::nsProgressAsyncResultGetProgress(result, buffer.as_mut_ptr().cast(), buffer.len())
-    };
-    crate::result::check(res)
+impl DeleteUserSaveDataMonitor<'_> {
+    /// Gets the system event.
+    ///
+    /// Calls `nsProgressMonitorForDeleteUserSaveDataAllGetSystemEvent`.
+    pub fn system_event(&mut self) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+        let res = unsafe {
+            sys::nsProgressMonitorForDeleteUserSaveDataAllGetSystemEvent(
+                &mut self.raw,
+                &mut out_event,
+            )
+        };
+        crate::result::check(res)?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(out_event) })
+    }
 }
 
-/// Waits for a progress async result.
-pub fn progress_async_result_wait(
-    result: &mut sys::NsProgressAsyncResult,
-    timeout: u64,
-) -> crate::Result<()> {
-    let res = unsafe { sys::nsProgressAsyncResultWait(result, timeout) };
-    crate::result::check(res)
+/// A running verification that reports its progress.
+///
+/// Get one from [`Ns::request_verify_application`] or
+/// [`Ns::request_verify_add_on_contents_rights`]. Dropping it calls
+/// `nsProgressAsyncResultClose`.
+pub struct ProgressAsyncResult {
+    raw: sys::NsProgressAsyncResult,
 }
 
-/// Verifies add-on contents rights.
-pub fn request_verify_add_on_contents_rights(
-    result: &mut sys::NsProgressAsyncResult,
-    application_id: u64,
-) -> crate::Result<()> {
-    let res = unsafe { sys::nsRequestVerifyAddOnContentsRights(result, application_id) };
-    crate::result::check(res)
+impl ProgressAsyncResult {
+    /// Cancels a progress async result.
+    pub fn cancel(&mut self) -> crate::Result<()> {
+        let res = unsafe { sys::nsProgressAsyncResultCancel(&mut self.raw) };
+        crate::result::check(res)
+    }
+
+    /// Gets a progress async result.
+    pub fn result(&mut self) -> crate::Result<()> {
+        let res = unsafe { sys::nsProgressAsyncResultGet(&mut self.raw) };
+        crate::result::check(res)
+    }
+
+    /// Gets the detail result of a progress async result.
+    pub fn detail_result(&mut self) -> crate::Result<()> {
+        let res = unsafe { sys::nsProgressAsyncResultGetDetailResult(&mut self.raw) };
+        crate::result::check(res)
+    }
+
+    /// Gets the error context of a progress async result.
+    pub fn error_context(&mut self) -> crate::Result<sys::ErrorContext> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut context: sys::ErrorContext = unsafe { core::mem::zeroed() };
+        // SAFETY: both pointers are valid.
+        let res = unsafe { sys::nsProgressAsyncResultGetErrorContext(&mut self.raw, &mut context) };
+        crate::result::check(res)?;
+        Ok(context)
+    }
+
+    /// Gets the progress data of a progress async result.
+    pub fn progress(&mut self, buffer: &mut [u8]) -> crate::Result<()> {
+        let res = unsafe {
+            sys::nsProgressAsyncResultGetProgress(
+                &mut self.raw,
+                buffer.as_mut_ptr().cast(),
+                buffer.len(),
+            )
+        };
+        crate::result::check(res)
+    }
+
+    /// Waits for a progress async result.
+    pub fn wait(&mut self, timeout: u64) -> crate::Result<()> {
+        let res = unsafe { sys::nsProgressAsyncResultWait(&mut self.raw, timeout) };
+        crate::result::check(res)
+    }
 }
 
-/// Verifies an application.
-pub fn request_verify_application(
-    result: &mut sys::NsProgressAsyncResult,
-    application_id: u64,
-    unk: u32,
-    buffer: &mut [u8],
-) -> crate::Result<()> {
-    let res = unsafe {
-        sys::nsRequestVerifyApplication(result, application_id, unk, buffer.as_mut_ptr().cast(), buffer.len())
-    };
-    crate::result::check(res)
+impl Drop for ProgressAsyncResult {
+    fn drop(&mut self) {
+        // SAFETY: this value owns the session.
+        unsafe { sys::nsProgressAsyncResultClose(&mut self.raw) };
+    }
 }
-pub fn ns_get_application_record_update_system_event(out_event: &mut sys::Event) -> crate::Result<()> {
-    let res = unsafe { sys::nsGetApplicationRecordUpdateSystemEvent(out_event) };
-    crate::result::check(res)
-}
-pub fn ns_get_game_card_mount_failure_event(out_event: &mut sys::Event) -> crate::Result<()> {
-    let res = unsafe { sys::nsGetGameCardMountFailureEvent(out_event) };
-    crate::result::check(res)
-}
-pub fn ns_get_game_card_update_detection_event(out_event: &mut sys::Event) -> crate::Result<()> {
-    let res = unsafe { sys::nsGetGameCardUpdateDetectionEvent(out_event) };
-    crate::result::check(res)
-}
-pub fn ns_get_sd_card_mount_status_changed_event(out_event: &mut sys::Event) -> crate::Result<()> {
-    let res = unsafe { sys::nsGetSdCardMountStatusChangedEvent(out_event) };
-    crate::result::check(res)
-}
-pub fn ns_progress_monitor_for_delete_user_save_data_all_get_system_event(p: &mut sys::NsProgressMonitorForDeleteUserSaveDataAll, out_event: &mut sys::Event) -> crate::Result<()> {
-    let res = unsafe { sys::nsProgressMonitorForDeleteUserSaveDataAllGetSystemEvent(p, out_event) };
-    crate::result::check(res)
-}
-pub fn nsdev_get_shell_event(out_event: &mut sys::Event) -> crate::Result<()> {
-    let res = unsafe { sys::nsdevGetShellEvent(out_event) };
-    crate::result::check(res)
-}
-pub fn nssu_get_system_update_notification_event_for_content_delivery(out_event: &mut sys::Event) -> crate::Result<()> {
-    let res = unsafe { sys::nssuGetSystemUpdateNotificationEventForContentDelivery(out_event) };
-    crate::result::check(res)
+
+impl Ns {
+    /// Starts verifying the rights of an application's add-on contents.
+    ///
+    /// Only available on 3.0.0-9.2.0.
+    ///
+    /// Calls `nsRequestVerifyAddOnContentsRights`.
+    pub fn request_verify_add_on_contents_rights(
+        &self,
+        application_id: u64,
+    ) -> crate::Result<ProgressAsyncResult> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut raw: sys::NsProgressAsyncResult = unsafe { mem::zeroed() };
+        // SAFETY: `raw` is writable and the ns service is open.
+        let res = unsafe { sys::nsRequestVerifyAddOnContentsRights(&mut raw, application_id) };
+        crate::result::check(res)?;
+        Ok(ProgressAsyncResult { raw })
+    }
+
+    /// Starts verifying an installed application.
+    ///
+    /// `flags` is unknown to libnx; the Home Menu passes 7. The service keeps
+    /// using `work` while it verifies, so the memory must live forever; see
+    /// [`crate::pages`]. The Home Menu passes 0x100000 bytes.
+    ///
+    /// Calls `nsRequestVerifyApplication`.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the address or length of `work` is not a multiple of 4096.
+    pub fn request_verify_application(
+        &self,
+        application_id: u64,
+        flags: u32,
+        work: &'static mut [u8],
+    ) -> crate::Result<ProgressAsyncResult> {
+        let page = crate::pages::PAGE_SIZE;
+        assert!(
+            work.as_ptr() as usize % page == 0 && work.len() % page == 0,
+            "the work buffer must consist of whole pages"
+        );
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut raw: sys::NsProgressAsyncResult = unsafe { mem::zeroed() };
+        // SAFETY: `work` is page aligned and this call has the only reference
+        // to it for the rest of the program.
+        let res = unsafe {
+            sys::nsRequestVerifyApplication(
+                &mut raw,
+                application_id,
+                flags,
+                work.as_mut_ptr().cast(),
+                work.len(),
+            )
+        };
+        crate::result::check(res)?;
+        Ok(ProgressAsyncResult { raw })
+    }
 }

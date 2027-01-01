@@ -24,9 +24,7 @@ use nxrs_sys as sys;
 /// which updates fallback data inside `nacp`. The returned entry is a copy
 /// and does not borrow `nacp`. Returns `Ok(None)` when libnx finds no entry
 /// or the entry is empty.
-pub fn language_entry(
-    nacp: &mut sys::NacpStruct,
-) -> crate::Result<Option<sys::NacpLanguageEntry>> {
+pub fn language_entry(nacp: &mut sys::NacpStruct) -> crate::Result<Option<sys::NacpLanguageEntry>> {
     let mut ptr: *mut sys::NacpLanguageEntry = core::ptr::null_mut();
     // SAFETY: `nacp` is a valid mutable NACP and `ptr` is a writable out
     // pointer.

@@ -14,9 +14,9 @@
 //! # Ok::<(), nxrs::Error>(())
 //! ```
 
+use crate::guard::Guard;
 use core::marker::PhantomData;
 use core::mem;
-use crate::guard::Guard;
 use nxrs_sys as sys;
 
 static OPEN: Guard = Guard::new();
@@ -29,17 +29,10 @@ impl ServiceType {
     pub const APPLICATION: sys::AccountServiceType =
         sys::AccountServiceType_AccountServiceType_Application;
     /// The system service (`acc:u1`).
-    pub const SYSTEM: sys::AccountServiceType =
-        sys::AccountServiceType_AccountServiceType_System;
+    pub const SYSTEM: sys::AccountServiceType = sys::AccountServiceType_AccountServiceType_System;
     /// The administrator service (`acc:su`).
     pub const ADMINISTRATOR: sys::AccountServiceType =
         sys::AccountServiceType_AccountServiceType_Administrator;
-}
-
-/// Returns whether `uid` is valid and non-zero.
-pub fn account_uid_is_valid(uid: &sys::AccountUid) -> bool {
-    // SAFETY: `uid` is a valid libnx struct.
-    unsafe { sys::nxrs_inline_accountUidIsValid(uid) }
 }
 
 /// An exclusive guard for the selected `acc:*` service.
@@ -52,8 +45,7 @@ impl Account {
     ///
     /// Returns `None` when another [`Account`] guard is already alive.
     pub fn open(service_type: sys::AccountServiceType) -> crate::Result<Option<Self>> {
-        if !OPEN.acquire()
-        {
+        if !OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only account guard.
@@ -79,10 +71,7 @@ impl Account {
     pub fn list_all_users(&self, uids: &mut [sys::AccountUid]) -> crate::Result<usize> {
         let max = uids.len().min(8).min(sys::s32::MAX as usize) as sys::s32;
         let mut total: sys::s32 = 0;
-        // writable.
-        let res = unsafe {
-            sys::accountListAllUsers(uids.as_mut_ptr(), max, &mut total)
-        };
+        let res = unsafe { sys::accountListAllUsers(uids.as_mut_ptr(), max, &mut total) };
         crate::result::check(res)?;
         Ok(total.max(0) as usize)
     }
@@ -158,12 +147,9 @@ pub struct Profile<'a> {
 impl Profile<'_> {
     /// Gets the user data and profile base for this profile.
     pub fn get(&mut self) -> crate::Result<(sys::AccountUserData, sys::AccountProfileBase)> {
-        // structs.
         let mut userdata: sys::AccountUserData = unsafe { mem::zeroed() };
         let mut profilebase: sys::AccountProfileBase = unsafe { mem::zeroed() };
-        let res = unsafe {
-            sys::accountProfileGet(&mut self.raw, &mut userdata, &mut profilebase)
-        };
+        let res = unsafe { sys::accountProfileGet(&mut self.raw, &mut userdata, &mut profilebase) };
         crate::result::check(res)?;
         Ok((userdata, profilebase))
     }
@@ -181,7 +167,6 @@ impl Profile<'_> {
     /// Returns the image size.
     pub fn load_image(&mut self, buf: &mut [u8]) -> crate::Result<u32> {
         let mut size: u32 = 0;
-        // the profile is open.
         let res = unsafe {
             sys::accountProfileLoadImage(
                 &mut self.raw,
@@ -202,5 +187,13 @@ impl Drop for Profile<'_> {
         unsafe {
             sys::accountProfileClose(&mut self.raw);
         }
+    }
+}
+
+impl Account {
+    /// Returns whether `uid` is valid and non-zero.
+    pub fn uid_is_valid(&self, uid: &sys::AccountUid) -> bool {
+        // SAFETY: `uid` is a valid libnx struct.
+        unsafe { sys::nxrs_inline_accountUidIsValid(uid) }
     }
 }

@@ -3,8 +3,8 @@
 //! [`Notif`] is an exclusive guard for the global `notif` service. Alarm
 //! setting helpers fill and query a libnx `NotifAlarmSetting`.
 //!
-//! The notification system event helper is not wrapped because an event
-//! handle needs its own owner.
+//! Events that the service hands out are returned as owned
+//! [`Event`](crate::sync::Event) values.
 //!
 //! # Examples
 //!
@@ -48,9 +48,7 @@ pub fn alarm_setting_is_enabled(
     day_of_week: u32,
 ) -> crate::Result<bool> {
     let mut out = false;
-    let res = unsafe {
-        sys::notifAlarmSettingIsEnabled(setting, day_of_week, &mut out)
-    };
+    let res = unsafe { sys::notifAlarmSettingIsEnabled(setting, day_of_week, &mut out) };
     crate::result::check(res)?;
     Ok(out)
 }
@@ -61,9 +59,7 @@ pub fn alarm_setting_get(
     day_of_week: u32,
 ) -> crate::Result<sys::NotifAlarmTime> {
     let mut out: sys::NotifAlarmTime = unsafe { core::mem::zeroed() };
-    let res = unsafe {
-        sys::notifAlarmSettingGet(setting, day_of_week, &mut out)
-    };
+    let res = unsafe { sys::notifAlarmSettingGet(setting, day_of_week, &mut out) };
     crate::result::check(res)?;
     Ok(out)
 }
@@ -76,9 +72,7 @@ pub fn alarm_setting_enable(
     minute: i32,
 ) -> crate::Result<()> {
     // SAFETY: `setting` is valid.
-    let res = unsafe {
-        sys::notifAlarmSettingEnable(setting, day_of_week, hour, minute)
-    };
+    let res = unsafe { sys::notifAlarmSettingEnable(setting, day_of_week, hour, minute) };
     crate::result::check(res)
 }
 
@@ -102,8 +96,7 @@ impl Notif {
     ///
     /// Returns `None` when another [`Notif`] guard is already alive.
     pub fn open(service_type: sys::NotifServiceType) -> crate::Result<Option<Self>> {
-        if !OPEN.acquire()
-        {
+        if !OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `notif` guard.
@@ -124,14 +117,8 @@ impl Notif {
         buffer: &[u8],
     ) -> crate::Result<u16> {
         let mut id: u16 = 0;
-        // the guard is open.
         let res = unsafe {
-            sys::notifRegisterAlarmSetting(
-                &mut id,
-                setting,
-                buffer.as_ptr().cast(),
-                buffer.len(),
-            )
+            sys::notifRegisterAlarmSetting(&mut id, setting, buffer.as_ptr().cast(), buffer.len())
         };
         crate::result::check(res)?;
         Ok(id)
@@ -143,13 +130,8 @@ impl Notif {
         setting: &sys::NotifAlarmSetting,
         buffer: &[u8],
     ) -> crate::Result<()> {
-        let res = unsafe {
-            sys::notifUpdateAlarmSetting(
-                setting,
-                buffer.as_ptr().cast(),
-                buffer.len(),
-            )
-        };
+        let res =
+            unsafe { sys::notifUpdateAlarmSetting(setting, buffer.as_ptr().cast(), buffer.len()) };
         crate::result::check(res)
     }
 
@@ -162,10 +144,7 @@ impl Notif {
     ) -> crate::Result<usize> {
         let count = settings.len().min(i32::MAX as usize) as i32;
         let mut total: i32 = 0;
-        // writable, and the guard is open.
-        let res = unsafe {
-            sys::notifListAlarmSettings(settings.as_mut_ptr(), count, &mut total)
-        };
+        let res = unsafe { sys::notifListAlarmSettings(settings.as_mut_ptr(), count, &mut total) };
         crate::result::check(res)?;
         Ok(total.max(0) as usize)
     }
@@ -179,7 +158,6 @@ impl Notif {
         buffer: &mut [u8],
     ) -> crate::Result<u32> {
         let mut actual: u32 = 0;
-        // and the guard is open.
         let res = unsafe {
             sys::notifLoadApplicationParameter(
                 alarm_setting_id,
@@ -201,12 +179,8 @@ impl Notif {
     /// Tries to pop a notified application parameter into `buffer`.
     ///
     /// Returns the output size.
-    pub fn try_pop_notified_application_parameter(
-        &self,
-        buffer: &mut [u8],
-    ) -> crate::Result<u64> {
+    pub fn try_pop_notified_application_parameter(&self, buffer: &mut [u8]) -> crate::Result<u64> {
         let mut out_size: u64 = 0;
-        // writable, and the guard is open.
         let res = unsafe {
             sys::notifTryPopNotifiedApplicationParameter(
                 buffer.as_mut_ptr().cast(),
@@ -228,14 +202,24 @@ impl Drop for Notif {
         OPEN.release();
     }
 }
-pub fn notif_get_service_session() -> *mut sys::Service {
-    unsafe { sys::notifGetServiceSession() }
-}
 
 /// Writes the notification system event into `out_event`.
 ///
 /// Calls libnx's `notifGetNotificationSystemEvent`.
-pub fn notification_system_event(out_event: &mut sys::Event) -> crate::Result<()> {
-    let res = unsafe { sys::nxrs_inline_notifGetNotificationSystemEvent(out_event) };
-    crate::result::check(res)
+pub fn notification_system_event() -> crate::Result<crate::sync::Event> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+    let res = unsafe { sys::nxrs_inline_notifGetNotificationSystemEvent(&mut out_event) };
+    crate::result::check(res)?;
+    // SAFETY: libnx filled in the event and this is its only owner.
+    Ok(unsafe { crate::sync::Event::from_raw(out_event) })
+}
+
+impl Notif {
+    /// Gets the Service object for the actual notif:* service session.
+    ///
+    /// Calls `notifGetServiceSession`.
+    pub fn service_session(&self) -> *mut sys::Service {
+        unsafe { sys::notifGetServiceSession() }
+    }
 }

@@ -30,8 +30,7 @@ impl Auda {
     ///
     /// Returns `None` when another [`Auda`] guard is already alive.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !AUDA_OPEN.acquire()
-        {
+        if !AUDA_OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `aud:a` guard.
@@ -58,9 +57,7 @@ impl Auda {
     /// Gets the audio output process master volume.
     pub fn output_process_master_volume(&self, pid: u64) -> crate::Result<f32> {
         let mut out: f32 = 0.0;
-        let res = unsafe {
-            sys::audaGetAudioOutputProcessMasterVolume(pid, &mut out)
-        };
+        let res = unsafe { sys::audaGetAudioOutputProcessMasterVolume(pid, &mut out) };
         crate::result::check(res)?;
         Ok(out)
     }
@@ -72,18 +69,14 @@ impl Auda {
         delay: u64,
         volume: f32,
     ) -> crate::Result<()> {
-        let res = unsafe {
-            sys::audaSetAudioOutputProcessMasterVolume(pid, delay, volume)
-        };
+        let res = unsafe { sys::audaSetAudioOutputProcessMasterVolume(pid, delay, volume) };
         crate::result::check(res)
     }
 
     /// Gets the audio input process master volume.
     pub fn input_process_master_volume(&self, pid: u64) -> crate::Result<f32> {
         let mut out: f32 = 0.0;
-        let res = unsafe {
-            sys::audaGetAudioInputProcessMasterVolume(pid, &mut out)
-        };
+        let res = unsafe { sys::audaGetAudioInputProcessMasterVolume(pid, &mut out) };
         crate::result::check(res)?;
         Ok(out)
     }
@@ -95,18 +88,14 @@ impl Auda {
         delay: u64,
         volume: f32,
     ) -> crate::Result<()> {
-        let res = unsafe {
-            sys::audaSetAudioInputProcessMasterVolume(pid, delay, volume)
-        };
+        let res = unsafe { sys::audaSetAudioInputProcessMasterVolume(pid, delay, volume) };
         crate::result::check(res)
     }
 
     /// Gets the audio output process record volume.
     pub fn output_process_record_volume(&self, pid: u64) -> crate::Result<f32> {
         let mut out: f32 = 0.0;
-        let res = unsafe {
-            sys::audaGetAudioOutputProcessRecordVolume(pid, &mut out)
-        };
+        let res = unsafe { sys::audaGetAudioOutputProcessRecordVolume(pid, &mut out) };
         crate::result::check(res)?;
         Ok(out)
     }
@@ -118,9 +107,7 @@ impl Auda {
         delay: u64,
         volume: f32,
     ) -> crate::Result<()> {
-        let res = unsafe {
-            sys::audaSetAudioOutputProcessRecordVolume(pid, delay, volume)
-        };
+        let res = unsafe { sys::audaSetAudioOutputProcessRecordVolume(pid, delay, volume) };
         crate::result::check(res)
     }
 }
@@ -145,8 +132,7 @@ impl Audd {
     ///
     /// Returns `None` when another [`Audd`] guard is already alive.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !AUDD_OPEN.acquire()
-        {
+        if !AUDD_OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `aud:d` guard.
@@ -159,21 +145,13 @@ impl Audd {
     }
 
     /// Requests audio suspend for `pid` in debug mode.
-    pub fn request_suspend_audio_for_debug(
-        &self,
-        pid: u64,
-        delay: u64,
-    ) -> crate::Result<()> {
+    pub fn request_suspend_audio_for_debug(&self, pid: u64, delay: u64) -> crate::Result<()> {
         let res = unsafe { sys::auddRequestSuspendAudioForDebug(pid, delay) };
         crate::result::check(res)
     }
 
     /// Requests audio resume for `pid` in debug mode.
-    pub fn request_resume_audio_for_debug(
-        &self,
-        pid: u64,
-        delay: u64,
-    ) -> crate::Result<()> {
+    pub fn request_resume_audio_for_debug(&self, pid: u64, delay: u64) -> crate::Result<()> {
         let res = unsafe { sys::auddRequestResumeAudioForDebug(pid, delay) };
         crate::result::check(res)
     }
@@ -188,9 +166,21 @@ impl Drop for Audd {
         AUDD_OPEN.release();
     }
 }
-pub fn auda_get_service_session() -> *mut sys::Service {
-    unsafe { sys::audaGetServiceSession() }
+
+impl Auda {
+    /// Gets the Service for aud:a.
+    ///
+    /// Calls `audaGetServiceSession`.
+    pub fn service_session(&self) -> *mut sys::Service {
+        unsafe { sys::audaGetServiceSession() }
+    }
 }
-pub fn audd_get_service_session() -> *mut sys::Service {
-    unsafe { sys::auddGetServiceSession() }
+
+impl Audd {
+    /// Gets the Service for aud:d.
+    ///
+    /// Calls `auddGetServiceSession`.
+    pub fn service_session(&self) -> *mut sys::Service {
+        unsafe { sys::auddGetServiceSession() }
+    }
 }

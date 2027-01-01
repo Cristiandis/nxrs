@@ -2,8 +2,7 @@
 //!
 //! The module exposes the HID bus service setup as free functions. Call
 //! `initialize` with a bus handle before bus transfers and `finalize` when
-//! done. The shared memory pointer helper is not wrapped because the pointer
-//! lifetime is not tracked by libnx.
+//! done.
 //!
 //! # Examples
 //!
@@ -68,7 +67,6 @@ pub fn send_and_receive(
     outbuf: &mut [u8],
 ) -> crate::Result<u64> {
     let mut out_size: u64 = 0;
-    // writable.
     let res = unsafe {
         sys::hidbusSendAndReceive(
             handle,
@@ -92,7 +90,6 @@ pub fn enable_joy_polling_receive_mode(
     workbuf: &mut [u8],
     polling_mode: sys::HidbusJoyPollingMode,
 ) -> crate::Result<()> {
-    // copies the input data.
     let res = unsafe {
         sys::hidbusEnableJoyPollingReceiveMode(
             handle,
@@ -118,15 +115,27 @@ pub fn get_joy_polling_received_data(
     data: &mut [sys::HidbusJoyPollingReceivedData],
 ) -> crate::Result<()> {
     let count = data.len().min(i32::MAX as usize) as i32;
-    let res = unsafe {
-        sys::hidbusGetJoyPollingReceivedData(handle, data.as_mut_ptr(), count)
-    };
+    let res = unsafe { sys::hidbusGetJoyPollingReceivedData(handle, data.as_mut_ptr(), count) };
     crate::result::check(res)
 }
-pub fn hidbus_get_service_session(srv_out: &mut sys::Service) -> crate::Result<()> {
-    let res = unsafe { sys::hidbusGetServiceSession(srv_out) };
-    crate::result::check(res)
+
+/// Gets the Service object for the actual hidbus service session. This object must be closed
+/// by the user once finished using cmds with this.
+///
+/// Calls `hidbusGetServiceSession`.
+pub fn open_service_session() -> crate::Result<sys::Service> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut raw: sys::Service = unsafe { core::mem::zeroed() };
+    let res = unsafe { sys::hidbusGetServiceSession(&mut raw) };
+    crate::result::check(res)?;
+    Ok(raw)
 }
-pub fn hidbus_get_sharedmem_addr() -> *mut core::ffi::c_void {
+
+/// Gets the SharedMemory addr (`HidbusStatusManagerV5` on 5.x, otherwise
+/// `HidbusStatusManager`). Only valid when at least one BusHandle is currently initialized
+/// (`hidbusInitialize`).
+///
+/// Calls `hidbusGetSharedmemAddr`.
+pub fn sharedmem_addr() -> *mut core::ffi::c_void {
     unsafe { sys::hidbusGetSharedmemAddr() }
 }

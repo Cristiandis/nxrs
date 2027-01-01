@@ -6,12 +6,15 @@ use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
 
 /// A rectangle in screen pixels.
-#[derive(Clone, Copy, PartialEq, Eq)]
-#[allow(missing_docs)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Rect {
+    /// Left edge.
     pub x: i32,
+    /// Top edge.
     pub y: i32,
+    /// Width.
     pub w: i32,
+    /// Height.
     pub h: i32,
 }
 
@@ -38,64 +41,105 @@ pub(crate) struct Glyph {
     pub(crate) coverage: Vec<u8>,
 }
 
-/// A font with a cache of rasterized glyphs.
+/// Fonts with a cache of rasterized glyphs.
 pub struct Text<'f> {
-    font: FontRef<'f>,
+    // Never empty. Later fonts supply characters that earlier ones lack.
+    fonts: Vec<FontRef<'f>>,
     cache: BTreeMap<(char, u32), Glyph>,
 }
 
 impl<'f> Text<'f> {
     /// Parses a TrueType font.
     pub fn new(data: &'f [u8]) -> Option<Self> {
-        Some(Self { font: FontRef::try_from_slice(data).ok()?, cache: BTreeMap::new() })
+        let font = FontRef::try_from_slice(data).ok()?;
+        Some(Self {
+            fonts: alloc::vec![font],
+            cache: BTreeMap::new(),
+        })
+    }
+
+    /// Adds a font for characters that the fonts before it do not have.
+    ///
+    /// Returns `false` if the font cannot be parsed.
+    pub fn add_font(&mut self, data: &'f [u8]) -> bool {
+        let Ok(font) = FontRef::try_from_slice(data) else {
+            return false;
+        };
+        self.fonts.push(font);
+        // Characters that were missing until now may be in this font.
+        self.cache.clear();
+        true
+    }
+
+    fn font_for(&self, ch: char) -> &FontRef<'f> {
+        self.fonts
+            .iter()
+            .find(|font| font.glyph_id(ch).0 != 0)
+            .unwrap_or(&self.fonts[0])
     }
 
     /// Width of one line of text in pixels.
     pub fn width(&self, s: &str, size: u32) -> i32 {
-        let f = self.font.as_scaled(self.scale(size));
-        s.chars().map(|c| f.h_advance(f.glyph_id(c)) as i32).sum()
-    }
-
-    // `size` is the em size, as in borealis; ab_glyph scales by line height.
-    pub(crate) fn scale(&self, size: u32) -> f32 {
-        let em = self.font.units_per_em().unwrap_or(1000.0);
-        size as f32 * self.font.height_unscaled() / em
+        s.chars().map(|ch| self.advance(ch, size)).sum()
     }
 
     // Distance from the vertical center of a line to its baseline.
     pub(crate) fn baseline_offset(&self, size: u32) -> i32 {
-        let f = self.font.as_scaled(self.scale(size));
+        let font = &self.fonts[0];
+        let f = font.as_scaled(scale(font, size));
         ((f.ascent() + f.descent()) / 2.0) as i32
     }
 
     pub(crate) fn advance(&self, ch: char, size: u32) -> i32 {
-        let f = self.font.as_scaled(self.scale(size));
+        let font = self.font_for(ch);
+        let f = font.as_scaled(scale(font, size));
         f.h_advance(f.glyph_id(ch)) as i32
     }
 
     pub(crate) fn glyph(&mut self, ch: char, size: u32) -> &Glyph {
-        let scale = self.scale(size);
-        let font = self.font.clone();
-        let id = font.as_scaled(scale).glyph_id(ch);
-        self.cache.entry((ch, size)).or_insert_with(|| {
-            let mut g = Glyph { left: 0, top: 0, w: 0, coverage: Vec::new() };
-            if let Some(o) = font.outline_glyph(id.with_scale_and_position(scale, point(0.0, 0.0))) {
-                let b = o.px_bounds();
-                let (w, h) = (b.width() as i32 + 1, b.height() as i32 + 1);
-                g = Glyph { left: b.min.x as i32, top: b.min.y as i32, w, coverage: Vec::new() };
-                g.coverage.resize((w * h) as usize, 0);
-                o.draw(|px, py, v| {
-                    if let Some(p) = g.coverage.get_mut((py as i32 * w + px as i32) as usize) {
-                        *p = (v.clamp(0.0, 1.0) * 255.0) as u8;
-                    }
-                });
-            }
-            g
-        })
+        if !self.cache.contains_key(&(ch, size)) {
+            let glyph = rasterize(self.font_for(ch), ch, size);
+            self.cache.insert((ch, size), glyph);
+        }
+        &self.cache[&(ch, size)]
     }
 }
 
+// `size` is the em size, as in borealis; ab_glyph scales by line height.
+fn scale(font: &FontRef<'_>, size: u32) -> f32 {
+    let em = font.units_per_em().unwrap_or(1000.0);
+    size as f32 * font.height_unscaled() / em
+}
+
+fn rasterize(font: &FontRef<'_>, ch: char, size: u32) -> Glyph {
+    let mut g = Glyph {
+        left: 0,
+        top: 0,
+        w: 0,
+        coverage: Vec::new(),
+    };
+    let id = font
+        .glyph_id(ch)
+        .with_scale_and_position(scale(font, size), point(0.0, 0.0));
+    let Some(outline) = font.outline_glyph(id) else {
+        return g;
+    };
+    let b = outline.px_bounds();
+    let (w, h) = (b.width() as i32 + 1, b.height() as i32 + 1);
+    (g.left, g.top, g.w) = (b.min.x as i32, b.min.y as i32, w);
+    g.coverage.resize((w * h) as usize, 0);
+    outline.draw(|px, py, v| {
+        if let Some(p) = g.coverage.get_mut((py as i32 * w + px as i32) as usize) {
+            *p = (v.clamp(0.0, 1.0) * 255.0) as u8;
+        }
+    });
+    g
+}
+
 /// A surface the UI can draw on.
+///
+/// Coordinates are pixels on a 1280 by 720 screen. Colors are `0xRRGGBB`, and
+/// `alpha` goes from 0 (invisible) to 255 (solid).
 pub trait DrawTarget {
     /// The current clip rectangle.
     fn clip(&self) -> Rect;
@@ -129,9 +173,13 @@ pub trait DrawTarget {
 }
 
 fn blend(data: &mut [u8], stride: usize, x: i32, y: i32, color: u32, alpha: u32) {
-    if x < 0 || y < 0 { return; }
+    if x < 0 || y < 0 {
+        return;
+    }
     let o = y as usize * stride + x as usize * 4;
-    let Some(px) = data.get_mut(o..o + 4) else { return };
+    let Some(px) = data.get_mut(o..o + 4) else {
+        return;
+    };
     let a = alpha + (alpha >> 7);
     for (i, shift) in [16, 8, 0].into_iter().enumerate() {
         px[i] = ((((color >> shift) & 0xff) * a + px[i] as u32 * (256 - a)) >> 8) as u8;
@@ -152,7 +200,12 @@ pub struct Canvas<'a, 'f> {
 impl<'a, 'f> Canvas<'a, 'f> {
     /// `stride` is the length of a row in bytes.
     pub fn new(data: &'a mut [u8], stride: usize, text: &'a mut Text<'f>) -> Self {
-        Self { data, stride, clip: crate::layout::SCREEN, text }
+        Self {
+            data,
+            stride,
+            clip: crate::layout::SCREEN,
+            text,
+        }
     }
 
     fn visible(&self, a: Rect) -> (i32, i32, i32, i32) {
@@ -196,7 +249,9 @@ impl<'a, 'f> Canvas<'a, 'f> {
         let (x0, y0, x1, y1) = self.visible(a);
         let (left, right) = (a.x + r, a.x + a.w - r);
         for y in y0..y1 {
-            let dy = (2 * (a.y + r) - (2 * y + 1)).max((2 * y + 1) - 2 * (a.y + a.h - r)).max(0);
+            let dy = (2 * (a.y + r) - (2 * y + 1))
+                .max((2 * y + 1) - 2 * (a.y + a.h - r))
+                .max(0);
             if dy == 0 || r == 0 {
                 self.span(x0, x1, y, color, alpha);
                 continue;
@@ -247,12 +302,22 @@ impl<'a, 'f> Canvas<'a, 'f> {
         let mut pen = x;
         let full = self.visible(self.clip);
         let clip_to = |a: Rect| {
-            (a.x.max(full.0), a.y.max(full.1), (a.x + a.w).min(full.2), (a.y + a.h).min(full.3))
+            (
+                a.x.max(full.0),
+                a.y.max(full.1),
+                (a.x + a.w).min(full.2),
+                (a.y + a.h).min(full.3),
+            )
         };
         for ch in s.chars() {
             let advance = self.text.advance(ch, size);
             let g = self.text.glyph(ch, size);
-            let area = Rect::new(pen + g.left, baseline + g.top, g.w, g.coverage.len() as i32 / g.w.max(1));
+            let area = Rect::new(
+                pen + g.left,
+                baseline + g.top,
+                g.w,
+                g.coverage.len() as i32 / g.w.max(1),
+            );
             let (x0, y0, x1, y1) = clip_to(area);
             for y in y0..y1 {
                 for x in x0..x1 {
@@ -320,10 +385,9 @@ pub(crate) fn sin_cos(x: f32) -> (f32, f32) {
     let x2 = x * x;
     let sin = x
         * (1.0
-            - x2 / 6.0 * (1.0 - x2 / 20.0 * (1.0 - x2 / 42.0 * (1.0 - x2 / 72.0 * (1.0 - x2 / 110.0)))));
+            - x2 / 6.0
+                * (1.0 - x2 / 20.0 * (1.0 - x2 / 42.0 * (1.0 - x2 / 72.0 * (1.0 - x2 / 110.0)))));
     let cos = 1.0
-        - x2 / 2.0
-            * (1.0
-                - x2 / 12.0 * (1.0 - x2 / 30.0 * (1.0 - x2 / 56.0 * (1.0 - x2 / 90.0))));
+        - x2 / 2.0 * (1.0 - x2 / 12.0 * (1.0 - x2 / 30.0 * (1.0 - x2 / 56.0 * (1.0 - x2 / 90.0))));
     (cos, sin)
 }

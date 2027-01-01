@@ -105,7 +105,10 @@ pub struct Swkbd {
 impl Swkbd {
     #[cfg(feature = "alloc")]
     fn from_raw(raw: sys::SwkbdConfig) -> Self {
-        Self { raw, dic_buffer: None }
+        Self {
+            raw,
+            dic_buffer: None,
+        }
     }
 
     #[cfg(not(feature = "alloc"))]
@@ -123,6 +126,28 @@ impl Swkbd {
         unsafe {
             sys::swkbdConfigMakePresetDefault(&mut raw);
         }
+        Ok(Self::from_raw(raw))
+    }
+
+    /// Creates a keyboard configuration that can suggest up to `max_words`
+    /// words from [`set_dictionary`](Self::set_dictionary).
+    ///
+    /// Uses the default preset, like [`new`](Self::new).
+    ///
+    /// # Panics
+    ///
+    /// Panics if `max_words` is more than 1000.
+    pub fn with_dictionary(max_words: usize) -> crate::Result<Self> {
+        assert!(
+            max_words <= 1000,
+            "a keyboard dictionary holds at most 1000 words"
+        );
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut raw: sys::SwkbdConfig = unsafe { mem::zeroed() };
+        // SAFETY: `raw` is writable.
+        crate::result::check(unsafe { sys::swkbdCreate(&mut raw, max_words as sys::s32) })?;
+        // SAFETY: `raw` was created above.
+        unsafe { sys::swkbdConfigMakePresetDefault(&mut raw) };
         Ok(Self::from_raw(raw))
     }
 
@@ -228,10 +253,7 @@ impl Swkbd {
     /// Enables or disables the return button for newline input.
     pub fn set_return_button(&mut self, enabled: bool) {
         unsafe {
-            sys::nxrs_inline_swkbdConfigSetReturnButtonFlag(
-                &mut self.raw,
-                u16::from(enabled),
-            );
+            sys::nxrs_inline_swkbdConfigSetReturnButtonFlag(&mut self.raw, u16::from(enabled));
         }
     }
 
@@ -258,7 +280,6 @@ impl Swkbd {
 
     /// Sets the keyboard layout type.
     pub fn set_type(&mut self, keyboard_type: SwkbdType) {
-        // plain enum value.
         unsafe {
             sys::nxrs_inline_swkbdConfigSetType(&mut self.raw, keyboard_type.raw());
         }
@@ -297,14 +318,8 @@ impl Swkbd {
     pub fn show<'a>(&mut self, out: &'a mut [u8]) -> crate::Result<&'a [u8]> {
         assert!(!out.is_empty(), "keyboard output buffer must not be empty");
         out.fill(0);
-        // and its length is passed to libnx.
-        let res = unsafe {
-            sys::swkbdShow(
-                &mut self.raw,
-                out.as_mut_ptr().cast::<c_char>(),
-                out.len(),
-            )
-        };
+        let res =
+            unsafe { sys::swkbdShow(&mut self.raw, out.as_mut_ptr().cast::<c_char>(), out.len()) };
         crate::result::check(res)?;
         let end = out.iter().position(|&b| b == 0).unwrap_or(out.len());
         Ok(&out[..end])
@@ -312,16 +327,20 @@ impl Swkbd {
 }
 
 impl Swkbd {
-    /// Sets the user dictionary from `words`.
+    /// Copies `words` into the dictionary that the keyboard suggests from.
     ///
+    /// Create the keyboard with [`with_dictionary`](Self::with_dictionary)
+    /// first; the other constructors leave no room for a dictionary.
     ///
     /// # Panics
     ///
-    /// Panics if `words` has more than `i32::MAX` entries.
+    /// Panics if `words` has more entries than `with_dictionary` was given.
     pub fn set_dictionary(&mut self, words: &[sys::SwkbdDictWord]) {
-        assert!(words.len() <= i32::MAX as usize, "too many dictionary words");
+        assert!(
+            words.len() <= self.raw.max_dictwords.max(0) as usize,
+            "the keyboard was created without room for this many dictionary words"
+        );
         let entries = words.len() as i32;
-        // readable for `entries` entries.
         unsafe {
             sys::swkbdConfigSetDictionary(&mut self.raw, words.as_ptr(), entries);
         }
@@ -373,12 +392,46 @@ impl Swkbd {
         }
     }
 
-    /// Sets the text check callback.
+    /// Checks the text when the user presses OK.
     ///
-    /// Calls `swkbdConfigSetTextCheckCallback`. The callback runs
-    /// unsafe code, so the function must be `unsafe extern "C"`.
-    pub fn set_text_check_callback(&mut self, cb: sys::SwkbdTextCheckCb) {
-        unsafe { sys::swkbdConfigSetTextCheckCallback(&mut self.raw, cb) }
+    /// `check` gets the typed text. Return `Err` with a message to show it
+    /// and send the user back to the keyboard. Long messages are cut to fit.
+    ///
+    /// libnx has no user data pointer for this callback, so `check` must not
+    /// capture anything: pass a `fn` item or a closure without captures.
+    pub fn set_text_check_callback<F>(&mut self, check: F)
+    where
+        F: Fn(&CStr) -> Result<(), &'static str> + Copy + 'static,
+    {
+        unsafe extern "C" fn run<F>(text: *mut c_char, size: usize) -> sys::SwkbdTextCheckResult
+        where
+            F: Fn(&CStr) -> Result<(), &'static str> + Copy + 'static,
+        {
+            // SAFETY: `run::<F>` is only registered with a real `F` value.
+            let check = unsafe { callback::<F>() };
+            // SAFETY: libnx passes its NUL-terminated input text.
+            match check(unsafe { CStr::from_ptr(text) }) {
+                Ok(()) => sys::SwkbdTextCheckResult_SwkbdTextCheckResult_OK,
+                Err(message) => {
+                    if size > 0 {
+                        let mut len = message.len().min(size - 1);
+                        while !message.is_char_boundary(len) {
+                            len -= 1;
+                        }
+                        // SAFETY: `text` has room for `size` bytes and
+                        // `len + 1 <= size`.
+                        unsafe {
+                            core::ptr::copy_nonoverlapping(message.as_ptr(), text.cast(), len);
+                            text.add(len).write(0);
+                        }
+                    }
+                    sys::SwkbdTextCheckResult_SwkbdTextCheckResult_Bad
+                }
+            }
+        }
+        register(check);
+        // SAFETY: `run` matches the callback type and keeps no state.
+        unsafe { sys::swkbdConfigSetTextCheckCallback(&mut self.raw, Some(run::<F>)) }
     }
 
     /// Sets the customized dictionaries from generated entries and a work
@@ -406,7 +459,6 @@ impl Swkbd {
             entries,
             total_entries,
         };
-        // call and the buffer stays alive in `self.dic_buffer`.
         let res = unsafe { sys::swkbdConfigSetCustomizedDictionaries(&mut self.raw, &dic) };
         crate::result::check(res)?;
         self.dic_buffer = Some(buffer);
@@ -495,10 +547,7 @@ impl SwkbdInline {
 
     #[cfg(not(feature = "alloc"))]
     fn from_raw(raw: sys::SwkbdInline) -> Self {
-        Self {
-            raw,
-            closed: false,
-        }
+        Self { raw, closed: false }
     }
 
     /// Creates an inline keyboard.
@@ -554,8 +603,10 @@ impl SwkbdInline {
 
     /// Launches the inline keyboard for a parent library applet. Calls
     /// `swkbdInlineLaunchForLibraryApplet`.
-    pub fn launch_for_library_applet(&mut self, mode: u8, unk_x5: u8) -> crate::Result<()> {
-        let res = unsafe { sys::swkbdInlineLaunchForLibraryApplet(&mut self.raw, mode, unk_x5) };
+    ///
+    /// libnx does not know what `unknown` means.
+    pub fn launch_for_library_applet(&mut self, mode: u8, unknown: u8) -> crate::Result<()> {
+        let res = unsafe { sys::swkbdInlineLaunchForLibraryApplet(&mut self.raw, mode, unknown) };
         crate::result::check(res)
     }
 
@@ -651,10 +702,8 @@ impl SwkbdInline {
         } else {
             words.as_ptr()
         };
-        // entries.
-        let res = unsafe {
-            sys::swkbdInlineSetUserWordInfo(&mut self.raw, ptr, words.len() as i32)
-        };
+        let res =
+            unsafe { sys::swkbdInlineSetUserWordInfo(&mut self.raw, ptr, words.len() as i32) };
         crate::result::check(res)
     }
 
@@ -712,9 +761,7 @@ impl SwkbdInline {
         let mut size = 0u64;
         let mut alignment = 0u64;
         // SAFETY: both out pointers are writable.
-        let res = unsafe {
-            sys::swkbdInlineGetImageMemoryRequirement(&mut size, &mut alignment)
-        };
+        let res = unsafe { sys::swkbdInlineGetImageMemoryRequirement(&mut size, &mut alignment) };
         crate::result::check(res)?;
         Ok((size, alignment))
     }
@@ -724,9 +771,8 @@ impl SwkbdInline {
     pub fn touch_rectangles(&mut self) -> (i32, sys::SwkbdRect, sys::SwkbdRect) {
         let mut keytop: sys::SwkbdRect = unsafe { mem::zeroed() };
         let mut footer: sys::SwkbdRect = unsafe { mem::zeroed() };
-        let count = unsafe {
-            sys::swkbdInlineGetTouchRectangles(&mut self.raw, &mut keytop, &mut footer)
-        };
+        let count =
+            unsafe { sys::swkbdInlineGetTouchRectangles(&mut self.raw, &mut keytop, &mut footer) };
         (count, keytop, footer)
     }
 
@@ -736,60 +782,172 @@ impl SwkbdInline {
         unsafe { sys::swkbdInlineIsUsedTouchPointByKeyboard(&mut self.raw, x, y) }
     }
 
-    /// Sets the finished initialize callback. Calls
-    /// `swkbdInlineSetFinishedInitializeCallback`.
-    pub fn set_finished_initialize_callback(&mut self, cb: sys::VoidFn) {
-        unsafe { sys::swkbdInlineSetFinishedInitializeCallback(&mut self.raw, cb) }
-    }
+    // Every setter below takes a callback that captures nothing, because libnx
+    // passes no user data pointer. Callbacks run inside `update`.
 
-    /// Sets the decided cancel callback. Calls
-    /// `swkbdInlineSetDecidedCancelCallback`.
-    pub fn set_decided_cancel_callback(&mut self, cb: sys::VoidFn) {
-        unsafe { sys::swkbdInlineSetDecidedCancelCallback(&mut self.raw, cb) }
-    }
-
-    /// Sets the changed string callback. Calls
-    /// `swkbdInlineSetChangedStringCallback`.
+    /// Runs `f` when the keyboard has started.
     ///
-    /// The callback runs unsafe code, so the function must be
-    /// `unsafe extern "C"`.
-    pub fn set_changed_string_callback(&mut self, cb: sys::SwkbdChangedStringCb) {
-        unsafe { sys::swkbdInlineSetChangedStringCallback(&mut self.raw, cb) }
+    /// `f` must not capture anything. Calls `swkbdInlineSetFinishedInitializeCallback`.
+    pub fn set_finished_initialize_callback<F: Fn() + Copy + 'static>(&mut self, f: F) {
+        unsafe extern "C" fn run<F: Fn() + Copy + 'static>() {
+            // SAFETY: `run::<F>` is only registered with a real `F` value.
+            (unsafe { callback::<F>() })()
+        }
+        register(f);
+        // SAFETY: `run` matches the callback type and keeps no state.
+        unsafe { sys::swkbdInlineSetFinishedInitializeCallback(&mut self.raw, Some(run::<F>)) }
     }
 
-    /// Sets the changed string V2 callback. Calls
-    /// `swkbdInlineSetChangedStringV2Callback`.
-    pub fn set_changed_string_v2_callback(&mut self, cb: sys::SwkbdChangedStringV2Cb) {
-        unsafe { sys::swkbdInlineSetChangedStringV2Callback(&mut self.raw, cb) }
+    /// Runs `f` when the user cancels.
+    ///
+    /// `f` must not capture anything. Calls `swkbdInlineSetDecidedCancelCallback`.
+    pub fn set_decided_cancel_callback<F: Fn() + Copy + 'static>(&mut self, f: F) {
+        unsafe extern "C" fn run<F: Fn() + Copy + 'static>() {
+            // SAFETY: `run::<F>` is only registered with a real `F` value.
+            (unsafe { callback::<F>() })()
+        }
+        register(f);
+        // SAFETY: `run` matches the callback type and keeps no state.
+        unsafe { sys::swkbdInlineSetDecidedCancelCallback(&mut self.raw, Some(run::<F>)) }
     }
 
-    /// Sets the moved cursor callback. Calls
-    /// `swkbdInlineSetMovedCursorCallback`.
-    pub fn set_moved_cursor_callback(&mut self, cb: sys::SwkbdMovedCursorCb) {
-        unsafe { sys::swkbdInlineSetMovedCursorCallback(&mut self.raw, cb) }
+    /// Runs `f` when the user word info is released.
+    ///
+    /// `f` must not capture anything. Calls `swkbdInlineSetReleasedUserWordInfoCallback`.
+    pub fn set_released_user_word_info_callback<F: Fn() + Copy + 'static>(&mut self, f: F) {
+        unsafe extern "C" fn run<F: Fn() + Copy + 'static>() {
+            // SAFETY: `run::<F>` is only registered with a real `F` value.
+            (unsafe { callback::<F>() })()
+        }
+        register(f);
+        // SAFETY: `run` matches the callback type and keeps no state.
+        unsafe { sys::swkbdInlineSetReleasedUserWordInfoCallback(&mut self.raw, Some(run::<F>)) }
     }
 
-    /// Sets the moved cursor V2 callback. Calls
-    /// `swkbdInlineSetMovedCursorV2Callback`.
-    pub fn set_moved_cursor_v2_callback(&mut self, cb: sys::SwkbdMovedCursorV2Cb) {
-        unsafe { sys::swkbdInlineSetMovedCursorV2Callback(&mut self.raw, cb) }
+    /// Runs `f` with the current text when the text changes.
+    ///
+    /// `f` must not capture anything. Calls `swkbdInlineSetChangedStringCallback`.
+    pub fn set_changed_string_callback<F>(&mut self, f: F)
+    where
+        F: Fn(&CStr, &sys::SwkbdChangedStringArg) + Copy + 'static,
+    {
+        unsafe extern "C" fn run<F>(text: *const c_char, arg: *mut sys::SwkbdChangedStringArg)
+        where
+            F: Fn(&CStr, &sys::SwkbdChangedStringArg) + Copy + 'static,
+        {
+            // SAFETY: `run::<F>` is only registered with a real `F` value, and
+            // libnx passes a NUL-terminated string and a valid argument.
+            unsafe { callback::<F>()(CStr::from_ptr(text), &*arg) }
+        }
+        register(f);
+        // SAFETY: `run` matches the callback type and keeps no state.
+        unsafe { sys::swkbdInlineSetChangedStringCallback(&mut self.raw, Some(run::<F>)) }
     }
 
-    /// Sets the moved tab callback. Calls `swkbdInlineSetMovedTabCallback`.
-    pub fn set_moved_tab_callback(&mut self, cb: sys::SwkbdMovedTabCb) {
-        unsafe { sys::swkbdInlineSetMovedTabCallback(&mut self.raw, cb) }
+    /// Runs `f` with the current text when the text changes (8.0.0+).
+    ///
+    /// `f` must not capture anything. Calls `swkbdInlineSetChangedStringV2Callback`.
+    pub fn set_changed_string_v2_callback<F>(&mut self, f: F)
+    where
+        F: Fn(&CStr, &sys::SwkbdChangedStringArg, bool) + Copy + 'static,
+    {
+        unsafe extern "C" fn run<F>(
+            text: *const c_char,
+            arg: *mut sys::SwkbdChangedStringArg,
+            flag: bool,
+        ) where
+            F: Fn(&CStr, &sys::SwkbdChangedStringArg, bool) + Copy + 'static,
+        {
+            // SAFETY: `run::<F>` is only registered with a real `F` value, and
+            // libnx passes a NUL-terminated string and a valid argument.
+            unsafe { callback::<F>()(CStr::from_ptr(text), &*arg, flag) }
+        }
+        register(f);
+        // SAFETY: `run` matches the callback type and keeps no state.
+        unsafe { sys::swkbdInlineSetChangedStringV2Callback(&mut self.raw, Some(run::<F>)) }
     }
 
-    /// Sets the decided enter callback. Calls
-    /// `swkbdInlineSetDecidedEnterCallback`.
-    pub fn set_decided_enter_callback(&mut self, cb: sys::SwkbdDecidedEnterCb) {
-        unsafe { sys::swkbdInlineSetDecidedEnterCallback(&mut self.raw, cb) }
+    /// Runs `f` with the current text when the cursor moves.
+    ///
+    /// `f` must not capture anything. Calls `swkbdInlineSetMovedCursorCallback`.
+    pub fn set_moved_cursor_callback<F>(&mut self, f: F)
+    where
+        F: Fn(&CStr, &sys::SwkbdMovedCursorArg) + Copy + 'static,
+    {
+        unsafe extern "C" fn run<F>(text: *const c_char, arg: *mut sys::SwkbdMovedCursorArg)
+        where
+            F: Fn(&CStr, &sys::SwkbdMovedCursorArg) + Copy + 'static,
+        {
+            // SAFETY: `run::<F>` is only registered with a real `F` value, and
+            // libnx passes a NUL-terminated string and a valid argument.
+            unsafe { callback::<F>()(CStr::from_ptr(text), &*arg) }
+        }
+        register(f);
+        // SAFETY: `run` matches the callback type and keeps no state.
+        unsafe { sys::swkbdInlineSetMovedCursorCallback(&mut self.raw, Some(run::<F>)) }
     }
 
-    /// Sets the released user word info callback. Calls
-    /// `swkbdInlineSetReleasedUserWordInfoCallback`.
-    pub fn set_released_user_word_info_callback(&mut self, cb: sys::VoidFn) {
-        unsafe { sys::swkbdInlineSetReleasedUserWordInfoCallback(&mut self.raw, cb) }
+    /// Runs `f` with the current text when the cursor moves (8.0.0+).
+    ///
+    /// `f` must not capture anything. Calls `swkbdInlineSetMovedCursorV2Callback`.
+    pub fn set_moved_cursor_v2_callback<F>(&mut self, f: F)
+    where
+        F: Fn(&CStr, &sys::SwkbdMovedCursorArg, bool) + Copy + 'static,
+    {
+        unsafe extern "C" fn run<F>(
+            text: *const c_char,
+            arg: *mut sys::SwkbdMovedCursorArg,
+            flag: bool,
+        ) where
+            F: Fn(&CStr, &sys::SwkbdMovedCursorArg, bool) + Copy + 'static,
+        {
+            // SAFETY: `run::<F>` is only registered with a real `F` value, and
+            // libnx passes a NUL-terminated string and a valid argument.
+            unsafe { callback::<F>()(CStr::from_ptr(text), &*arg, flag) }
+        }
+        register(f);
+        // SAFETY: `run` matches the callback type and keeps no state.
+        unsafe { sys::swkbdInlineSetMovedCursorV2Callback(&mut self.raw, Some(run::<F>)) }
+    }
+
+    /// Runs `f` with the current text when the selected tab changes.
+    ///
+    /// `f` must not capture anything. Calls `swkbdInlineSetMovedTabCallback`.
+    pub fn set_moved_tab_callback<F>(&mut self, f: F)
+    where
+        F: Fn(&CStr, &sys::SwkbdMovedTabArg) + Copy + 'static,
+    {
+        unsafe extern "C" fn run<F>(text: *const c_char, arg: *mut sys::SwkbdMovedTabArg)
+        where
+            F: Fn(&CStr, &sys::SwkbdMovedTabArg) + Copy + 'static,
+        {
+            // SAFETY: `run::<F>` is only registered with a real `F` value, and
+            // libnx passes a NUL-terminated string and a valid argument.
+            unsafe { callback::<F>()(CStr::from_ptr(text), &*arg) }
+        }
+        register(f);
+        // SAFETY: `run` matches the callback type and keeps no state.
+        unsafe { sys::swkbdInlineSetMovedTabCallback(&mut self.raw, Some(run::<F>)) }
+    }
+
+    /// Runs `f` with the current text when the user submits the text.
+    ///
+    /// `f` must not capture anything. Calls `swkbdInlineSetDecidedEnterCallback`.
+    pub fn set_decided_enter_callback<F>(&mut self, f: F)
+    where
+        F: Fn(&CStr, &sys::SwkbdDecidedEnterArg) + Copy + 'static,
+    {
+        unsafe extern "C" fn run<F>(text: *const c_char, arg: *mut sys::SwkbdDecidedEnterArg)
+        where
+            F: Fn(&CStr, &sys::SwkbdDecidedEnterArg) + Copy + 'static,
+        {
+            // SAFETY: `run::<F>` is only registered with a real `F` value, and
+            // libnx passes a NUL-terminated string and a valid argument.
+            unsafe { callback::<F>()(CStr::from_ptr(text), &*arg) }
+        }
+        register(f);
+        // SAFETY: `run` matches the callback type and keeps no state.
+        unsafe { sys::swkbdInlineSetDecidedEnterCallback(&mut self.raw, Some(run::<F>)) }
     }
 
     /// Sets the customize dictionary buffer and info. Calls
@@ -808,7 +966,6 @@ impl SwkbdInline {
         info: &mut sys::SwkbdCustomizeDicInfo,
     ) -> crate::Result<()> {
         let buffer = AlignedBuffer::new_zeroed(buffer_size)?;
-        // value, and `info` is writable.
         let res = unsafe {
             sys::swkbdInlineSetCustomizeDic(
                 &mut self.raw,
@@ -847,7 +1004,6 @@ impl SwkbdInline {
             entries,
             total_entries,
         };
-        // buffer stays alive in `self.dic_buffer`.
         let res = unsafe { sys::swkbdInlineSetCustomizedDictionaries(&mut self.raw, &dic) };
         crate::result::check(res)?;
         self.dic_buffer = Some(buffer);
@@ -873,7 +1029,6 @@ impl SwkbdInline {
             "image buffer is not aligned"
         );
         let mut available = false;
-        // `available` is writable.
         let res = unsafe {
             sys::swkbdInlineGetImage(
                 &mut self.raw,
@@ -897,4 +1052,26 @@ impl Drop for SwkbdInline {
             self.closed = true;
         }
     }
+}
+
+/// Checks at compile time that a callback captures nothing.
+fn register<F: Copy + 'static>(_: F) {
+    const {
+        assert!(
+            mem::size_of::<F>() == 0,
+            "the callback must not capture anything"
+        )
+    };
+}
+
+/// Recreates a callback that was passed to [`register`].
+///
+/// # Safety
+///
+/// A value of type `F` must have been passed to [`register`].
+unsafe fn callback<F: Copy + 'static>() -> F {
+    const { assert!(mem::size_of::<F>() == 0) };
+    // SAFETY: `F` has no bytes, and `F: Copy` with an existing value means
+    // another copy may be made.
+    unsafe { core::ptr::NonNull::<F>::dangling().read() }
 }

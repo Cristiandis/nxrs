@@ -17,6 +17,21 @@ jobs:
       - name: Test cargo-nxrs
         run: cargo test --release --manifest-path tools/cargo-nxrs/Cargo.toml
 
+  library-tests:
+    name: Library tests (no devkitPro)
+    runs-on: ubuntu-latest
+    env:
+      DOCS_RS: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: nxrs doc examples
+        run: cargo test --doc -p nxrs
+      - name: nxrs-deko3d
+        run: cargo test -p nxrs-deko3d
+      - name: nxrs-gui
+        run: cargo test -p nxrs-gui
+
   switch:
     name: Switch targets
     runs-on: ubuntu-latest
@@ -38,11 +53,24 @@ jobs:
           echo /root/.cargo/bin >> $GITHUB_PATH
       - name: Check nxrs
         run: RUSTC_BOOTSTRAP=1 cargo check -p nxrs --target aarch64-unknown-none
-      - name: Doctests
-        run: DOCS_RS=1 cargo test --doc -p nxrs
-      - name: Check examples (no link)
+      # Linking with Vulkan needs switch-mesa's NVK library, which the container
+      # does not have, so the `vulkan` feature is only type checked.
+      - name: Check nxrs-gui with each renderer
         run: |
-          RUSTC_BOOTSTRAP=1 cargo check --release -p hello --target aarch64-unknown-none -Zbuild-std=core,alloc
-          RUSTC_BOOTSTRAP=1 cargo check --release -p deko3d-clear --target aarch64-unknown-none -Zbuild-std=core,alloc
+          RUSTC_BOOTSTRAP=1 cargo check -p nxrs-gui --target aarch64-unknown-none --no-default-features
+          RUSTC_BOOTSTRAP=1 cargo check -p nxrs-gui --target aarch64-unknown-none
+          RUSTC_BOOTSTRAP=1 cargo check -p nxrs-gui --target aarch64-unknown-none --features vulkan
+          RUSTC_BOOTSTRAP=1 cargo check -p gui-vk-demo --target aarch64-unknown-none
       - name: Install cargo-nxrs
-        run: cargo install --path tools/cargo-nxrs --locked || cargo install --path tools/cargo-nxrs
+        run: cargo install --path tools/cargo-nxrs --locked
+      - name: Build the examples
+        run: |
+          for example in hello nxrs-time nxrs-fs deko3d-clear deko3d-demo gui-minimal gui-demo; do
+            cargo nxrs build "$example"
+            test -s "target/nro/$example.nro"
+          done
+      - name: Upload the examples
+        uses: actions/upload-artifact@v4
+        with:
+          name: examples
+          path: target/nro/*.nro

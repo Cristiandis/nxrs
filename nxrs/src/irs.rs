@@ -14,8 +14,8 @@
 //! # Ok::<(), nxrs::Error>(())
 //! ```
 
-use core::mem;
 use crate::guard::Guard;
+use core::mem;
 use nxrs_sys as sys;
 
 static OPEN: Guard = Guard::new();
@@ -30,8 +30,7 @@ impl Irs {
     ///
     /// Returns `None` when another [`Irs`] guard is already alive.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !OPEN.acquire()
-        {
+        if !OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `irs` guard.
@@ -94,10 +93,7 @@ impl Irs {
     }
 
     /// Stops the image processor asynchronously.
-    pub fn stop_image_processor_async(
-        &self,
-        handle: sys::IrsIrCameraHandle,
-    ) -> crate::Result<()> {
+    pub fn stop_image_processor_async(&self, handle: sys::IrsIrCameraHandle) -> crate::Result<()> {
         let res = unsafe { sys::irsStopImageProcessorAsync(handle) };
         crate::result::check(res)
     }
@@ -122,14 +118,8 @@ impl Irs {
     ) -> crate::Result<usize> {
         let count = states.len().min(i32::MAX as usize) as sys::s32;
         let mut total: sys::s32 = 0;
-        // writable, and the `irs` guard is open.
         let res = unsafe {
-            sys::irsGetMomentProcessorStates(
-                handle,
-                states.as_mut_ptr(),
-                count,
-                &mut total,
-            )
+            sys::irsGetMomentProcessorStates(handle, states.as_mut_ptr(), count, &mut total)
         };
         crate::result::check(res)?;
         Ok(total.max(0) as usize)
@@ -155,14 +145,8 @@ impl Irs {
     ) -> crate::Result<usize> {
         let count = states.len().min(i32::MAX as usize) as sys::s32;
         let mut total: sys::s32 = 0;
-        // writable, and the `irs` guard is open.
         let res = unsafe {
-            sys::irsGetClusteringProcessorStates(
-                handle,
-                states.as_mut_ptr(),
-                count,
-                &mut total,
-            )
+            sys::irsGetClusteringProcessorStates(handle, states.as_mut_ptr(), count, &mut total)
         };
         crate::result::check(res)?;
         Ok(total.max(0) as usize)
@@ -198,7 +182,6 @@ impl Irs {
         buffer: &mut [u8],
     ) -> crate::Result<sys::IrsImageTransferProcessorState> {
         let mut state: sys::IrsImageTransferProcessorState = unsafe { mem::zeroed() };
-        // and the `irs` guard is open.
         let res = unsafe {
             sys::irsGetImageTransferProcessorState(
                 handle,
@@ -227,14 +210,8 @@ impl Irs {
     ) -> crate::Result<usize> {
         let count = states.len().min(i32::MAX as usize) as sys::s32;
         let mut total: sys::s32 = 0;
-        // writable, and the `irs` guard is open.
         let res = unsafe {
-            sys::irsGetPointingProcessorMarkerStates(
-                handle,
-                states.as_mut_ptr(),
-                count,
-                &mut total,
-            )
+            sys::irsGetPointingProcessorMarkerStates(handle, states.as_mut_ptr(), count, &mut total)
         };
         crate::result::check(res)?;
         Ok(total.max(0) as usize)
@@ -250,14 +227,8 @@ impl Irs {
     ) -> crate::Result<usize> {
         let count = states.len().min(i32::MAX as usize) as sys::s32;
         let mut total: sys::s32 = 0;
-        // writable, and the `irs` guard is open.
         let res = unsafe {
-            sys::irsGetPointingProcessorStates(
-                handle,
-                states.as_mut_ptr(),
-                count,
-                &mut total,
-            )
+            sys::irsGetPointingProcessorStates(handle, states.as_mut_ptr(), count, &mut total)
         };
         crate::result::check(res)?;
         Ok(total.max(0) as usize)
@@ -286,7 +257,6 @@ impl Irs {
     ) -> crate::Result<usize> {
         let count = states.len().min(i32::MAX as usize) as sys::s32;
         let mut total: sys::s32 = 0;
-        // writable, and the `irs` guard is open.
         let res = unsafe {
             sys::irsGetTeraPluginProcessorStates(
                 handle,
@@ -347,9 +317,7 @@ impl Irs {
     }
 
     /// Gets the default image transfer processor config.
-    pub fn default_image_transfer_processor_config(
-        &self,
-    ) -> sys::IrsImageTransferProcessorConfig {
+    pub fn default_image_transfer_processor_config(&self) -> sys::IrsImageTransferProcessorConfig {
         let mut config: sys::IrsImageTransferProcessorConfig = unsafe { mem::zeroed() };
         unsafe { sys::irsGetDefaultImageTransferProcessorConfig(&mut config) };
         config
@@ -359,8 +327,7 @@ impl Irs {
     pub fn default_image_transfer_processor_ex_config(
         &self,
     ) -> sys::IrsImageTransferProcessorExConfig {
-        let mut config: sys::IrsImageTransferProcessorExConfig =
-            unsafe { mem::zeroed() };
+        let mut config: sys::IrsImageTransferProcessorExConfig = unsafe { mem::zeroed() };
         unsafe { sys::irsGetDefaultImageTransferProcessorExConfig(&mut config) };
         config
     }
@@ -403,9 +370,19 @@ pub fn calculate_moment_region_statistic(
         )
     }
 }
-pub fn irs_get_service_session() -> *mut sys::Service {
-    unsafe { sys::irsGetServiceSession() }
-}
-pub fn irs_get_sharedmem_addr() -> *mut core::ffi::c_void {
-    unsafe { sys::irsGetSharedmemAddr() }
+
+impl Irs {
+    /// Gets the Service object for the actual irs service session.
+    ///
+    /// Calls `irsGetServiceSession`.
+    pub fn service_session(&self) -> *mut sys::Service {
+        unsafe { sys::irsGetServiceSession() }
+    }
+
+    /// Gets the address of the SharedMemory (`IrsStatusManager`).
+    ///
+    /// Calls `irsGetSharedmemAddr`.
+    pub fn sharedmem_addr(&self) -> *mut core::ffi::c_void {
+        unsafe { sys::irsGetSharedmemAddr() }
+    }
 }

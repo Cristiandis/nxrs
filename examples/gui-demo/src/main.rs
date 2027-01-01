@@ -6,54 +6,37 @@ extern crate alloc;
 mod demo;
 
 use alloc::format;
-use core::fmt::Write;
-use nxrs::applet;
-use nxrs::console::Console;
-use nxrs::pad::{Buttons, Pad};
-use nxrs_gui::{Dialog, Event, Ui};
+use nxrs_gui::{App, Backend, Dialog, Error, Event, Ui};
 
-fn show_message(ui: &mut Ui, message: alloc::string::String) {
-    ui.show_dialog(Dialog {
-        id: 0,
-        message,
-        buttons: alloc::vec!["OK".into()],
-    });
+nxrs::entry!(main);
+
+fn main() -> Result<(), Error> {
+    nxrs_gui::run_app(&mut demo::ui(), &mut Demo { frames: 0 }, Backend::Deko3d)
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn main(_argc: i32, _argv: *const *const u8) -> i32 {
-    let mut ui = demo::ui();
-    let result = nxrs_gui::run_deko3d(&mut ui, |ui, event| match event {
-        Event::Click(id) => {
-            let message = format!("Clicked item {id}.");
-            show_message(ui, message);
-        }
-        Event::Toggle(id, on) => {
-            let state = if on { "on" } else { "off" };
-            let message = format!("Item {id} is now {state}.");
-            show_message(ui, message);
-        }
-        Event::Select(id, idx) if id != 0 => {
-            let message = format!("Item {id} selected option {idx}.");
-            show_message(ui, message);
-        }
-        Event::Select(_, _) => {}
-        // The cell already shows the new value.
-        Event::Input(_) => {}
-        Event::Slide(_, value) => demo::set_mirror(ui, value),
-    });
-    if let Err(err) = result {
-        let mut console = Console::new();
-        let mut pad = Pad::new_default();
-        let _ = writeln!(console, "GUI failed: {err:?}\nPress + to exit");
-        while applet::main_loop() {
-            pad.update();
-            if pad.pressed_down(Buttons::PLUS) {
-                break;
+struct Demo {
+    frames: u32,
+}
+
+impl App for Demo {
+    fn event(&mut self, ui: &mut Ui, event: Event) {
+        let message = match event {
+            Event::Click(id) => format!("Clicked item {id}."),
+            Event::Toggle(id, true) => format!("Item {id} is now on."),
+            Event::Toggle(id, false) => format!("Item {id} is now off."),
+            Event::Select(id, option) => format!("Item {id} selected option {option}."),
+            Event::Slide(demo::VOLUME, value) => {
+                ui.set_value(demo::MIRROR, value);
+                return;
             }
-            console.update();
-        }
-        return 1;
+            // Input cells already show the new text.
+            _ => return,
+        };
+        ui.show_dialog(Dialog::message(0, message));
     }
-    0
+
+    fn frame(&mut self, ui: &mut Ui) {
+        self.frames += 1;
+        ui.set_value(demo::DOWNLOAD, (self.frames / 6 % 101) as u8);
+    }
 }

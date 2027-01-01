@@ -12,9 +12,7 @@ pub(crate) fn align_up(value: u32, align: u32) -> u32 {
     (value + align - 1) & !(align - 1)
 }
 
-pub(crate) fn load_code_mem(
-    device: &nxrs_deko3d::Device,
-) -> Result<(MemBlock, u32, u32), Error> {
+pub(crate) fn load_code_mem(device: &nxrs_deko3d::Device) -> Result<(MemBlock, u32, u32), Error> {
     let flags = MemBlockFlags::CPU_UNCACHED | MemBlockFlags::GPU_CACHED | MemBlockFlags::CODE;
     let mut mem = MemBlock::new(device, CODE_MEM_SIZE, flags)?;
     let vertex_offset = 0u32;

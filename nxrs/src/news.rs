@@ -3,8 +3,8 @@
 //! [`News`] is an exclusive guard for the global `news` service. The child
 //! services [`DataService`] and [`DatabaseService`] close in `Drop`.
 //!
-//! Event holder services are not wrapped because they only output an event
-//! handle.
+//! [`NewlyArrivedEventHolder`] and [`OverwriteEventHolder`] give out events for
+//! changes to the article list.
 //!
 //! # Examples
 //!
@@ -18,9 +18,9 @@
 //! # Ok::<(), nxrs::Error>(())
 //! ```
 
+use crate::guard::Guard;
 use core::ffi::CStr;
 use core::mem;
-use crate::guard::Guard;
 use nxrs_sys as sys;
 
 static OPEN: Guard = Guard::new();
@@ -35,8 +35,7 @@ impl News {
     ///
     /// Returns `None` when another [`News`] guard is already alive.
     pub fn open(service_type: sys::NewsServiceType) -> crate::Result<Option<Self>> {
-        if !OPEN.acquire()
-        {
+        if !OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `news` guard.
@@ -63,10 +62,7 @@ impl News {
     /// Gets the subscription status for `filter`.
     pub fn subscription_status(&self, filter: &CStr) -> crate::Result<u32> {
         let mut status: u32 = 0;
-        // the guard is open.
-        let res = unsafe {
-            sys::newsGetSubscriptionStatus(filter.as_ptr(), &mut status)
-        };
+        let res = unsafe { sys::newsGetSubscriptionStatus(filter.as_ptr(), &mut status) };
         crate::result::check(res)?;
         Ok(status)
     }
@@ -74,17 +70,10 @@ impl News {
     /// Gets the topic list for `channel` into `out`.
     ///
     /// Returns the number of output topics.
-    pub fn topic_list(
-        &self,
-        channel: u32,
-        out: &mut [sys::NewsTopicName],
-    ) -> crate::Result<u32> {
+    pub fn topic_list(&self, channel: u32, out: &mut [sys::NewsTopicName]) -> crate::Result<u32> {
         let max = out.len().min(u32::MAX as usize) as u32;
         let mut out_count: u32 = 0;
-        // writable, and the guard is open.
-        let res = unsafe {
-            sys::newsGetTopicList(channel, &mut out_count, out.as_mut_ptr(), max)
-        };
+        let res = unsafe { sys::newsGetTopicList(channel, &mut out_count, out.as_mut_ptr(), max) };
         crate::result::check(res)?;
         Ok(out_count)
     }
@@ -124,9 +113,7 @@ impl News {
 
     /// Sets the subscription status for `filter`.
     pub fn set_subscription_status(&self, filter: &CStr, status: u32) -> crate::Result<()> {
-        let res = unsafe {
-            sys::newsSetSubscriptionStatus(filter.as_ptr(), status)
-        };
+        let res = unsafe { sys::newsSetSubscriptionStatus(filter.as_ptr(), status) };
         crate::result::check(res)
     }
 
@@ -147,13 +134,8 @@ impl News {
     /// Returns the output size.
     pub fn news_database_dump(&self, buffer: &mut [u8]) -> crate::Result<u64> {
         let mut out: u64 = 0;
-        // and the guard is open.
         let res = unsafe {
-            sys::newsGetNewsDatabaseDump(
-                buffer.as_mut_ptr().cast(),
-                buffer.len() as u64,
-                &mut out,
-            )
+            sys::newsGetNewsDatabaseDump(buffer.as_mut_ptr().cast(), buffer.len() as u64, &mut out)
         };
         crate::result::check(res)?;
         Ok(out)
@@ -211,17 +193,12 @@ impl DataService<'_> {
         record: &mut sys::NewsRecordV1,
     ) -> crate::Result<()> {
         // SAFETY: `record` is valid and the session is open.
-        let res = unsafe {
-            sys::newsDataOpenWithNewsRecordV1(&mut self.raw, record)
-        };
+        let res = unsafe { sys::newsDataOpenWithNewsRecordV1(&mut self.raw, record) };
         crate::result::check(res)
     }
 
     /// Opens a news file from a record.
-    pub fn open_with_news_record(
-        &mut self,
-        record: &mut sys::NewsRecord,
-    ) -> crate::Result<()> {
+    pub fn open_with_news_record(&mut self, record: &mut sys::NewsRecord) -> crate::Result<()> {
         // SAFETY: `record` is valid and the session is open.
         let res = unsafe { sys::newsDataOpenWithNewsRecord(&mut self.raw, record) };
         crate::result::check(res)
@@ -232,7 +209,6 @@ impl DataService<'_> {
     /// Returns the number of bytes read.
     pub fn read(&mut self, offset: u64, out: &mut [u8]) -> crate::Result<u64> {
         let mut bytes_read: u64 = 0;
-        // writable, and the session is open.
         let res = unsafe {
             sys::newsDataRead(
                 &mut self.raw,
@@ -283,7 +259,6 @@ impl DatabaseService<'_> {
     ) -> crate::Result<u32> {
         let max = out.len().min(u32::MAX as usize) as u32;
         let mut count: u32 = 0;
-        // valid C strings, `count` is writable, and the session is open.
         let res = unsafe {
             sys::newsDatabaseGetListV1(
                 &mut self.raw,
@@ -302,10 +277,7 @@ impl DatabaseService<'_> {
     /// Counts records for `filter`.
     pub fn count(&mut self, filter: &CStr) -> crate::Result<u32> {
         let mut count: u32 = 0;
-        // session is open.
-        let res = unsafe {
-            sys::newsDatabaseCount(&mut self.raw, filter.as_ptr(), &mut count)
-        };
+        let res = unsafe { sys::newsDatabaseCount(&mut self.raw, filter.as_ptr(), &mut count) };
         crate::result::check(res)?;
         Ok(count)
     }
@@ -322,7 +294,6 @@ impl DatabaseService<'_> {
     ) -> crate::Result<u32> {
         let max = out.len().min(u32::MAX as usize) as u32;
         let mut count: u32 = 0;
-        // valid C strings, `count` is writable, and the session is open.
         let res = unsafe {
             sys::newsDatabaseGetList(
                 &mut self.raw,
@@ -347,28 +318,106 @@ impl Drop for DatabaseService<'_> {
         }
     }
 }
-pub fn news_create_newly_arrived_event_holder(out: &mut sys::NewsNewlyArrivedEventHolder) -> crate::Result<()> {
-    let res = unsafe { sys::newsCreateNewlyArrivedEventHolder(out) };
-    crate::result::check(res)
+
+impl News {
+    /// Gets the service session.
+    ///
+    /// Calls `newsGetServiceSession`.
+    pub fn service_session(&self) -> *mut sys::Service {
+        unsafe { sys::newsGetServiceSession() }
+    }
 }
-pub fn news_create_overwrite_event_holder(out: &mut sys::NewsOverwriteEventHolder) -> crate::Result<()> {
-    let res = unsafe { sys::newsCreateOverwriteEventHolder(out) };
-    crate::result::check(res)
+
+/// Gives out an event that is signaled when new articles arrive.
+///
+/// Dropping it calls `newsNewlyArrivedEventHolderClose`.
+pub struct NewlyArrivedEventHolder<'a> {
+    raw: sys::NewsNewlyArrivedEventHolder,
+    _guard: core::marker::PhantomData<&'a News>,
 }
-pub fn news_get_service_session() -> *mut sys::Service {
-    unsafe { sys::newsGetServiceSession() }
+
+impl News {
+    /// Opens a [`NewlyArrivedEventHolder`].
+    ///
+    /// Calls `newsCreateNewlyArrivedEventHolder`.
+    pub fn newly_arrived_event_holder(&self) -> crate::Result<NewlyArrivedEventHolder<'_>> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut raw: sys::NewsNewlyArrivedEventHolder = unsafe { core::mem::zeroed() };
+        // SAFETY: `raw` is writable and the news service is open.
+        crate::result::check(unsafe { sys::newsCreateNewlyArrivedEventHolder(&mut raw) })?;
+        Ok(NewlyArrivedEventHolder {
+            raw,
+            _guard: core::marker::PhantomData,
+        })
+    }
 }
-pub fn news_newly_arrived_event_holder_close(srv: &mut sys::NewsNewlyArrivedEventHolder) {
-    unsafe { sys::newsNewlyArrivedEventHolderClose(srv) };
+
+impl NewlyArrivedEventHolder<'_> {
+    /// Returns the event.
+    ///
+    /// Calls `newsNewlyArrivedEventHolderGet`.
+    pub fn event(&mut self) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut event: sys::Event = unsafe { core::mem::zeroed() };
+        // SAFETY: `raw` is an open session and `event` is writable.
+        crate::result::check(unsafe {
+            sys::newsNewlyArrivedEventHolderGet(&mut self.raw, &mut event)
+        })?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(event) })
+    }
 }
-pub fn news_newly_arrived_event_holder_get(srv: &mut sys::NewsNewlyArrivedEventHolder, out: &mut sys::Event) -> crate::Result<()> {
-    let res = unsafe { sys::newsNewlyArrivedEventHolderGet(srv, out) };
-    crate::result::check(res)
+
+impl Drop for NewlyArrivedEventHolder<'_> {
+    fn drop(&mut self) {
+        // SAFETY: this value owns the session.
+        unsafe { sys::newsNewlyArrivedEventHolderClose(&mut self.raw) };
+    }
 }
-pub fn news_overwrite_event_holder_close(srv: &mut sys::NewsOverwriteEventHolder) {
-    unsafe { sys::newsOverwriteEventHolderClose(srv) };
+
+/// Gives out an event that is signaled when articles are overwritten.
+///
+/// Dropping it calls `newsOverwriteEventHolderClose`.
+pub struct OverwriteEventHolder<'a> {
+    raw: sys::NewsOverwriteEventHolder,
+    _guard: core::marker::PhantomData<&'a News>,
 }
-pub fn news_overwrite_event_holder_get(srv: &mut sys::NewsOverwriteEventHolder, out: &mut sys::Event) -> crate::Result<()> {
-    let res = unsafe { sys::newsOverwriteEventHolderGet(srv, out) };
-    crate::result::check(res)
+
+impl News {
+    /// Opens a [`OverwriteEventHolder`].
+    ///
+    /// Calls `newsCreateOverwriteEventHolder`.
+    pub fn overwrite_event_holder(&self) -> crate::Result<OverwriteEventHolder<'_>> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut raw: sys::NewsOverwriteEventHolder = unsafe { core::mem::zeroed() };
+        // SAFETY: `raw` is writable and the news service is open.
+        crate::result::check(unsafe { sys::newsCreateOverwriteEventHolder(&mut raw) })?;
+        Ok(OverwriteEventHolder {
+            raw,
+            _guard: core::marker::PhantomData,
+        })
+    }
+}
+
+impl OverwriteEventHolder<'_> {
+    /// Returns the event.
+    ///
+    /// Calls `newsOverwriteEventHolderGet`.
+    pub fn event(&mut self) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut event: sys::Event = unsafe { core::mem::zeroed() };
+        // SAFETY: `raw` is an open session and `event` is writable.
+        crate::result::check(unsafe {
+            sys::newsOverwriteEventHolderGet(&mut self.raw, &mut event)
+        })?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(event) })
+    }
+}
+
+impl Drop for OverwriteEventHolder<'_> {
+    fn drop(&mut self) {
+        // SAFETY: this value owns the session.
+        unsafe { sys::newsOverwriteEventHolderClose(&mut self.raw) };
+    }
 }

@@ -39,8 +39,7 @@ impl UsbComms {
     ///
     /// Returns `None` when another [`UsbComms`] guard is already alive.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !OPEN.acquire()
-        {
+        if !OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only USB comms guard.
@@ -68,11 +67,7 @@ impl UsbComms {
     ///
     /// Panics if `buf` is empty, not page-aligned, larger than 4096 bytes, or
     /// an asynchronous read is already in flight.
-    pub fn read_async(
-        &mut self,
-        buf: &'static mut [u8],
-        interface: u32,
-    ) -> crate::Result<()> {
+    pub fn read_async(&mut self, buf: &'static mut [u8], interface: u32) -> crate::Result<()> {
         assert!(!self.read_in_flight, "an async USB read is in flight");
         assert!(!buf.is_empty(), "USB buffer must not be empty");
         assert!(buf.len() <= 0x1000, "USB buffer must fit in one page");
@@ -84,12 +79,7 @@ impl UsbComms {
         // SAFETY: the buffer is valid for the call, page-aligned, and at most
         // one page. The guard keeps it alive until `finish_read`.
         let res = unsafe {
-            sys::usbCommsReadAsync(
-                buf.as_mut_ptr().cast(),
-                buf.len(),
-                &mut urb,
-                interface,
-            )
+            sys::usbCommsReadAsync(buf.as_mut_ptr().cast(), buf.len(), &mut urb, interface)
         };
         crate::result::check(res)?;
         self.read_buf = Some(buf);
@@ -100,7 +90,6 @@ impl UsbComms {
 
     /// Completes an asynchronous read and returns the transferred byte count.
     ///
-    ///
     /// # Panics
     ///
     /// Panics if no asynchronous read is in flight.
@@ -109,9 +98,7 @@ impl UsbComms {
         let mut transferred = 0;
         // SAFETY: the URB id came from `usbCommsReadAsync` and the output
         // pointer is writable.
-        let res = unsafe {
-            sys::usbCommsGetReadResult(self.read_urb, &mut transferred, interface)
-        };
+        let res = unsafe { sys::usbCommsGetReadResult(self.read_urb, &mut transferred, interface) };
         crate::result::check(res)?;
         let buf = self.read_buf.take().expect("read buffer missing");
         self.read_in_flight = false;
@@ -127,11 +114,7 @@ impl UsbComms {
     ///
     /// Panics if `buf` is empty, not page-aligned, larger than 4096 bytes, or
     /// an asynchronous write is already in flight.
-    pub fn write_async(
-        &mut self,
-        buf: &'static mut [u8],
-        interface: u32,
-    ) -> crate::Result<()> {
+    pub fn write_async(&mut self, buf: &'static mut [u8], interface: u32) -> crate::Result<()> {
         assert!(!self.write_in_flight, "an async USB write is in flight");
         assert!(!buf.is_empty(), "USB buffer must not be empty");
         assert!(buf.len() <= 0x1000, "USB buffer must fit in one page");
@@ -143,12 +126,7 @@ impl UsbComms {
         // SAFETY: the buffer is valid for the call, page-aligned, and at most
         // one page. The guard keeps it alive until `finish_write`.
         let res = unsafe {
-            sys::usbCommsWriteAsync(
-                buf.as_mut_ptr().cast(),
-                buf.len(),
-                &mut urb,
-                interface,
-            )
+            sys::usbCommsWriteAsync(buf.as_mut_ptr().cast(), buf.len(), &mut urb, interface)
         };
         crate::result::check(res)?;
         self.write_buf = Some(buf);
@@ -159,7 +137,6 @@ impl UsbComms {
 
     /// Completes an asynchronous write and returns the transferred byte count.
     ///
-    ///
     /// # Panics
     ///
     /// Panics if no asynchronous write is in flight.
@@ -168,9 +145,8 @@ impl UsbComms {
         let mut transferred = 0;
         // SAFETY: the URB id came from `usbCommsWriteAsync` and the output
         // pointer is writable.
-        let res = unsafe {
-            sys::usbCommsGetWriteResult(self.write_urb, &mut transferred, interface)
-        };
+        let res =
+            unsafe { sys::usbCommsGetWriteResult(self.write_urb, &mut transferred, interface) };
         crate::result::check(res)?;
         self.write_buf = None;
         self.write_in_flight = false;
@@ -229,8 +205,7 @@ impl UsbComms {
         if infos.is_empty() {
             return Err(crate::Error::from_raw(1).unwrap());
         }
-        if !OPEN.acquire()
-        {
+        if !OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only USB comms guard, `infos` is
@@ -262,10 +237,7 @@ impl UsbComms {
     /// Calls `usbCommsGetReadCompletionEvent` and then libnx's
     /// `waiterForEvent`. Returns `None` when libnx has no event for the
     /// interface.
-    pub fn read_completion_wait_token(
-        &self,
-        interface: u32,
-    ) -> Option<crate::sync::WaitToken<'_>> {
+    pub fn read_completion_wait_token(&self, interface: u32) -> Option<crate::sync::WaitToken<'_>> {
         // SAFETY: the guard owns the USB comms driver and the interface is a
         // plain value.
         let event = unsafe { sys::usbCommsGetReadCompletionEvent(interface) };

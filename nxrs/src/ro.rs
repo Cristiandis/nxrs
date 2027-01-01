@@ -33,8 +33,7 @@ impl LdrRo {
     ///
     /// Returns `None` when another [`LdrRo`] guard is already alive.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !LDR_RO_OPEN.acquire()
-        {
+        if !LDR_RO_OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `ldr:ro` guard.
@@ -57,16 +56,8 @@ impl LdrRo {
         bss_size: u64,
     ) -> crate::Result<u64> {
         let mut out: u64 = 0;
-        // the raw addresses.
-        let res = unsafe {
-            sys::ldrRoLoadNro(
-                &mut out,
-                nro_address,
-                nro_size,
-                bss_address,
-                bss_size,
-            )
-        };
+        let res =
+            unsafe { sys::ldrRoLoadNro(&mut out, nro_address, nro_size, bss_address, bss_size) };
         crate::result::check(res)?;
         Ok(out)
     }
@@ -116,8 +107,7 @@ impl Ro1 {
     ///
     /// Returns `None` when another [`Ro1`] guard is already alive.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !RO1_OPEN.acquire()
-        {
+        if !RO1_OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `ro:1` guard.
@@ -140,16 +130,8 @@ impl Ro1 {
         bss_size: u64,
     ) -> crate::Result<u64> {
         let mut out: u64 = 0;
-        // the raw addresses.
-        let res = unsafe {
-            sys::ro1LoadNro(
-                &mut out,
-                nro_address,
-                nro_size,
-                bss_address,
-                bss_size,
-            )
-        };
+        let res =
+            unsafe { sys::ro1LoadNro(&mut out, nro_address, nro_size, bss_address, bss_size) };
         crate::result::check(res)?;
         Ok(out)
     }
@@ -199,8 +181,7 @@ impl RoDmnt {
     ///
     /// Returns `None` when another [`RoDmnt`] guard is already alive.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !RO_DMNT_OPEN.acquire()
-        {
+        if !RO_DMNT_OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `ro:dmnt` guard.
@@ -221,7 +202,6 @@ impl RoDmnt {
         out_module_infos: &mut [sys::LoaderModuleInfo],
     ) -> crate::Result<usize> {
         let mut num_out: sys::s32 = 0;
-        // writable, and the guard is open.
         let res = unsafe {
             sys::roDmntGetProcessModuleInfo(
                 pid,
@@ -244,12 +224,26 @@ impl Drop for RoDmnt {
         RO_DMNT_OPEN.release();
     }
 }
+
+/// Gets the Service object for the actual ldr:ro service session.
+///
+/// Calls `ldrRoGetServiceSession`.
 pub fn ldr_ro_get_service_session() -> *mut sys::Service {
     unsafe { sys::ldrRoGetServiceSession() }
 }
-pub fn ro1_get_service_session() -> *mut sys::Service {
-    unsafe { sys::ro1GetServiceSession() }
-}
+
+/// Gets the Service object for the actual ro:dmnt service session.
+///
+/// Calls `roDmntGetServiceSession`.
 pub fn ro_dmnt_get_service_session() -> *mut sys::Service {
     unsafe { sys::roDmntGetServiceSession() }
+}
+
+impl Ro1 {
+    /// Gets the Service object for the actual ro:1 service session.
+    ///
+    /// Calls `ro1GetServiceSession`.
+    pub fn service_session(&self) -> *mut sys::Service {
+        unsafe { sys::ro1GetServiceSession() }
+    }
 }

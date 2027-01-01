@@ -9,7 +9,10 @@ use core::mem;
 use nxrs_sys as sys;
 
 fn make_config(
-    create: unsafe extern "C" fn(*mut sys::WebCommonConfig, *const core::ffi::c_char) -> sys::Result,
+    create: unsafe extern "C" fn(
+        *mut sys::WebCommonConfig,
+        *const core::ffi::c_char,
+    ) -> sys::Result,
     url: &CStr,
 ) -> crate::Result<WebConfig> {
     let mut raw: sys::WebCommonConfig = unsafe { mem::zeroed() };
@@ -85,12 +88,7 @@ impl WebConfig {
         data: &[u8],
     ) -> crate::Result<()> {
         let res = unsafe {
-            sys::webConfigAddAlbumEntryAndMediaData(
-                &mut self.raw,
-                entry,
-                data.as_ptr(),
-                data.len(),
-            )
+            sys::webConfigAddAlbumEntryAndMediaData(&mut self.raw, entry, data.as_ptr(), data.len())
         };
         crate::result::check(res)
     }
@@ -98,9 +96,7 @@ impl WebConfig {
     /// Sets the additional comment text. Calls
     /// `webConfigSetAdditionalCommentText`.
     pub fn set_additional_comment_text(&mut self, text: &CStr) -> crate::Result<()> {
-        let res = unsafe {
-            sys::webConfigSetAdditionalCommentText(&mut self.raw, text.as_ptr())
-        };
+        let res = unsafe { sys::webConfigSetAdditionalCommentText(&mut self.raw, text.as_ptr()) };
         crate::result::check(res)
     }
 
@@ -155,9 +151,8 @@ impl WebConfig {
         button: sys::WebFooterButtonId,
         visible: bool,
     ) -> crate::Result<()> {
-        let res = unsafe {
-            sys::webConfigSetBootFooterButtonVisible(&mut self.raw, button, visible)
-        };
+        let res =
+            unsafe { sys::webConfigSetBootFooterButtonVisible(&mut self.raw, button, visible) };
         crate::result::check(res)
     }
 
@@ -273,13 +268,9 @@ impl WebConfig {
 
     /// Sets the media player user gesture restriction. Calls
     /// `webConfigSetMediaPlayerUserGestureRestriction`.
-    pub fn set_media_player_user_gesture_restriction(
-        &mut self,
-        flag: bool,
-    ) -> crate::Result<()> {
-        let res = unsafe {
-            sys::webConfigSetMediaPlayerUserGestureRestriction(&mut self.raw, flag)
-        };
+    pub fn set_media_player_user_gesture_restriction(&mut self, flag: bool) -> crate::Result<()> {
+        let res =
+            unsafe { sys::webConfigSetMediaPlayerUserGestureRestriction(&mut self.raw, flag) };
         crate::result::check(res)
     }
 
@@ -362,9 +353,8 @@ impl WebConfig {
     /// Sets the user agent additional string. Calls
     /// `webConfigSetUserAgentAdditionalString`.
     pub fn set_user_agent_additional_string(&mut self, text: &CStr) -> crate::Result<()> {
-        let res = unsafe {
-            sys::webConfigSetUserAgentAdditionalString(&mut self.raw, text.as_ptr())
-        };
+        let res =
+            unsafe { sys::webConfigSetUserAgentAdditionalString(&mut self.raw, text.as_ptr()) };
         crate::result::check(res)
     }
 
@@ -404,7 +394,6 @@ impl WebReply {
     pub fn last_url(&mut self, buffer: &mut [u8]) -> crate::Result<usize> {
         assert!(!buffer.is_empty(), "reply buffer must not be empty");
         let mut size = 0usize;
-        // length, and `size` is writable.
         let res = unsafe {
             sys::webReplyGetLastUrl(
                 &mut self.raw,
@@ -421,9 +410,8 @@ impl WebReply {
     /// `webReplyGetMediaPlayerAutoClosedByCompletion`.
     pub fn media_player_auto_closed_by_completion(&mut self) -> crate::Result<bool> {
         let mut flag = false;
-        let res = unsafe {
-            sys::webReplyGetMediaPlayerAutoClosedByCompletion(&mut self.raw, &mut flag)
-        };
+        let res =
+            unsafe { sys::webReplyGetMediaPlayerAutoClosedByCompletion(&mut self.raw, &mut flag) };
         crate::result::check(res)?;
         Ok(flag)
     }
@@ -437,7 +425,6 @@ impl WebReply {
     pub fn post_id(&mut self, buffer: &mut [u8]) -> crate::Result<usize> {
         assert!(!buffer.is_empty(), "reply buffer must not be empty");
         let mut size = 0usize;
-        // length, and `size` is writable.
         let res = unsafe {
             sys::webReplyGetPostId(
                 &mut self.raw,
@@ -458,7 +445,6 @@ impl WebReply {
     pub fn post_service_name(&mut self, buffer: &mut [u8]) -> crate::Result<usize> {
         assert!(!buffer.is_empty(), "reply buffer must not be empty");
         let mut size = 0usize;
-        // length, and `size` is writable.
         let res = unsafe {
             sys::webReplyGetPostServiceName(
                 &mut self.raw,
@@ -499,7 +485,6 @@ impl WebConfig {
     pub fn session(&mut self) -> WebSession<'_> {
         let mut raw: sys::WebSession = unsafe { mem::zeroed() };
         let config: *mut sys::WebCommonConfig = &mut self.raw;
-        // outlives the session.
         unsafe { sys::webSessionCreate(&mut raw, config) };
         WebSession {
             raw,
@@ -579,7 +564,6 @@ impl WebSession<'_> {
         let bytes = content.to_bytes_with_nul();
         assert!(bytes.len() <= u32::MAX as usize, "message too large");
         let mut flag = false;
-        // string, and `flag` is writable.
         let res = unsafe {
             sys::webSessionTrySendContentMessage(
                 &mut self.raw,
@@ -607,7 +591,6 @@ impl WebSession<'_> {
         assert!(!content.is_empty(), "message buffer must not be empty");
         let mut out_size = 0u64;
         let mut flag = false;
-        // its length, and the other out pointers are writable.
         let res = unsafe {
             sys::webSessionTryReceiveContentMessage(
                 &mut self.raw,
@@ -638,18 +621,12 @@ impl WebWifiConfig {
     ///
     /// Calls `webWifiCreate`. `conntest_url` may be `None` to let the
     /// applet test the connection with NIFM.
-    pub fn new(
-        conntest_url: Option<&CStr>,
-        initial_url: &CStr,
-        uuid: sys::Uuid,
-        rev: u32,
-    ) -> Self {
+    pub fn new(conntest_url: Option<&CStr>, initial_url: &CStr, uuid: sys::Uuid, rev: u32) -> Self {
         let mut raw: sys::WebWifiConfig = unsafe { mem::zeroed() };
         let conntest = match conntest_url {
             Some(url) => url.as_ptr(),
             None => core::ptr::null(),
         };
-        // strings, and the other arguments are plain values.
         unsafe {
             sys::webWifiCreate(&mut raw, conntest, initial_url.as_ptr(), uuid, rev);
         }

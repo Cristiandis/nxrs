@@ -34,15 +34,13 @@
 //!   `Result`. [`core::fmt::Write`] methods always return
 //!   `Ok(())`.
 
-use crate::guard::Guard;
+use crate::display::DefaultWindow;
 use core::fmt;
 use core::ptr;
 use nxrs_sys as sys;
 
 /// Tracks whether a [`Console`] value exists, because libnx has one default
 /// console.
-static CONSOLE_IN_USE: Guard = Guard::new();
-
 /// Handle to the libnx framebuffer text console.
 ///
 /// Creating a `Console` calls `consoleInit(NULL)`, which selects the default
@@ -55,7 +53,8 @@ static CONSOLE_IN_USE: Guard = Guard::new();
 ///
 /// # Panics
 ///
-/// [`Console::new`] panics if another `Console` is alive in the process.
+/// [`Console::new`] panics if another `Console`, a framebuffer or a GUI
+/// already owns the screen.
 /// libnx cannot keep two default consoles initialized at the same time.
 ///
 /// # Examples
@@ -70,7 +69,8 @@ static CONSOLE_IN_USE: Guard = Guard::new();
 /// drop(console);
 /// ```
 pub struct Console {
-    _private: (),
+    // Dropped after `Drop` has closed the console.
+    _window: DefaultWindow,
 }
 
 impl Console {
@@ -96,17 +96,16 @@ impl Console {
     /// console.update();
     /// ```
     pub fn new() -> Self {
-        if !CONSOLE_IN_USE.acquire() {
-            panic!("nxrs: only one Console can be active at a time");
-        }
+        let window = DefaultWindow::claim()
+            .expect("something else is drawing to the screen, such as another Console");
 
-        // SAFETY: `CONSOLE_IN_USE` guarantees this is the only active Console.
+        // SAFETY: `window` guarantees this is the only active Console.
         // A null pointer tells libnx to initialize its default console.
         unsafe {
             sys::consoleInit(ptr::null_mut());
         }
 
-        Console { _private: () }
+        Console { _window: window }
     }
 
     /// Appends UTF-8 text to the console output buffer.
@@ -213,7 +212,10 @@ impl Console {
     ///
     /// Panics if any argument is negative.
     pub fn set_window(&mut self, x: i32, y: i32, width: i32, height: i32) {
-        assert!(x >= 0 && y >= 0 && width >= 0 && height >= 0, "console window values must not be negative");
+        assert!(
+            x >= 0 && y >= 0 && width >= 0 && height >= 0,
+            "console window values must not be negative"
+        );
         // SAFETY: the values are non-negative and `self` keeps the default
         // console initialized. A null pointer selects the current console.
         unsafe {
@@ -247,7 +249,6 @@ impl Drop for Console {
         unsafe {
             sys::consoleExit(ptr::null_mut());
         }
-        CONSOLE_IN_USE.release();
     }
 }
 

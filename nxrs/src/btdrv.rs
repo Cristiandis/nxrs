@@ -15,8 +15,8 @@
 //! # Ok::<(), nxrs::Error>(())
 //! ```
 
-use core::mem;
 use crate::guard::Guard;
+use core::mem;
 use nxrs_sys as sys;
 
 static OPEN: Guard = Guard::new();
@@ -39,8 +39,7 @@ impl Btdrv {
     ///
     /// Returns `None` when another [`Btdrv`] guard is already alive.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !OPEN.acquire()
-        {
+        if !OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `btdrv` guard.
@@ -252,7 +251,8 @@ impl Btdrv {
         report_ids: &[u8],
     ) -> crate::Result<()> {
         let count = report_ids.len().min(u8::MAX as usize) as u8;
-        let res = unsafe { sys::btdrvSetZeroRetransmission(addr, report_ids.as_ptr().cast_mut(), count) };
+        let res =
+            unsafe { sys::btdrvSetZeroRetransmission(addr, report_ids.as_ptr().cast_mut(), count) };
         crate::result::check(res)
     }
 
@@ -467,7 +467,11 @@ impl Btdrv {
     }
 
     /// Sets the BLE scan interval and window.
-    pub fn set_ble_scan_parameter(&self, scan_interval: u16, scan_window: u16) -> crate::Result<()> {
+    pub fn set_ble_scan_parameter(
+        &self,
+        scan_interval: u16,
+        scan_window: u16,
+    ) -> crate::Result<()> {
         let res = unsafe { sys::btdrvSetBleScanParameter(scan_interval, scan_window) };
         crate::result::check(res)
     }
@@ -589,7 +593,8 @@ impl Btdrv {
     ) -> crate::Result<usize> {
         let count = states.len().min(0xF) as sys::s32;
         let mut total: sys::s32 = 0;
-        let res = unsafe { sys::btdrvGetAudioControlInputState(states.as_mut_ptr(), count, &mut total) };
+        let res =
+            unsafe { sys::btdrvGetAudioControlInputState(states.as_mut_ptr(), count, &mut total) };
         crate::result::check(res)?;
         Ok(total.max(0) as usize)
     }
@@ -601,7 +606,8 @@ impl Btdrv {
     ) -> crate::Result<usize> {
         let count = addrs.len().min(0x8) as sys::s32;
         let mut total: sys::s32 = 0;
-        let res = unsafe { sys::btdrvGetConnectedAudioDevice(addrs.as_mut_ptr(), count, &mut total) };
+        let res =
+            unsafe { sys::btdrvGetConnectedAudioDevice(addrs.as_mut_ptr(), count, &mut total) };
         crate::result::check(res)?;
         Ok(total.max(0) as usize)
     }
@@ -672,328 +678,889 @@ impl Drop for Btdrv {
         OPEN.release();
     }
 }
-pub fn btdrv_acquire_audio_connection_state_changed_event(out_event: &mut sys::Event, autoclear: bool) -> crate::Result<()> {
-    let res = unsafe { sys::btdrvAcquireAudioConnectionStateChangedEvent(out_event, autoclear) };
-    crate::result::check(res)
-}
-pub fn btdrv_acquire_audio_control_input_state_changed_event(out_event: &mut sys::Event, autoclear: bool) -> crate::Result<()> {
-    let res = unsafe { sys::btdrvAcquireAudioControlInputStateChangedEvent(out_event, autoclear) };
-    crate::result::check(res)
-}
-pub fn btdrv_acquire_audio_event(out_event: &mut sys::Event, autoclear: bool) -> crate::Result<()> {
-    let res = unsafe { sys::btdrvAcquireAudioEvent(out_event, autoclear) };
-    crate::result::check(res)
-}
-pub fn btdrv_acquire_audio_out_buffer_available_event(audio_handle: sys::u32_, out_event: &mut sys::Event, autoclear: bool) -> crate::Result<()> {
-    let res = unsafe { sys::btdrvAcquireAudioOutBufferAvailableEvent(audio_handle, out_event, autoclear) };
-    crate::result::check(res)
-}
-pub fn btdrv_acquire_audio_out_state_changed_event(audio_handle: sys::u32_, out_event: &mut sys::Event, autoclear: bool) -> crate::Result<()> {
-    let res = unsafe { sys::btdrvAcquireAudioOutStateChangedEvent(audio_handle, out_event, autoclear) };
-    crate::result::check(res)
-}
-pub fn btdrv_add_gatt_characteristic(server_if: sys::u8_, serv_uuid: &sys::BtdrvGattAttributeUuid, char_uuid: &sys::BtdrvGattAttributeUuid, permissions: sys::u16_, property: sys::u8_) -> crate::Result<()> {
-    let res = unsafe { sys::btdrvAddGattCharacteristic(server_if, serv_uuid, char_uuid, permissions, property) };
-    crate::result::check(res)
-}
-pub fn btdrv_add_gatt_descriptor(server_if: sys::u8_, serv_uuid: &sys::BtdrvGattAttributeUuid, desc_uuid: &sys::BtdrvGattAttributeUuid, permissions: sys::u16_) -> crate::Result<()> {
-    let res = unsafe { sys::btdrvAddGattDescriptor(server_if, serv_uuid, desc_uuid, permissions) };
-    crate::result::check(res)
-}
-pub fn btdrv_add_gatt_service(server_if: sys::u8_, uuid: &sys::BtdrvGattAttributeUuid, num_handle: sys::u8_, is_primary: bool) -> crate::Result<()> {
-    let res = unsafe { sys::btdrvAddGattService(server_if, uuid, num_handle, is_primary) };
-    crate::result::check(res)
-}
-pub fn btdrv_cancel_connect_gatt_server(client_if: sys::u8_, addr: sys::BtdrvAddress, is_direct: bool) -> crate::Result<()> {
-    let res = unsafe { sys::btdrvCancelConnectGattServer(client_if, addr, is_direct) };
-    crate::result::check(res)
-}
-pub fn btdrv_circular_buffer_read(c: &mut sys::BtdrvCircularBuffer) -> *mut core::ffi::c_void {
+
+/// Read.
+///
+/// Calls `btdrvCircularBufferRead`.
+///
+/// # Safety
+///
+/// `c` must be the circular buffer that the bluetooth service shares with this
+/// process, from `hid_report_event_info_sharedmem_addr`.
+pub unsafe fn circular_buffer_read(c: *mut sys::BtdrvCircularBuffer) -> *mut core::ffi::c_void {
     unsafe { sys::btdrvCircularBufferRead(c) }
 }
 
-pub fn btdrv_circular_buffer_free(c: &mut sys::BtdrvCircularBuffer) -> bool {
+/// Free.
+///
+/// Calls `btdrvCircularBufferFree`.
+///
+/// # Safety
+///
+/// `c` must be the circular buffer that the bluetooth service shares with this
+/// process, from `hid_report_event_info_sharedmem_addr`.
+pub unsafe fn circular_buffer_free(c: *mut sys::BtdrvCircularBuffer) -> bool {
     unsafe { sys::btdrvCircularBufferFree(c) }
 }
-pub fn btdrv_configure_att_mtu(conn_id: sys::u32_, mtu: sys::u16_) -> crate::Result<()> {
-    let res = unsafe { sys::btdrvConfigureAttMtu(conn_id, mtu) };
-    crate::result::check(res)
-}
-pub fn btdrv_connect_gatt_client(server_if: sys::u8_, addr: sys::BtdrvAddress, is_direct: bool) -> crate::Result<()> {
-    let res = unsafe { sys::btdrvConnectGattClient(server_if, addr, is_direct) };
-    crate::result::check(res)
-}
-pub fn btdrv_connect_gatt_server(client_if: sys::u8_, addr: sys::BtdrvAddress, is_direct: bool, _applet_resource_user_id: sys::u64_) -> crate::Result<()> {
-    let res = unsafe { sys::btdrvConnectGattServer(client_if, addr, is_direct, _applet_resource_user_id) };
-    crate::result::check(res)
-}
-pub fn btdrv_disconnect_gatt_client(conn_id: sys::u8_, addr: sys::BtdrvAddress) -> crate::Result<()> {
-    let res = unsafe { sys::btdrvDisconnectGattClient(conn_id, addr) };
-    crate::result::check(res)
-}
-pub fn btdrv_disconnect_gatt_server(conn_id: sys::u32_) -> crate::Result<()> {
-    let res = unsafe { sys::btdrvDisconnectGattServer(conn_id) };
-    crate::result::check(res)
-}
-pub fn btdrv_enable_gatt_service(server_if: sys::u8_, uuid: &sys::BtdrvGattAttributeUuid) -> crate::Result<()> {
-    let res = unsafe { sys::btdrvEnableGattService(server_if, uuid) };
-    crate::result::check(res)
-}
-/// Gets audio event info into `buffer`.
-pub fn btdrv_get_audio_event_info(
-    buffer: &mut [u8],
-    type_: &mut sys::BtdrvAudioEventType,
-) -> crate::Result<()> {
-    let res = unsafe {
-        sys::btdrvGetAudioEventInfo(buffer.as_mut_ptr().cast(), buffer.len(), type_)
-    };
-    crate::result::check(res)
-}
-/// Gets BLE managed event info into `buffer`.
-pub fn btdrv_get_ble_managed_event_info(
-    buffer: &mut [u8],
-    type_: &mut sys::BtdrvBleEventType,
-) -> crate::Result<()> {
-    let res = unsafe {
-        sys::btdrvGetBleManagedEventInfo(buffer.as_mut_ptr().cast(), buffer.len(), type_)
-    };
-    crate::result::check(res)
-}
-/// Gets event info into `buffer`.
-pub fn btdrv_get_event_info(
-    buffer: &mut [u8],
-    type_: &mut sys::BtdrvEventType,
-) -> crate::Result<()> {
-    let res = unsafe {
-        sys::btdrvGetEventInfo(buffer.as_mut_ptr().cast(), buffer.len(), type_)
-    };
-    crate::result::check(res)
-}
-pub fn btdrv_get_gatt_attribute(addr: sys::BtdrvAddress, conn_id: sys::u32_) -> crate::Result<()> {
-    let res = unsafe { sys::btdrvGetGattAttribute(addr, conn_id) };
-    crate::result::check(res)
-}
-pub fn btdrv_get_gatt_first_characteristic(conn_id: sys::u32_, serv_id: &sys::BtdrvGattId, is_primary: bool, filter_uuid: &sys::BtdrvGattAttributeUuid, out_property: &mut sys::u8_, out_char_id: &mut sys::BtdrvGattId) -> crate::Result<()> {
-    let res = unsafe { sys::btdrvGetGattFirstCharacteristic(conn_id, serv_id, is_primary, filter_uuid, out_property, out_char_id) };
-    crate::result::check(res)
-}
-pub fn btdrv_get_gatt_first_descriptor(conn_id: sys::u32_, serv_id: &sys::BtdrvGattId, is_primary: bool, char_id: &sys::BtdrvGattId, filter_uuid: &sys::BtdrvGattAttributeUuid, out_desc_id: &mut sys::BtdrvGattId) -> crate::Result<()> {
-    let res = unsafe { sys::btdrvGetGattFirstDescriptor(conn_id, serv_id, is_primary, char_id, filter_uuid, out_desc_id) };
-    crate::result::check(res)
-}
-pub fn btdrv_get_gatt_next_characteristic(conn_id: sys::u32_, serv_id: &sys::BtdrvGattId, is_primary: bool, char_id: &sys::BtdrvGattId, filter_uuid: &sys::BtdrvGattAttributeUuid, out_property: &mut sys::u8_, out_char_id: &mut sys::BtdrvGattId) -> crate::Result<()> {
-    let res = unsafe { sys::btdrvGetGattNextCharacteristic(conn_id, serv_id, is_primary, char_id, filter_uuid, out_property, out_char_id) };
-    crate::result::check(res)
-}
-pub fn btdrv_get_gatt_next_descriptor(conn_id: sys::u32_, serv_id: &sys::BtdrvGattId, is_primary: bool, char_id: &sys::BtdrvGattId, desc_id: &sys::BtdrvGattId, filter_uuid: &sys::BtdrvGattAttributeUuid, out_desc_id: &mut sys::BtdrvGattId) -> crate::Result<()> {
-    let res = unsafe { sys::btdrvGetGattNextDescriptor(conn_id, serv_id, is_primary, char_id, desc_id, filter_uuid, out_desc_id) };
-    crate::result::check(res)
-}
-pub fn btdrv_get_gatt_service(conn_id: sys::u32_, uuid: &sys::BtdrvGattAttributeUuid) -> crate::Result<()> {
-    let res = unsafe { sys::btdrvGetGattService(conn_id, uuid) };
-    crate::result::check(res)
-}
-/// Gets HID event info into `buffer`.
-pub fn btdrv_get_hid_event_info(
-    buffer: &mut [u8],
-    type_: &mut sys::BtdrvHidEventType,
-) -> crate::Result<()> {
-    let res = unsafe {
-        sys::btdrvGetHidEventInfo(buffer.as_mut_ptr().cast(), buffer.len(), type_)
-    };
-    crate::result::check(res)
-}
-/// Gets HID report event info into `buffer`.
-pub fn btdrv_get_hid_report_event_info(
-    buffer: &mut [u8],
-    type_: &mut sys::BtdrvHidEventType,
-) -> crate::Result<()> {
-    let res = unsafe {
-        sys::btdrvGetHidReportEventInfo(buffer.as_mut_ptr().cast(), buffer.len(), type_)
-    };
-    crate::result::check(res)
-}
-pub fn btdrv_get_hid_report_event_info_sharedmem_addr() -> *mut core::ffi::c_void {
-    unsafe { sys::btdrvGetHidReportEventInfoSharedmemAddr() }
-}
-pub fn btdrv_get_latest_plr(out: &mut sys::BtdrvPlrList) -> crate::Result<()> {
-    let res = unsafe { sys::btdrvGetLatestPlr(out) };
-    crate::result::check(res)
-}
-/// Gets LE HID event info into `buffer`.
-pub fn btdrv_get_le_hid_event_info(
-    buffer: &mut [u8],
-    type_: &mut sys::BtdrvBleEventType,
-) -> crate::Result<()> {
-    let res = unsafe {
-        sys::btdrvGetLeHidEventInfo(buffer.as_mut_ptr().cast(), buffer.len(), type_)
-    };
-    crate::result::check(res)
-}
-pub fn btdrv_get_service_session() -> *mut sys::Service {
-    unsafe { sys::btdrvGetServiceSession() }
-}
-pub fn btdrv_initialize_ble(out_event: &mut sys::Event) -> crate::Result<()> {
-    let res = unsafe { sys::btdrvInitializeBle(out_event) };
-    crate::result::check(res)
-}
-pub fn btdrv_initialize_bluetooth(out_event: &mut sys::Event) -> crate::Result<()> {
-    let res = unsafe { sys::btdrvInitializeBluetooth(out_event) };
-    crate::result::check(res)
-}
-pub fn btdrv_initialize_hid(out_event: &mut sys::Event) -> crate::Result<()> {
-    let res = unsafe { sys::btdrvInitializeHid(out_event) };
-    crate::result::check(res)
-}
-pub fn btdrv_legacy_get_adapter_properties(properties: &mut sys::BtdrvAdapterPropertyOld) -> crate::Result<()> {
-    let res = unsafe { sys::btdrvLegacyGetAdapterProperties(properties) };
-    crate::result::check(res)
-}
-/// Gets a legacy adapter property into `buffer`.
-pub fn btdrv_legacy_get_adapter_property(
-    type_: sys::BtdrvBluetoothPropertyType,
-    buffer: &mut [u8],
-) -> crate::Result<()> {
-    let res = unsafe {
-        sys::btdrvLegacyGetAdapterProperty(type_, buffer.as_mut_ptr().cast(), buffer.len())
-    };
-    crate::result::check(res)
-}
-pub fn btdrv_legacy_respond_to_pin_request(addr: sys::BtdrvAddress, flag: bool, pin_code: &sys::BtdrvBluetoothPinCode, length: sys::u8_) -> crate::Result<()> {
-    let res = unsafe { sys::btdrvLegacyRespondToPinRequest(addr, flag, pin_code, length) };
-    crate::result::check(res)
-}
-/// Sets a legacy adapter property from `buffer`.
-pub fn btdrv_legacy_set_adapter_property(
-    type_: sys::BtdrvBluetoothPropertyType,
-    buffer: &[u8],
-) -> crate::Result<()> {
-    let res = unsafe {
-        sys::btdrvLegacySetAdapterProperty(type_, buffer.as_ptr().cast(), buffer.len())
-    };
-    crate::result::check(res)
-}
-pub fn btdrv_legacy_start_inquiry() -> crate::Result<()> {
-    let res = unsafe { sys::btdrvLegacyStartInquiry() };
-    crate::result::check(res)
-}
-pub fn btdrv_read_gatt_characteristic(connection_handle: sys::u32_, is_primary: bool, serv_id: &sys::BtdrvGattId, char_id: &sys::BtdrvGattId, auth_req: sys::u8_) -> crate::Result<()> {
-    let res = unsafe { sys::btdrvReadGattCharacteristic(connection_handle, is_primary, serv_id, char_id, auth_req) };
-    crate::result::check(res)
-}
-pub fn btdrv_read_gatt_descriptor(connection_handle: sys::u32_, is_primary: bool, serv_id: &sys::BtdrvGattId, char_id: &sys::BtdrvGattId, desc_id: &sys::BtdrvGattId, auth_req: sys::u8_) -> crate::Result<()> {
-    let res = unsafe { sys::btdrvReadGattDescriptor(connection_handle, is_primary, serv_id, char_id, desc_id, auth_req) };
-    crate::result::check(res)
-}
-pub fn btdrv_register_ble_hid_event(out_event: &mut sys::Event) -> crate::Result<()> {
-    let res = unsafe { sys::btdrvRegisterBleHidEvent(out_event) };
-    crate::result::check(res)
-}
-pub fn btdrv_register_gatt_client(uuid: &sys::BtdrvGattAttributeUuid) -> crate::Result<()> {
-    let res = unsafe { sys::btdrvRegisterGattClient(uuid) };
-    crate::result::check(res)
-}
-pub fn btdrv_register_gatt_data_path(uuid: &sys::BtdrvGattAttributeUuid) -> crate::Result<()> {
-    let res = unsafe { sys::btdrvRegisterGattDataPath(uuid) };
-    crate::result::check(res)
-}
-pub fn btdrv_register_gatt_hid_data_path(uuid: &sys::BtdrvGattAttributeUuid) -> crate::Result<()> {
-    let res = unsafe { sys::btdrvRegisterGattHidDataPath(uuid) };
-    crate::result::check(res)
-}
-pub fn btdrv_register_gatt_managed_data_path(uuid: &sys::BtdrvGattAttributeUuid) -> crate::Result<()> {
-    let res = unsafe { sys::btdrvRegisterGattManagedDataPath(uuid) };
-    crate::result::check(res)
-}
-pub fn btdrv_register_gatt_notification(connection_handle: sys::u32_, is_primary: bool, serv_id: &sys::BtdrvGattId, char_id: &sys::BtdrvGattId) -> crate::Result<()> {
-    let res = unsafe { sys::btdrvRegisterGattNotification(connection_handle, is_primary, serv_id, char_id) };
-    crate::result::check(res)
-}
-pub fn btdrv_register_gatt_server(uuid: &sys::BtdrvGattAttributeUuid) -> crate::Result<()> {
-    let res = unsafe { sys::btdrvRegisterGattServer(uuid) };
-    crate::result::check(res)
-}
-pub fn btdrv_register_hid_report_event(out_event: &mut sys::Event) -> crate::Result<()> {
-    let res = unsafe { sys::btdrvRegisterHidReportEvent(out_event) };
-    crate::result::check(res)
-}
-pub fn btdrv_unregister_all_gatt_clients() -> crate::Result<()> {
-    let res = unsafe { sys::btdrvUnregisterAllGattClients() };
-    crate::result::check(res)
-}
-pub fn btdrv_unregister_gatt_client(client_if: sys::u8_) -> crate::Result<()> {
-    let res = unsafe { sys::btdrvUnregisterGattClient(client_if) };
-    crate::result::check(res)
-}
-pub fn btdrv_unregister_gatt_data_path(uuid: &sys::BtdrvGattAttributeUuid) -> crate::Result<()> {
-    let res = unsafe { sys::btdrvUnregisterGattDataPath(uuid) };
-    crate::result::check(res)
-}
-pub fn btdrv_unregister_gatt_hid_data_path(uuid: &sys::BtdrvGattAttributeUuid) -> crate::Result<()> {
-    let res = unsafe { sys::btdrvUnregisterGattHidDataPath(uuid) };
-    crate::result::check(res)
-}
-pub fn btdrv_unregister_gatt_managed_data_path(uuid: &sys::BtdrvGattAttributeUuid) -> crate::Result<()> {
-    let res = unsafe { sys::btdrvUnregisterGattManagedDataPath(uuid) };
-    crate::result::check(res)
-}
-pub fn btdrv_unregister_gatt_notification(connection_handle: sys::u32_, is_primary: bool, serv_id: &sys::BtdrvGattId, char_id: &sys::BtdrvGattId) -> crate::Result<()> {
-    let res = unsafe { sys::btdrvUnregisterGattNotification(connection_handle, is_primary, serv_id, char_id) };
-    crate::result::check(res)
-}
-pub fn btdrv_unregister_gatt_server(server_if: sys::u8_) -> crate::Result<()> {
-    let res = unsafe { sys::btdrvUnregisterGattServer(server_if) };
-    crate::result::check(res)
-}
-/// Writes a GATT characteristic from `buffer`.
-#[allow(clippy::too_many_arguments)]
-pub fn btdrv_write_gatt_characteristic(
-    connection_handle: sys::u32_,
-    is_primary: bool,
-    serv_id: &sys::BtdrvGattId,
-    char_id: &sys::BtdrvGattId,
-    buffer: &[u8],
-    auth_req: sys::u8_,
-    with_response: bool,
-) -> crate::Result<()> {
-    // length.
-    let res = unsafe {
-        sys::btdrvWriteGattCharacteristic(
-            connection_handle,
-            is_primary,
-            serv_id,
-            char_id,
-            buffer.as_ptr().cast(),
-            buffer.len(),
-            auth_req,
-            with_response,
-        )
-    };
-    crate::result::check(res)
-}
-/// Writes a GATT descriptor from `buffer`.
-#[allow(clippy::too_many_arguments)]
-pub fn btdrv_write_gatt_descriptor(
-    connection_handle: sys::u32_,
-    is_primary: bool,
-    serv_id: &sys::BtdrvGattId,
-    char_id: &sys::BtdrvGattId,
-    desc_id: &sys::BtdrvGattId,
-    buffer: &[u8],
-    auth_req: sys::u8_,
-) -> crate::Result<()> {
-    // length.
-    let res = unsafe {
-        sys::btdrvWriteGattDescriptor(
-            connection_handle,
-            is_primary,
-            serv_id,
-            char_id,
-            desc_id,
-            buffer.as_ptr().cast(),
-            buffer.len(),
-            auth_req,
-        )
-    };
-    crate::result::check(res)
+
+impl Btdrv {
+    /// Acquires the audio connection state changed event.
+    ///
+    /// Only available on 12.0.0-13.2.1.
+    ///
+    /// Calls `btdrvAcquireAudioConnectionStateChangedEvent`.
+    pub fn acquire_audio_connection_state_changed_event(
+        &self,
+        autoclear: bool,
+    ) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+        let res =
+            unsafe { sys::btdrvAcquireAudioConnectionStateChangedEvent(&mut out_event, autoclear) };
+        crate::result::check(res)?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(out_event) })
+    }
+
+    /// Acquires the audio control input state changed event.
+    ///
+    /// Only available on 12.0.0+.
+    ///
+    /// Calls `btdrvAcquireAudioControlInputStateChangedEvent`.
+    pub fn acquire_audio_control_input_state_changed_event(
+        &self,
+        autoclear: bool,
+    ) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+        let res = unsafe {
+            sys::btdrvAcquireAudioControlInputStateChangedEvent(&mut out_event, autoclear)
+        };
+        crate::result::check(res)?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(out_event) })
+    }
+
+    /// Acquires the audio event.
+    ///
+    /// Only available on 12.0.0+.
+    ///
+    /// Calls `btdrvAcquireAudioEvent`.
+    pub fn acquire_audio_event(&self, autoclear: bool) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::btdrvAcquireAudioEvent(&mut out_event, autoclear) };
+        crate::result::check(res)?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(out_event) })
+    }
+
+    /// Acquires the audio out buffer available event.
+    ///
+    /// Only available on 12.0.0+.
+    ///
+    /// Calls `btdrvAcquireAudioOutBufferAvailableEvent`.
+    pub fn acquire_audio_out_buffer_available_event(
+        &self,
+        audio_handle: sys::u32_,
+        autoclear: bool,
+    ) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+        let res = unsafe {
+            sys::btdrvAcquireAudioOutBufferAvailableEvent(audio_handle, &mut out_event, autoclear)
+        };
+        crate::result::check(res)?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(out_event) })
+    }
+
+    /// Acquires the audio out state changed event.
+    ///
+    /// Only available on 12.0.0+.
+    ///
+    /// Calls `btdrvAcquireAudioOutStateChangedEvent`.
+    pub fn acquire_audio_out_state_changed_event(
+        &self,
+        audio_handle: sys::u32_,
+        autoclear: bool,
+    ) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+        let res = unsafe {
+            sys::btdrvAcquireAudioOutStateChangedEvent(audio_handle, &mut out_event, autoclear)
+        };
+        crate::result::check(res)?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(out_event) })
+    }
+
+    /// Adds the gatt characteristic.
+    ///
+    /// Only available on 5.0.0+.
+    ///
+    /// Calls `btdrvAddGattCharacteristic`.
+    pub fn add_gatt_characteristic(
+        &self,
+        server_if: sys::u8_,
+        serv_uuid: &sys::BtdrvGattAttributeUuid,
+        char_uuid: &sys::BtdrvGattAttributeUuid,
+        permissions: sys::u16_,
+        property: sys::u8_,
+    ) -> crate::Result<()> {
+        let res = unsafe {
+            sys::btdrvAddGattCharacteristic(server_if, serv_uuid, char_uuid, permissions, property)
+        };
+        crate::result::check(res)
+    }
+
+    /// Adds the gatt descriptor.
+    ///
+    /// Only available on 5.0.0+.
+    ///
+    /// Calls `btdrvAddGattDescriptor`.
+    pub fn add_gatt_descriptor(
+        &self,
+        server_if: sys::u8_,
+        serv_uuid: &sys::BtdrvGattAttributeUuid,
+        desc_uuid: &sys::BtdrvGattAttributeUuid,
+        permissions: sys::u16_,
+    ) -> crate::Result<()> {
+        let res =
+            unsafe { sys::btdrvAddGattDescriptor(server_if, serv_uuid, desc_uuid, permissions) };
+        crate::result::check(res)
+    }
+
+    /// Adds the gatt service.
+    ///
+    /// Only available on 5.0.0+.
+    ///
+    /// Calls `btdrvAddGattService`.
+    pub fn add_gatt_service(
+        &self,
+        server_if: sys::u8_,
+        uuid: &sys::BtdrvGattAttributeUuid,
+        num_handle: sys::u8_,
+        is_primary: bool,
+    ) -> crate::Result<()> {
+        let res = unsafe { sys::btdrvAddGattService(server_if, uuid, num_handle, is_primary) };
+        crate::result::check(res)
+    }
+
+    /// Cancels the connect gatt server.
+    ///
+    /// Only available on 5.1.0+.
+    ///
+    /// Calls `btdrvCancelConnectGattServer`.
+    pub fn cancel_connect_gatt_server(
+        &self,
+        client_if: sys::u8_,
+        addr: sys::BtdrvAddress,
+        is_direct: bool,
+    ) -> crate::Result<()> {
+        let res = unsafe { sys::btdrvCancelConnectGattServer(client_if, addr, is_direct) };
+        crate::result::check(res)
+    }
+
+    /// Configures att mtu.
+    ///
+    /// Only available on 5.0.0+.
+    ///
+    /// Calls `btdrvConfigureAttMtu`.
+    pub fn configure_att_mtu(&self, conn_id: sys::u32_, mtu: sys::u16_) -> crate::Result<()> {
+        let res = unsafe { sys::btdrvConfigureAttMtu(conn_id, mtu) };
+        crate::result::check(res)
+    }
+
+    /// Connects gatt client.
+    ///
+    /// Only available on 5.0.0+.
+    ///
+    /// Calls `btdrvConnectGattClient`.
+    pub fn connect_gatt_client(
+        &self,
+        server_if: sys::u8_,
+        addr: sys::BtdrvAddress,
+        is_direct: bool,
+    ) -> crate::Result<()> {
+        let res = unsafe { sys::btdrvConnectGattClient(server_if, addr, is_direct) };
+        crate::result::check(res)
+    }
+
+    /// Connects gatt server.
+    ///
+    /// Only available on 5.0.0+.
+    ///
+    /// Calls `btdrvConnectGattServer`.
+    pub fn connect_gatt_server(
+        &self,
+        client_if: sys::u8_,
+        addr: sys::BtdrvAddress,
+        is_direct: bool,
+        applet_resource_user_id: sys::u64_,
+    ) -> crate::Result<()> {
+        let res = unsafe {
+            sys::btdrvConnectGattServer(client_if, addr, is_direct, applet_resource_user_id)
+        };
+        crate::result::check(res)
+    }
+
+    /// Disconnects gatt client.
+    ///
+    /// Only available on 5.0.0+.
+    ///
+    /// Calls `btdrvDisconnectGattClient`.
+    pub fn disconnect_gatt_client(
+        &self,
+        conn_id: sys::u8_,
+        addr: sys::BtdrvAddress,
+    ) -> crate::Result<()> {
+        let res = unsafe { sys::btdrvDisconnectGattClient(conn_id, addr) };
+        crate::result::check(res)
+    }
+
+    /// Disconnects gatt server.
+    ///
+    /// Only available on 5.0.0+.
+    ///
+    /// Calls `btdrvDisconnectGattServer`.
+    pub fn disconnect_gatt_server(&self, conn_id: sys::u32_) -> crate::Result<()> {
+        let res = unsafe { sys::btdrvDisconnectGattServer(conn_id) };
+        crate::result::check(res)
+    }
+
+    /// Enables the gatt service.
+    ///
+    /// Only available on 5.0.0+.
+    ///
+    /// Calls `btdrvEnableGattService`.
+    pub fn enable_gatt_service(
+        &self,
+        server_if: sys::u8_,
+        uuid: &sys::BtdrvGattAttributeUuid,
+    ) -> crate::Result<()> {
+        let res = unsafe { sys::btdrvEnableGattService(server_if, uuid) };
+        crate::result::check(res)
+    }
+
+    /// Gets audio event info into `buffer`.
+    pub fn audio_event_info(&self, buffer: &mut [u8]) -> crate::Result<sys::BtdrvAudioEventType> {
+        let mut type_: sys::BtdrvAudioEventType = 0;
+        let res = unsafe {
+            sys::btdrvGetAudioEventInfo(buffer.as_mut_ptr().cast(), buffer.len(), &mut type_)
+        };
+        crate::result::check(res)?;
+        Ok(type_)
+    }
+
+    /// Gets BLE managed event info into `buffer`.
+    pub fn ble_managed_event_info(
+        &self,
+        buffer: &mut [u8],
+    ) -> crate::Result<sys::BtdrvBleEventType> {
+        let mut type_: sys::BtdrvBleEventType = 0;
+        let res = unsafe {
+            sys::btdrvGetBleManagedEventInfo(buffer.as_mut_ptr().cast(), buffer.len(), &mut type_)
+        };
+        crate::result::check(res)?;
+        Ok(type_)
+    }
+
+    /// Gets event info into `buffer`.
+    pub fn event_info(&self, buffer: &mut [u8]) -> crate::Result<sys::BtdrvEventType> {
+        let mut type_: sys::BtdrvEventType = 0;
+        let res =
+            unsafe { sys::btdrvGetEventInfo(buffer.as_mut_ptr().cast(), buffer.len(), &mut type_) };
+        crate::result::check(res)?;
+        Ok(type_)
+    }
+
+    /// Gets the gatt attribute.
+    ///
+    /// Only available on 5.0.0+.
+    ///
+    /// Calls `btdrvGetGattAttribute`.
+    pub fn get_gatt_attribute(
+        &self,
+        addr: sys::BtdrvAddress,
+        conn_id: sys::u32_,
+    ) -> crate::Result<()> {
+        let res = unsafe { sys::btdrvGetGattAttribute(addr, conn_id) };
+        crate::result::check(res)
+    }
+
+    /// Gets the gatt first characteristic.
+    ///
+    /// Only available on 5.0.0+.
+    ///
+    /// Calls `btdrvGetGattFirstCharacteristic`.
+    pub fn gatt_first_characteristic(
+        &self,
+        conn_id: sys::u32_,
+        serv_id: &sys::BtdrvGattId,
+        is_primary: bool,
+        filter_uuid: &sys::BtdrvGattAttributeUuid,
+    ) -> crate::Result<(u8, sys::BtdrvGattId)> {
+        let mut out_property: sys::u8_ = 0;
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out_char_id: sys::BtdrvGattId = unsafe { core::mem::zeroed() };
+        let res = unsafe {
+            sys::btdrvGetGattFirstCharacteristic(
+                conn_id,
+                serv_id,
+                is_primary,
+                filter_uuid,
+                &mut out_property,
+                &mut out_char_id,
+            )
+        };
+        crate::result::check(res)?;
+        Ok((out_property, out_char_id))
+    }
+
+    /// Gets the gatt first descriptor.
+    ///
+    /// Only available on 5.0.0+.
+    ///
+    /// Calls `btdrvGetGattFirstDescriptor`.
+    pub fn gatt_first_descriptor(
+        &self,
+        conn_id: sys::u32_,
+        serv_id: &sys::BtdrvGattId,
+        is_primary: bool,
+        char_id: &sys::BtdrvGattId,
+        filter_uuid: &sys::BtdrvGattAttributeUuid,
+    ) -> crate::Result<sys::BtdrvGattId> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out_desc_id: sys::BtdrvGattId = unsafe { core::mem::zeroed() };
+        let res = unsafe {
+            sys::btdrvGetGattFirstDescriptor(
+                conn_id,
+                serv_id,
+                is_primary,
+                char_id,
+                filter_uuid,
+                &mut out_desc_id,
+            )
+        };
+        crate::result::check(res)?;
+        Ok(out_desc_id)
+    }
+
+    /// Gets the gatt next characteristic.
+    ///
+    /// Only available on 5.0.0+.
+    ///
+    /// Calls `btdrvGetGattNextCharacteristic`.
+    pub fn gatt_next_characteristic(
+        &self,
+        conn_id: sys::u32_,
+        serv_id: &sys::BtdrvGattId,
+        is_primary: bool,
+        char_id: &sys::BtdrvGattId,
+        filter_uuid: &sys::BtdrvGattAttributeUuid,
+    ) -> crate::Result<(u8, sys::BtdrvGattId)> {
+        let mut out_property: sys::u8_ = 0;
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out_char_id: sys::BtdrvGattId = unsafe { core::mem::zeroed() };
+        let res = unsafe {
+            sys::btdrvGetGattNextCharacteristic(
+                conn_id,
+                serv_id,
+                is_primary,
+                char_id,
+                filter_uuid,
+                &mut out_property,
+                &mut out_char_id,
+            )
+        };
+        crate::result::check(res)?;
+        Ok((out_property, out_char_id))
+    }
+
+    /// Gets the gatt next descriptor.
+    ///
+    /// Only available on 5.0.0+.
+    ///
+    /// Calls `btdrvGetGattNextDescriptor`.
+    pub fn gatt_next_descriptor(
+        &self,
+        conn_id: sys::u32_,
+        serv_id: &sys::BtdrvGattId,
+        is_primary: bool,
+        char_id: &sys::BtdrvGattId,
+        desc_id: &sys::BtdrvGattId,
+        filter_uuid: &sys::BtdrvGattAttributeUuid,
+    ) -> crate::Result<sys::BtdrvGattId> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out_desc_id: sys::BtdrvGattId = unsafe { core::mem::zeroed() };
+        let res = unsafe {
+            sys::btdrvGetGattNextDescriptor(
+                conn_id,
+                serv_id,
+                is_primary,
+                char_id,
+                desc_id,
+                filter_uuid,
+                &mut out_desc_id,
+            )
+        };
+        crate::result::check(res)?;
+        Ok(out_desc_id)
+    }
+
+    /// Gets the gatt service.
+    ///
+    /// Only available on 5.0.0+.
+    ///
+    /// Calls `btdrvGetGattService`.
+    pub fn get_gatt_service(
+        &self,
+        conn_id: sys::u32_,
+        uuid: &sys::BtdrvGattAttributeUuid,
+    ) -> crate::Result<()> {
+        let res = unsafe { sys::btdrvGetGattService(conn_id, uuid) };
+        crate::result::check(res)
+    }
+
+    /// Gets HID event info into `buffer`.
+    pub fn hid_event_info(&self, buffer: &mut [u8]) -> crate::Result<sys::BtdrvHidEventType> {
+        let mut type_: sys::BtdrvHidEventType = 0;
+        let res = unsafe {
+            sys::btdrvGetHidEventInfo(buffer.as_mut_ptr().cast(), buffer.len(), &mut type_)
+        };
+        crate::result::check(res)?;
+        Ok(type_)
+    }
+
+    /// Gets HID report event info into `buffer`.
+    pub fn hid_report_event_info(
+        &self,
+        buffer: &mut [u8],
+    ) -> crate::Result<sys::BtdrvHidEventType> {
+        let mut type_: sys::BtdrvHidEventType = 0;
+        let res = unsafe {
+            sys::btdrvGetHidReportEventInfo(buffer.as_mut_ptr().cast(), buffer.len(), &mut type_)
+        };
+        crate::result::check(res)?;
+        Ok(type_)
+    }
+
+    /// Gets the SharedMemory addr for `HidReportEventInfo` (`BtdrvCircularBuffer`), only
+    /// valid when `btdrvRegisterHidReportEvent` was previously used, on 7.0.0+.
+    ///
+    /// Calls `btdrvGetHidReportEventInfoSharedmemAddr`.
+    pub fn hid_report_event_info_sharedmem_addr(&self) -> *mut core::ffi::c_void {
+        unsafe { sys::btdrvGetHidReportEventInfoSharedmemAddr() }
+    }
+
+    /// Gets LE HID event info into `buffer`.
+    pub fn le_hid_event_info(&self, buffer: &mut [u8]) -> crate::Result<sys::BtdrvBleEventType> {
+        let mut type_: sys::BtdrvBleEventType = 0;
+        let res = unsafe {
+            sys::btdrvGetLeHidEventInfo(buffer.as_mut_ptr().cast(), buffer.len(), &mut type_)
+        };
+        crate::result::check(res)?;
+        Ok(type_)
+    }
+
+    /// Gets the Service object for the actual btdrv service session.
+    ///
+    /// Calls `btdrvGetServiceSession`.
+    pub fn service_session(&self) -> *mut sys::Service {
+        unsafe { sys::btdrvGetServiceSession() }
+    }
+
+    /// Initializes ble.
+    ///
+    /// Only available on 5.0.0+.
+    ///
+    /// Calls `btdrvInitializeBle`.
+    pub fn initialize_ble(&self) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::btdrvInitializeBle(&mut out_event) };
+        crate::result::check(res)?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(out_event) })
+    }
+
+    /// Initializes bluetooth.
+    ///
+    /// Calls `btdrvInitializeBluetooth`.
+    pub fn initialize_bluetooth(&self) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::btdrvInitializeBluetooth(&mut out_event) };
+        crate::result::check(res)?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(out_event) })
+    }
+
+    /// Initializes hid.
+    ///
+    /// Calls `btdrvInitializeHid`.
+    pub fn initialize_hid(&self) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::btdrvInitializeHid(&mut out_event) };
+        crate::result::check(res)?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(out_event) })
+    }
+
+    /// GetAdapterProperties 1.0.0-11.0.1.
+    ///
+    /// Calls `btdrvLegacyGetAdapterProperties`.
+    pub fn legacy_adapter_properties(&self) -> crate::Result<sys::BtdrvAdapterPropertyOld> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut properties: sys::BtdrvAdapterPropertyOld = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::btdrvLegacyGetAdapterProperties(&mut properties) };
+        crate::result::check(res)?;
+        Ok(properties)
+    }
+
+    /// Gets a legacy adapter property into `buffer`.
+    pub fn legacy_get_adapter_property(
+        &self,
+        type_: sys::BtdrvBluetoothPropertyType,
+        buffer: &mut [u8],
+    ) -> crate::Result<()> {
+        let res = unsafe {
+            sys::btdrvLegacyGetAdapterProperty(type_, buffer.as_mut_ptr().cast(), buffer.len())
+        };
+        crate::result::check(res)
+    }
+
+    /// RespondToPinRequest 1.0.0-11.0.1.
+    ///
+    /// The official sysmodule only uses the input `BtdrvAddress`.
+    ///
+    /// Calls `btdrvLegacyRespondToPinRequest`.
+    pub fn legacy_respond_to_pin_request(
+        &self,
+        addr: sys::BtdrvAddress,
+        flag: bool,
+        pin_code: &sys::BtdrvBluetoothPinCode,
+        length: sys::u8_,
+    ) -> crate::Result<()> {
+        let res = unsafe { sys::btdrvLegacyRespondToPinRequest(addr, flag, pin_code, length) };
+        crate::result::check(res)
+    }
+
+    /// Sets a legacy adapter property from `buffer`.
+    pub fn legacy_set_adapter_property(
+        &self,
+        type_: sys::BtdrvBluetoothPropertyType,
+        buffer: &[u8],
+    ) -> crate::Result<()> {
+        let res = unsafe {
+            sys::btdrvLegacySetAdapterProperty(type_, buffer.as_ptr().cast(), buffer.len())
+        };
+        crate::result::check(res)
+    }
+
+    /// StartInquiry 1.0.0-11.0.1. This starts Inquiry, the output data will be available via
+    /// `btdrvGetEventInfo`. Inquiry will automatically stop in 10.24 seconds.
+    ///
+    /// Calls `btdrvLegacyStartInquiry`.
+    pub fn legacy_start_inquiry(&self) -> crate::Result<()> {
+        let res = unsafe { sys::btdrvLegacyStartInquiry() };
+        crate::result::check(res)
+    }
+
+    /// Reads the gatt characteristic.
+    ///
+    /// Only available on 5.0.0+.
+    ///
+    /// Calls `btdrvReadGattCharacteristic`.
+    pub fn read_gatt_characteristic(
+        &self,
+        connection_handle: sys::u32_,
+        is_primary: bool,
+        serv_id: &sys::BtdrvGattId,
+        char_id: &sys::BtdrvGattId,
+        auth_req: sys::u8_,
+    ) -> crate::Result<()> {
+        let res = unsafe {
+            sys::btdrvReadGattCharacteristic(
+                connection_handle,
+                is_primary,
+                serv_id,
+                char_id,
+                auth_req,
+            )
+        };
+        crate::result::check(res)
+    }
+
+    /// Reads the gatt descriptor.
+    ///
+    /// Only available on 5.0.0+.
+    ///
+    /// Calls `btdrvReadGattDescriptor`.
+    pub fn read_gatt_descriptor(
+        &self,
+        connection_handle: sys::u32_,
+        is_primary: bool,
+        serv_id: &sys::BtdrvGattId,
+        char_id: &sys::BtdrvGattId,
+        desc_id: &sys::BtdrvGattId,
+        auth_req: sys::u8_,
+    ) -> crate::Result<()> {
+        let res = unsafe {
+            sys::btdrvReadGattDescriptor(
+                connection_handle,
+                is_primary,
+                serv_id,
+                char_id,
+                desc_id,
+                auth_req,
+            )
+        };
+        crate::result::check(res)
+    }
+
+    /// Registers the ble hid event.
+    ///
+    /// Only available on 5.0.0+.
+    ///
+    /// Calls `btdrvRegisterBleHidEvent`.
+    pub fn register_ble_hid_event(&self) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::btdrvRegisterBleHidEvent(&mut out_event) };
+        crate::result::check(res)?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(out_event) })
+    }
+
+    /// Registers the gatt client.
+    ///
+    /// Only available on 5.0.0+.
+    ///
+    /// Calls `btdrvRegisterGattClient`.
+    pub fn register_gatt_client(&self, uuid: &sys::BtdrvGattAttributeUuid) -> crate::Result<()> {
+        let res = unsafe { sys::btdrvRegisterGattClient(uuid) };
+        crate::result::check(res)
+    }
+
+    /// Registers the gatt data path.
+    ///
+    /// Only available on 5.0.0+.
+    ///
+    /// Calls `btdrvRegisterGattDataPath`.
+    pub fn register_gatt_data_path(&self, uuid: &sys::BtdrvGattAttributeUuid) -> crate::Result<()> {
+        let res = unsafe { sys::btdrvRegisterGattDataPath(uuid) };
+        crate::result::check(res)
+    }
+
+    /// Registers the gatt hid data path.
+    ///
+    /// Only available on 5.0.0+.
+    ///
+    /// Calls `btdrvRegisterGattHidDataPath`.
+    pub fn register_gatt_hid_data_path(
+        &self,
+        uuid: &sys::BtdrvGattAttributeUuid,
+    ) -> crate::Result<()> {
+        let res = unsafe { sys::btdrvRegisterGattHidDataPath(uuid) };
+        crate::result::check(res)
+    }
+
+    /// Registers the gatt managed data path.
+    ///
+    /// Only available on 5.0.0+.
+    ///
+    /// Calls `btdrvRegisterGattManagedDataPath`.
+    pub fn register_gatt_managed_data_path(
+        &self,
+        uuid: &sys::BtdrvGattAttributeUuid,
+    ) -> crate::Result<()> {
+        let res = unsafe { sys::btdrvRegisterGattManagedDataPath(uuid) };
+        crate::result::check(res)
+    }
+
+    /// Registers the gatt notification.
+    ///
+    /// Only available on 5.0.0+.
+    ///
+    /// Calls `btdrvRegisterGattNotification`.
+    pub fn register_gatt_notification(
+        &self,
+        connection_handle: sys::u32_,
+        is_primary: bool,
+        serv_id: &sys::BtdrvGattId,
+        char_id: &sys::BtdrvGattId,
+    ) -> crate::Result<()> {
+        let res = unsafe {
+            sys::btdrvRegisterGattNotification(connection_handle, is_primary, serv_id, char_id)
+        };
+        crate::result::check(res)
+    }
+
+    /// Registers the gatt server.
+    ///
+    /// Only available on 5.0.0+.
+    ///
+    /// Calls `btdrvRegisterGattServer`.
+    pub fn register_gatt_server(&self, uuid: &sys::BtdrvGattAttributeUuid) -> crate::Result<()> {
+        let res = unsafe { sys::btdrvRegisterGattServer(uuid) };
+        crate::result::check(res)
+    }
+
+    /// Registers the hid report event.
+    ///
+    /// This also does sharedmem init/handling if needed, on 7.0.0+.
+    ///
+    /// Calls `btdrvRegisterHidReportEvent`.
+    pub fn register_hid_report_event(&self) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::btdrvRegisterHidReportEvent(&mut out_event) };
+        crate::result::check(res)?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(out_event) })
+    }
+
+    /// Unregisters the all gatt clients.
+    ///
+    /// Only available on 5.0.0+.
+    ///
+    /// Calls `btdrvUnregisterAllGattClients`.
+    pub fn unregister_all_gatt_clients(&self) -> crate::Result<()> {
+        let res = unsafe { sys::btdrvUnregisterAllGattClients() };
+        crate::result::check(res)
+    }
+
+    /// Unregisters the gatt client.
+    ///
+    /// Only available on 5.0.0+.
+    ///
+    /// Calls `btdrvUnregisterGattClient`.
+    pub fn unregister_gatt_client(&self, client_if: sys::u8_) -> crate::Result<()> {
+        let res = unsafe { sys::btdrvUnregisterGattClient(client_if) };
+        crate::result::check(res)
+    }
+
+    /// Unregisters the gatt data path.
+    ///
+    /// Only available on 5.0.0+.
+    ///
+    /// Calls `btdrvUnregisterGattDataPath`.
+    pub fn unregister_gatt_data_path(
+        &self,
+        uuid: &sys::BtdrvGattAttributeUuid,
+    ) -> crate::Result<()> {
+        let res = unsafe { sys::btdrvUnregisterGattDataPath(uuid) };
+        crate::result::check(res)
+    }
+
+    /// Unregisters the gatt hid data path.
+    ///
+    /// Only available on 5.0.0+.
+    ///
+    /// Calls `btdrvUnregisterGattHidDataPath`.
+    pub fn unregister_gatt_hid_data_path(
+        &self,
+        uuid: &sys::BtdrvGattAttributeUuid,
+    ) -> crate::Result<()> {
+        let res = unsafe { sys::btdrvUnregisterGattHidDataPath(uuid) };
+        crate::result::check(res)
+    }
+
+    /// Unregisters the gatt managed data path.
+    ///
+    /// Only available on 5.0.0+.
+    ///
+    /// Calls `btdrvUnregisterGattManagedDataPath`.
+    pub fn unregister_gatt_managed_data_path(
+        &self,
+        uuid: &sys::BtdrvGattAttributeUuid,
+    ) -> crate::Result<()> {
+        let res = unsafe { sys::btdrvUnregisterGattManagedDataPath(uuid) };
+        crate::result::check(res)
+    }
+
+    /// Unregisters the gatt notification.
+    ///
+    /// Only available on 5.0.0+.
+    ///
+    /// Calls `btdrvUnregisterGattNotification`.
+    pub fn unregister_gatt_notification(
+        &self,
+        connection_handle: sys::u32_,
+        is_primary: bool,
+        serv_id: &sys::BtdrvGattId,
+        char_id: &sys::BtdrvGattId,
+    ) -> crate::Result<()> {
+        let res = unsafe {
+            sys::btdrvUnregisterGattNotification(connection_handle, is_primary, serv_id, char_id)
+        };
+        crate::result::check(res)
+    }
+
+    /// Unregisters the gatt server.
+    ///
+    /// Only available on 5.0.0+.
+    ///
+    /// Calls `btdrvUnregisterGattServer`.
+    pub fn unregister_gatt_server(&self, server_if: sys::u8_) -> crate::Result<()> {
+        let res = unsafe { sys::btdrvUnregisterGattServer(server_if) };
+        crate::result::check(res)
+    }
+
+    /// Writes a GATT characteristic from `buffer`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn write_gatt_characteristic(
+        &self,
+        connection_handle: sys::u32_,
+        is_primary: bool,
+        serv_id: &sys::BtdrvGattId,
+        char_id: &sys::BtdrvGattId,
+        buffer: &[u8],
+        auth_req: sys::u8_,
+        with_response: bool,
+    ) -> crate::Result<()> {
+        let res = unsafe {
+            sys::btdrvWriteGattCharacteristic(
+                connection_handle,
+                is_primary,
+                serv_id,
+                char_id,
+                buffer.as_ptr().cast(),
+                buffer.len(),
+                auth_req,
+                with_response,
+            )
+        };
+        crate::result::check(res)
+    }
+
+    /// Writes a GATT descriptor from `buffer`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn write_gatt_descriptor(
+        &self,
+        connection_handle: sys::u32_,
+        is_primary: bool,
+        serv_id: &sys::BtdrvGattId,
+        char_id: &sys::BtdrvGattId,
+        desc_id: &sys::BtdrvGattId,
+        buffer: &[u8],
+        auth_req: sys::u8_,
+    ) -> crate::Result<()> {
+        let res = unsafe {
+            sys::btdrvWriteGattDescriptor(
+                connection_handle,
+                is_primary,
+                serv_id,
+                char_id,
+                desc_id,
+                buffer.as_ptr().cast(),
+                buffer.len(),
+                auth_req,
+            )
+        };
+        crate::result::check(res)
+    }
 }

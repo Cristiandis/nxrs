@@ -13,8 +13,8 @@
 //! # Ok::<(), nxrs::Error>(())
 //! ```
 
-use core::mem;
 use crate::guard::Guard;
+use core::mem;
 use nxrs_sys as sys;
 
 static OPEN: Guard = Guard::new();
@@ -29,8 +29,7 @@ impl Pctl {
     ///
     /// Returns `None` when another [`Pctl`] guard is already alive.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !OPEN.acquire()
-        {
+        if !OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `pctl` guard.
@@ -83,9 +82,7 @@ impl Pctl {
     /// Gets the count of applications that have free communication.
     pub fn free_communication_application_list_count(&self) -> crate::Result<u32> {
         let mut count: u32 = 0;
-        let res = unsafe {
-            sys::pctlGetFreeCommunicationApplicationListCount(&mut count)
-        };
+        let res = unsafe { sys::pctlGetFreeCommunicationApplicationListCount(&mut count) };
         crate::result::check(res)?;
         Ok(count)
     }
@@ -130,21 +127,55 @@ impl Drop for Pctl {
         OPEN.release();
     }
 }
-pub fn pctl_get_play_timer_event_to_request_suspension(out_event: &mut sys::Event) -> crate::Result<()> {
-    let res = unsafe { sys::pctlGetPlayTimerEventToRequestSuspension(out_event) };
-    crate::result::check(res)
-}
-pub fn pctl_get_service_session() -> *mut sys::Service {
-    unsafe { sys::pctlGetServiceSession() }
-}
-pub fn pctl_get_service_session_service() -> *mut sys::Service {
-    unsafe { sys::pctlGetServiceSession_Service() }
-}
-pub fn pctl_get_synchronization_event(out_event: &mut sys::Event) -> crate::Result<()> {
-    let res = unsafe { sys::pctlGetSynchronizationEvent(out_event) };
-    crate::result::check(res)
-}
-pub fn pctl_get_unlinked_event(out_event: &mut sys::Event) -> crate::Result<()> {
-    let res = unsafe { sys::pctlGetUnlinkedEvent(out_event) };
-    crate::result::check(res)
+
+impl Pctl {
+    /// Returns the supension event.
+    ///
+    /// Calls `pctlGetPlayTimerEventToRequestSuspension`.
+    pub fn play_timer_event_to_request_suspension(&self) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::pctlGetPlayTimerEventToRequestSuspension(&mut out_event) };
+        crate::result::check(res)?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(out_event) })
+    }
+
+    /// Gets the Service object for the actual pctl service session.
+    ///
+    /// Calls `pctlGetServiceSession`.
+    pub fn service_session(&self) -> *mut sys::Service {
+        unsafe { sys::pctlGetServiceSession() }
+    }
+
+    /// Gets the Service object for IParentalControlService.
+    ///
+    /// Calls `pctlGetServiceSession_Service`.
+    pub fn service_session_service(&self) -> *mut sys::Service {
+        unsafe { sys::pctlGetServiceSession_Service() }
+    }
+
+    /// Returns the synchronization event.
+    ///
+    /// Calls `pctlGetSynchronizationEvent`.
+    pub fn synchronization_event(&self) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::pctlGetSynchronizationEvent(&mut out_event) };
+        crate::result::check(res)?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(out_event) })
+    }
+
+    /// Returns the unlinked event.
+    ///
+    /// Calls `pctlGetUnlinkedEvent`.
+    pub fn unlinked_event(&self) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::pctlGetUnlinkedEvent(&mut out_event) };
+        crate::result::check(res)?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(out_event) })
+    }
 }

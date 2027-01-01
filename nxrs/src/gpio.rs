@@ -15,9 +15,9 @@
 //! # Ok::<(), nxrs::Error>(())
 //! ```
 
+use crate::guard::Guard;
 use core::marker::PhantomData;
 use core::mem;
-use crate::guard::Guard;
 use nxrs_sys as sys;
 
 static OPEN: Guard = Guard::new();
@@ -32,8 +32,7 @@ impl Gpio {
     ///
     /// Returns `None` when another [`Gpio`] guard is already alive.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !OPEN.acquire()
-        {
+        if !OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `gpio` guard.
@@ -163,8 +162,8 @@ impl PadSession<'_> {
     }
 
     /// Sets the pin value.
-    pub fn set_value(&mut self, val: sys::GpioValue) -> crate::Result<()> {
-        let res = unsafe { sys::gpioPadSetValue(&mut self.raw, val) };
+    pub fn set_value(&mut self, value: sys::GpioValue) -> crate::Result<()> {
+        let res = unsafe { sys::gpioPadSetValue(&mut self.raw, value) };
         crate::result::check(res)
     }
 
@@ -214,14 +213,34 @@ impl Drop for PadSession<'_> {
         }
     }
 }
-pub fn gpio_get_service_session() -> *mut sys::Service {
-    unsafe { sys::gpioGetServiceSession() }
+
+impl Gpio {
+    /// Gets the Service object for the actual gpio service session.
+    ///
+    /// Calls `gpioGetServiceSession`.
+    pub fn service_session(&self) -> *mut sys::Service {
+        unsafe { sys::gpioGetServiceSession() }
+    }
 }
-pub fn gpio_pad_bind_interrupt(p: &mut sys::GpioPadSession, out: &mut sys::Event) -> crate::Result<()> {
-    let res = unsafe { sys::gpioPadBindInterrupt(p, out) };
-    crate::result::check(res)
-}
-pub fn gpio_pad_unbind_interrupt(p: &mut sys::GpioPadSession) -> crate::Result<()> {
-    let res = unsafe { sys::gpioPadUnbindInterrupt(p) };
-    crate::result::check(res)
+
+impl PadSession<'_> {
+    /// Returns an event that is signaled by the interrupt of this pad.
+    ///
+    /// Calls `gpioPadBindInterrupt`.
+    pub fn bind_interrupt(&mut self) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out: sys::Event = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::gpioPadBindInterrupt(&mut self.raw, &mut out) };
+        crate::result::check(res)?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(out) })
+    }
+
+    /// Stops signaling the event from `bind_interrupt`.
+    ///
+    /// Calls `gpioPadUnbindInterrupt`.
+    pub fn unbind_interrupt(&mut self) -> crate::Result<()> {
+        let res = unsafe { sys::gpioPadUnbindInterrupt(&mut self.raw) };
+        crate::result::check(res)
+    }
 }

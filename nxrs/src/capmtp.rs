@@ -1,8 +1,9 @@
 //! MTP responder service wrappers from `switch/services/capmtp.h`.
 //!
 //! [`Capmtp`] is an exclusive guard for the global `capmtp` service. The
-//! guard borrows the service work buffer until it is dropped. Event output
-//! helpers are not wrapped because an event handle needs its own owner.
+//! guard borrows the service work buffer until it is dropped.
+//! Events that the service hands out are returned as owned
+//! [`Event`](crate::sync::Event) values.
 //!
 //! # Examples
 //!
@@ -16,9 +17,9 @@
 //! # Ok::<(), nxrs::Error>(())
 //! ```
 
+use crate::guard::Guard;
 use core::ffi::CStr;
 use core::marker::PhantomData;
-use crate::guard::Guard;
 use nxrs_sys as sys;
 
 static OPEN: Guard = Guard::new();
@@ -39,8 +40,7 @@ impl<'a> Capmtp<'a> {
         max_vid: u32,
         other_name: &CStr,
     ) -> crate::Result<Option<Self>> {
-        if !OPEN.acquire()
-        {
+        if !OPEN.acquire() {
             return Ok(None);
         }
         // C string, and this process holds the only `capmtp` guard.
@@ -101,15 +101,31 @@ impl Drop for Capmtp<'_> {
         OPEN.release();
     }
 }
+
+/// Gets the connection event.
+///
+/// Calls `capmtpGetConnectionEvent`.
 pub fn capmtp_get_connection_event() -> *mut sys::Event {
     unsafe { sys::capmtpGetConnectionEvent() }
 }
+
+/// Gets the root service session.
+///
+/// Calls `capmtpGetRootServiceSession`.
 pub fn capmtp_get_root_service_session() -> *mut sys::Service {
     unsafe { sys::capmtpGetRootServiceSession() }
 }
+
+/// Gets the scan error event.
+///
+/// Calls `capmtpGetScanErrorEvent`.
 pub fn capmtp_get_scan_error_event() -> *mut sys::Event {
     unsafe { sys::capmtpGetScanErrorEvent() }
 }
+
+/// Gets the service session.
+///
+/// Calls `capmtpGetServiceSession`.
 pub fn capmtp_get_service_session() -> *mut sys::Service {
     unsafe { sys::capmtpGetServiceSession() }
 }

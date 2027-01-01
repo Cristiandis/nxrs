@@ -53,7 +53,6 @@ impl<T> Mutex<T> {
     ///
     /// This blocks until the current thread owns the mutex.
     pub fn lock(&self) -> MutexGuard<'_, T> {
-        // the data until the guard unlocks it.
         unsafe {
             sys::mutexLock(self.raw.get());
         }
@@ -152,7 +151,10 @@ impl<T> RwLock<T> {
 
     /// Acquires a shared read lock.
     pub fn read(&self) -> RwLockReadGuard<'_, T> {
-        assert!(!self.write_held(), "RwLock is already write-locked by this thread");
+        assert!(
+            !self.write_held(),
+            "RwLock is already write-locked by this thread"
+        );
         unsafe {
             sys::rwlockReadLock(self.raw.get());
         }
@@ -179,7 +181,10 @@ impl<T> RwLock<T> {
 
     /// Acquires an exclusive write lock.
     pub fn write(&self) -> RwLockWriteGuard<'_, T> {
-        assert!(!self.write_held(), "RwLock is already write-locked by this thread");
+        assert!(
+            !self.write_held(),
+            "RwLock is already write-locked by this thread"
+        );
         unsafe {
             sys::rwlockWriteLock(self.raw.get());
         }
@@ -310,10 +315,9 @@ impl Semaphore {
     }
 }
 
-/// A kernel-mode event that was created with `eventCreate`.
+/// A kernel event, created here or received from a system service.
 ///
-/// The event is closed with `eventClose` in `Drop`. Remote events loaded from
-/// IPC are not wrapped here because their handle ownership differs.
+/// Dropping it calls `eventClose`, so it never has to be closed by hand.
 pub struct Event {
     raw: UnsafeCell<sys::Event>,
 }
@@ -328,7 +332,6 @@ impl Event {
     /// be unavailable on unprivileged homebrew.
     pub fn new(autoclear: bool) -> crate::Result<Self> {
         let mut raw: sys::Event = unsafe { mem::zeroed() };
-        // success.
         let res = unsafe { sys::eventCreate(&mut raw, autoclear) };
         crate::result::check(res)?;
         Ok(Self {
@@ -377,9 +380,25 @@ impl Event {
     ///
     /// Calls `eventLoadRemote`. The new value takes ownership of
     /// `handle` and closes it in `Drop`. Do not close `handle` yourself.
-    pub fn from_remote(handle: u32, autoclear: bool) -> Self {
+    ///
+    /// # Safety
+    ///
+    /// `handle` must be an open readable event handle that nothing else owns.
+    /// Passing a handle owned by another object closes it under that object.
+    pub unsafe fn from_remote(handle: u32, autoclear: bool) -> Self {
         let mut raw: sys::Event = unsafe { mem::zeroed() };
         unsafe { sys::eventLoadRemote(&mut raw, handle, autoclear) };
+        Self {
+            raw: UnsafeCell::new(raw),
+        }
+    }
+
+    /// Takes ownership of an event that libnx filled in.
+    ///
+    /// # Safety
+    ///
+    /// Nothing else may close the event.
+    pub(crate) unsafe fn from_raw(raw: sys::Event) -> Self {
         Self {
             raw: UnsafeCell::new(raw),
         }
@@ -456,9 +475,7 @@ impl CondVar {
     pub fn wait<'a, T>(&self, guard: &mut MutexGuard<'a, T>) -> crate::Result<()> {
         // SAFETY: the guard holds the lock on `guard.mutex` and the mutex is
         // locked again before libnx returns.
-        let res = unsafe {
-            sys::nxrs_inline_condvarWait(self.raw.get(), guard.mutex.raw.get())
-        };
+        let res = unsafe { sys::nxrs_inline_condvarWait(self.raw.get(), guard.mutex.raw.get()) };
         crate::result::check(res)
     }
 
@@ -473,9 +490,8 @@ impl CondVar {
     ) -> crate::Result<()> {
         // SAFETY: the guard holds the lock on `guard.mutex` and the mutex is
         // locked again before libnx returns.
-        let res = unsafe {
-            sys::condvarWaitTimeout(self.raw.get(), guard.mutex.raw.get(), timeout_ns)
-        };
+        let res =
+            unsafe { sys::condvarWaitTimeout(self.raw.get(), guard.mutex.raw.get(), timeout_ns) };
         crate::result::check(res)
     }
 
@@ -483,9 +499,8 @@ impl CondVar {
     ///
     /// Calls libnx's `condvarWake`.
     pub fn wake(&self, count: i32) -> crate::Result<()> {
-        let res = unsafe {
-            sys::nxrs_inline_condvarWake(self.raw.get(), count as core::ffi::c_int)
-        };
+        let res =
+            unsafe { sys::nxrs_inline_condvarWake(self.raw.get(), count as core::ffi::c_int) };
         crate::result::check(res)
     }
 
@@ -532,8 +547,7 @@ impl UEvent {
     /// Calls `ueventCreate`. When `auto_clear` is `true`, a wait clears
     /// the signal.
     pub fn new(auto_clear: bool) -> Self {
-        let raw: Box<UnsafeCell<sys::UEvent>> =
-            Box::new(UnsafeCell::new(unsafe { mem::zeroed() }));
+        let raw: Box<UnsafeCell<sys::UEvent>> = Box::new(UnsafeCell::new(unsafe { mem::zeroed() }));
         unsafe { sys::ueventCreate(raw.get(), auto_clear) };
         Self { raw }
     }
@@ -576,6 +590,7 @@ pub enum TimerType {
     Repeating,
 }
 
+#[cfg(feature = "alloc")]
 impl TimerType {
     fn raw(self) -> sys::TimerType {
         match self {
@@ -601,8 +616,7 @@ unsafe impl Sync for UTimer {}
 impl UTimer {
     /// Creates a user-mode timer that fires after `interval_ns`.
     pub fn new(interval_ns: u64, timer_type: TimerType) -> Self {
-        let raw: Box<UnsafeCell<sys::UTimer>> =
-            Box::new(UnsafeCell::new(unsafe { mem::zeroed() }));
+        let raw: Box<UnsafeCell<sys::UTimer>> = Box::new(UnsafeCell::new(unsafe { mem::zeroed() }));
         unsafe { sys::utimerCreate(raw.get(), interval_ns, timer_type.raw()) };
         Self { raw }
     }
@@ -697,7 +711,6 @@ pub fn wait_single_handle(handle: u32, timeout_ns: u64) -> crate::Result<()> {
 pub fn wait_handles(handles: &[u32], timeout_ns: u64) -> crate::Result<usize> {
     let count = handles.len().min(i32::MAX as usize) as sys::s32;
     let mut index: sys::s32 = 0;
-    // writable.
     let res = unsafe { sys::waitHandles(&mut index, handles.as_ptr(), count, timeout_ns) };
     crate::result::check(res)?;
     Ok(index.max(0) as usize)
@@ -723,4 +736,3 @@ pub fn wait_objects(objects: &[WaitToken<'_>], timeout_ns: u64) -> crate::Result
     crate::result::check(res)?;
     Ok(index.max(0) as usize)
 }
-

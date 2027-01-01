@@ -15,9 +15,9 @@
 //! # Ok::<(), nxrs::Error>(())
 //! ```
 
+use crate::guard::Guard;
 use core::marker::PhantomData;
 use core::mem;
-use crate::guard::Guard;
 use nxrs_sys as sys;
 
 static OPEN: Guard = Guard::new();
@@ -32,8 +32,7 @@ impl Fan {
     ///
     /// Returns `None` when another [`Fan`] guard is already alive.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !OPEN.acquire()
-        {
+        if !OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `fan` guard.
@@ -87,9 +86,7 @@ impl Controller<'_> {
     /// Gets the rotation speed level.
     pub fn rotation_speed_level(&mut self) -> crate::Result<f32> {
         let mut level: f32 = 0.0;
-        let res = unsafe {
-            sys::fanControllerGetRotationSpeedLevel(&mut self.raw, &mut level)
-        };
+        let res = unsafe { sys::fanControllerGetRotationSpeedLevel(&mut self.raw, &mut level) };
         crate::result::check(res)?;
         Ok(level)
     }
@@ -104,6 +101,12 @@ impl Drop for Controller<'_> {
         }
     }
 }
-pub fn fan_get_service_session() -> *mut sys::Service {
-    unsafe { sys::fanGetServiceSession() }
+
+impl Fan {
+    /// Gets the Service object for the actual fan service session.
+    ///
+    /// Calls `fanGetServiceSession`.
+    pub fn service_session(&self) -> *mut sys::Service {
+        unsafe { sys::fanGetServiceSession() }
+    }
 }

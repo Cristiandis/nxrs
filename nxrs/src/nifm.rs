@@ -15,9 +15,9 @@
 //! # Ok::<(), nxrs::Error>(())
 //! ```
 
+use crate::guard::Guard;
 use core::marker::PhantomData;
 use core::mem;
-use crate::guard::Guard;
 use nxrs_sys as sys;
 
 static OPEN: Guard = Guard::new();
@@ -65,8 +65,7 @@ impl Nifm {
     ///
     /// Returns `None` when another [`Nifm`] guard is already alive.
     pub fn open(service_type: ServiceType) -> crate::Result<Option<Self>> {
-        if !OPEN.acquire()
-        {
+        if !OPEN.acquire() {
             return Ok(None);
         }
         let raw_type = match service_type {
@@ -163,9 +162,7 @@ impl Nifm {
         };
         crate::result::check(res)?;
         let conn_type = match raw_type {
-            sys::NifmInternetConnectionType_NifmInternetConnectionType_WiFi => {
-                ConnectionType::Wifi
-            }
+            sys::NifmInternetConnectionType_NifmInternetConnectionType_WiFi => ConnectionType::Wifi,
             sys::NifmInternetConnectionType_NifmInternetConnectionType_Ethernet => {
                 ConnectionType::Ethernet
             }
@@ -210,8 +207,8 @@ impl Nifm {
     ///
     /// Calls `nifmSetWowlDelayedWakeTime`. It needs the System or Admin
     /// service type on firmware 9.0.0 and later.
-    pub fn set_wowl_delayed_wake_time(&self, val: i32) -> crate::Result<()> {
-        let res = unsafe { sys::nifmSetWowlDelayedWakeTime(val as sys::s32) };
+    pub fn set_wowl_delayed_wake_time(&self, time: i32) -> crate::Result<()> {
+        let res = unsafe { sys::nifmSetWowlDelayedWakeTime(time as sys::s32) };
         crate::result::check(res)
     }
 
@@ -224,10 +221,7 @@ impl Nifm {
     }
 
     /// Returns the network profile with `uuid`.
-    pub fn network_profile(
-        &self,
-        uuid: &[u8; 16],
-    ) -> crate::Result<sys::NifmNetworkProfileData> {
+    pub fn network_profile(&self, uuid: &[u8; 16]) -> crate::Result<sys::NifmNetworkProfileData> {
         let mut id: sys::Uuid = unsafe { mem::zeroed() };
         id.uuid = *uuid;
         let mut profile: sys::NifmNetworkProfileData = unsafe { mem::zeroed() };
@@ -332,46 +326,6 @@ impl Drop for Nifm {
         OPEN.release();
     }
 }
-pub fn nifm_get_service_session_general_service() -> *mut sys::Service {
-    unsafe { sys::nifmGetServiceSession_GeneralService() }
-}
-pub fn nifm_get_service_session_static_service() -> *mut sys::Service {
-    unsafe { sys::nifmGetServiceSession_StaticService() }
-}
-/// Gets applet info into `buffer` and returns the written size.
-pub fn nifm_request_get_applet_info(
-    r: &mut sys::NifmRequest,
-    theme_color: sys::u32_,
-    buffer: &mut [u8],
-    applet_id: &mut sys::u32_,
-    mode: &mut sys::u32_,
-) -> crate::Result<u32> {
-    let mut out_size = 0u32;
-    // SAFETY: `r`, `applet_id`, `mode`, and `out_size` are writable and
-    // `buffer` is writable for its length.
-    let res = unsafe {
-        sys::nifmRequestGetAppletInfo(
-            r,
-            theme_color,
-            buffer.as_mut_ptr().cast(),
-            buffer.len(),
-            applet_id,
-            mode,
-            &mut out_size,
-        )
-    };
-    crate::result::check(res)?;
-    Ok(out_size)
-}
-pub fn nifm_request_register_socket_descriptor(r: &mut sys::NifmRequest, sockfd: core::ffi::c_int) -> crate::Result<()> {
-    let res = unsafe { sys::nifmRequestRegisterSocketDescriptor(r, sockfd) };
-    crate::result::check(res)
-}
-pub fn nifm_request_unregister_socket_descriptor(r: &mut sys::NifmRequest, sockfd: core::ffi::c_int) -> crate::Result<()> {
-    let res = unsafe { sys::nifmRequestUnregisterSocketDescriptor(r, sockfd) };
-    crate::result::check(res)
-}
-
 impl NifmRequest<'_> {
     /// Registers a socket descriptor with this request.
     ///
@@ -394,4 +348,63 @@ impl NifmRequest<'_> {
         let res = unsafe { sys::nifmLaHandleNetworkRequestResult(&mut self.raw) };
         crate::result::check(res)
     }
+}
+
+impl Nifm {
+    /// Gets the Service object for IGeneralService.
+    ///
+    /// Calls `nifmGetServiceSession_GeneralService`.
+    pub fn service_session_general_service(&self) -> *mut sys::Service {
+        unsafe { sys::nifmGetServiceSession_GeneralService() }
+    }
+
+    /// Gets the Service object for the actual nifm:* service session.
+    ///
+    /// Calls `nifmGetServiceSession_StaticService`.
+    pub fn service_session_static_service(&self) -> *mut sys::Service {
+        unsafe { sys::nifmGetServiceSession_StaticService() }
+    }
+}
+
+impl NifmRequest<'_> {
+    /// Writes the input data for the network connect applet to `buffer`.
+    ///
+    /// Calls `nifmRequestGetAppletInfo`.
+    pub fn applet_info(
+        &mut self,
+        theme_color: u32,
+        buffer: &mut [u8],
+    ) -> crate::Result<RequestAppletInfo> {
+        let (mut applet_id, mut mode, mut size) = (0u32, 0u32, 0u32);
+        // SAFETY: the outputs are writable and `buffer` is writable for its
+        // length.
+        let res = unsafe {
+            sys::nifmRequestGetAppletInfo(
+                &mut self.raw,
+                theme_color,
+                buffer.as_mut_ptr().cast(),
+                buffer.len(),
+                &mut applet_id,
+                &mut mode,
+                &mut size,
+            )
+        };
+        crate::result::check(res)?;
+        Ok(RequestAppletInfo {
+            applet_id,
+            mode,
+            size: size as usize,
+        })
+    }
+}
+
+/// How to launch the applet that [`NifmRequest::applet_info`] describes.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub struct RequestAppletInfo {
+    /// The library applet to launch.
+    pub applet_id: sys::AppletId,
+    /// The mode to launch it in.
+    pub mode: sys::LibAppletMode,
+    /// How many bytes of the buffer are the applet's input.
+    pub size: usize,
 }

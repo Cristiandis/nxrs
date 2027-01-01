@@ -2,7 +2,10 @@
 
 use crate::api_tour;
 use crate::shaders;
-use nxrs::{applet, pad::{Buttons, Pad}};
+use nxrs::{
+    applet,
+    pad::{Buttons, Pad},
+};
 use nxrs_deko3d::*;
 
 const WIDTH: u32 = 1280;
@@ -18,9 +21,9 @@ pub(crate) fn run() -> Result<()> {
     );
     let device = Device::with_flags(flags)?;
 
-    let image_config = ImageLayoutConfig::new(WIDTH, HEIGHT)
-        .with_format(RGBA8_UNORM)
-        .with_flags(IMAGE_USAGE_RENDER | IMAGE_USAGE_PRESENT | IMAGE_HW_COMPRESSION);
+    let image_config = ImageLayoutConfig::new(WIDTH, HEIGHT, ImageFormat::Rgba8Unorm).with_flags(
+        ImageFlags::USAGE_RENDER | ImageFlags::USAGE_PRESENT | ImageFlags::HW_COMPRESSION,
+    );
     let layout = ImageLayout::new(&device, image_config);
     let image_size = layout.size();
     let image_align = layout.alignment() as u64;
@@ -40,8 +43,8 @@ pub(crate) fn run() -> Result<()> {
     swapchain.set_swap_interval(1);
 
     let (code_mem, vertex_offset, fragment_offset) = shaders::load_code_mem(&device)?;
-    let vertex_shader = Shader::new(&code_mem, vertex_offset);
-    let fragment_shader = Shader::new(&code_mem, fragment_offset);
+    let vertex_shader = Shader::new(&code_mem, vertex_offset)?;
+    let fragment_shader = Shader::new(&code_mem, fragment_offset)?;
 
     let cmd_mem = MemBlock::new(
         &device,
@@ -54,7 +57,7 @@ pub(crate) fn run() -> Result<()> {
     let config = QueueConfig::new(QueueFlags::GRAPHICS);
     let mut queue = Queue::with_config(&device, config)?;
 
-    let viewport = DkViewport {
+    let viewport = Viewport {
         x: 0.0,
         y: 0.0,
         width: WIDTH as f32,
@@ -62,17 +65,15 @@ pub(crate) fn run() -> Result<()> {
         near: 0.0,
         far: 1.0,
     };
-    let scissor = DkScissor {
+    let scissor = Scissor {
         x: 0,
         y: 0,
         width: WIDTH,
         height: HEIGHT,
     };
-    let rasterizer = rasterizer_state_defaults();
-    let mut color_state = color_state_defaults();
-    color_state_set_blend_enable(&mut color_state, 0, false);
-    let mut color_write = color_write_state_defaults();
-    color_write_state_set_mask(&mut color_write, 0, COLOR_MASK_RGBA);
+    let rasterizer = RasterizerState::new();
+    let color_state = ColorState::new().with_blend_enable(0, false);
+    let color_write = ColorWriteState::new().with_mask(0, ColorMask::RGBA);
 
     let mut pad = Pad::new_default();
     let frame_fence = Fence::new();
@@ -100,12 +101,12 @@ pub(crate) fn run() -> Result<()> {
         cmdbuf.bind_render_target(&target, None);
         cmdbuf.set_viewports(0, &[viewport]);
         cmdbuf.set_scissors(0, &[scissor]);
-        cmdbuf.clear_color_float(0, COLOR_MASK_RGBA, 0.06, 0.08, 0.12, 1.0);
-        cmdbuf.bind_shaders(STAGE_FLAG_GRAPHICS_MASK, &[&vertex_shader, &fragment_shader]);
+        cmdbuf.clear_color_float(0, ColorMask::RGBA, 0.06, 0.08, 0.12, 1.0);
+        cmdbuf.bind_shaders(StageFlags::GRAPHICS, &[&vertex_shader, &fragment_shader]);
         cmdbuf.bind_rasterizer_state(&rasterizer);
         cmdbuf.bind_color_state(&color_state);
         cmdbuf.bind_color_write_state(&color_write);
-        cmdbuf.draw(PRIMITIVE_TRIANGLES, 3, 1, 0, 0);
+        cmdbuf.draw(Primitive::Triangles, 3, 1, 0, 0);
         let list = cmdbuf.finish_list();
         queue.submit_commands(list);
         queue.present_image(&swapchain, slot);

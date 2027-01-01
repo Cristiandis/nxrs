@@ -7,6 +7,7 @@ use alloc::rc::Rc;
 use alloc::vec::Vec;
 use core::mem;
 use deko3d_sys as sys;
+use nxrs::display::DefaultWindow;
 
 /// A swapchain that presents images to the default libnx window.
 ///
@@ -14,7 +15,9 @@ use deko3d_sys as sys;
 pub struct Swapchain {
     raw: sys::DkSwapchain,
     _device: Rc<DeviceInner>,
-    _images: Vec<Image>,
+    images: Vec<Image>,
+    // Dropped after `Drop` has destroyed the swapchain.
+    _window: DefaultWindow,
 }
 
 impl Swapchain {
@@ -22,12 +25,18 @@ impl Swapchain {
     ///
     /// Calls `dkSwapchainMakerDefaults` and `dkSwapchainCreate`.
     ///
+    /// # Errors
+    ///
+    /// Returns [`Error::WindowInUse`] while something else draws to the
+    /// window, such as a `Console`.
+    ///
     /// # Panics
     ///
     /// Panics if `images` is empty or has more than 8 entries.
     pub fn new(device: &Device, images: &[Image]) -> Result<Self> {
         assert!(!images.is_empty(), "a swapchain needs at least one image");
         assert!(images.len() <= 8, "too many swapchain images");
+        let window = DefaultWindow::claim().ok_or(Error::WindowInUse)?;
         let mut ptrs = [core::ptr::null(); 8];
         for (slot, image) in ptrs.iter_mut().zip(images) {
             *slot = image.raw() as *const sys::DkImage;
@@ -52,7 +61,8 @@ impl Swapchain {
         Ok(Self {
             raw,
             _device: device.keepalive(),
-            _images: images.to_vec(),
+            images: images.to_vec(),
+            _window: window,
         })
     }
 
@@ -64,7 +74,9 @@ impl Swapchain {
         let fence = Fence::new();
         // SAFETY: both out values are writable and the swapchain is live; the
         // fence has a stable heap address.
-        unsafe { sys::dkSwapchainAcquireImage(self.raw, &mut slot, fence.raw_ptr()) };
+        unsafe {
+            sys::dkSwapchainAcquireImage(self.raw, &mut slot, fence.signal_ptr(&self._device))
+        };
         (slot, fence)
     }
 
@@ -76,6 +88,11 @@ impl Swapchain {
     /// Sets the swap interval.
     pub fn set_swap_interval(&mut self, interval: u32) {
         unsafe { sys::dkSwapchainSetSwapInterval(self.raw, interval) };
+    }
+
+    /// Returns how many images the swapchain has.
+    pub fn image_count(&self) -> usize {
+        self.images.len()
     }
 
     pub(crate) fn raw(&self) -> sys::DkSwapchain {

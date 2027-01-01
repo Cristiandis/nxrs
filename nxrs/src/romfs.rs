@@ -60,10 +60,7 @@ pub fn mount_from_data_archive(
     storage_id: sys::NcmStorageId,
     name: &CStr,
 ) -> crate::Result<()> {
-    // values.
-    let res = unsafe {
-        sys::romfsMountFromDataArchive(data_id, storage_id, name.as_ptr())
-    };
+    let res = unsafe { sys::romfsMountFromDataArchive(data_id, storage_id, name.as_ptr()) };
     crate::result::check(res)
 }
 

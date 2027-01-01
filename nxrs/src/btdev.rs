@@ -158,14 +158,9 @@ pub fn characteristic_set_value(c: &mut sys::BtdevGattCharacteristic, value: &[u
 }
 
 /// Copies the characteristic value into `buffer` and returns the copied size.
-pub fn characteristic_get_value(
-    c: &mut sys::BtdevGattCharacteristic,
-    buffer: &mut [u8],
-) -> u64 {
+pub fn characteristic_get_value(c: &mut sys::BtdevGattCharacteristic, buffer: &mut [u8]) -> u64 {
     let len = buffer.len().min(0x200);
-    unsafe {
-        sys::btdevGattCharacteristicGetValue(c, buffer.as_mut_ptr().cast(), len)
-    }
+    unsafe { sys::btdevGattCharacteristicGetValue(c, buffer.as_mut_ptr().cast(), len) }
 }
 
 /// Copies `value` into the descriptor object. Calls
@@ -202,9 +197,13 @@ impl Btdev {
 
     /// Writes the BLE scan event into `out_event`. Calls
     /// `btdevAcquireBleScanEvent`.
-    pub fn acquire_ble_scan_event(&mut self, out_event: &mut sys::Event) -> crate::Result<()> {
-        let res = unsafe { sys::btdevAcquireBleScanEvent(out_event) };
-        crate::result::check(res)
+    pub fn acquire_ble_scan_event(&mut self) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::btdevAcquireBleScanEvent(&mut out_event) };
+        crate::result::check(res)?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(out_event) })
     }
 
     /// Reads the BLE scan parameter. Calls `btdevGetBleScanParameter`.
@@ -252,10 +251,7 @@ impl Btdev {
         clear(results);
         let count = slice_count(results.len());
         let mut total = 0u8;
-        // writable.
-        let res = unsafe {
-            sys::btdevGetBleScanResult(results.as_mut_ptr(), count, &mut total)
-        };
+        let res = unsafe { sys::btdevGetBleScanResult(results.as_mut_ptr(), count, &mut total) };
         crate::result::check(res)?;
         Ok(total)
     }
@@ -294,10 +290,13 @@ impl Btdev {
     /// `btdevAcquireBleConnectionStateChangedEvent`.
     pub fn acquire_ble_connection_state_changed_event(
         &mut self,
-        out_event: &mut sys::Event,
-    ) -> crate::Result<()> {
-        let res = unsafe { sys::btdevAcquireBleConnectionStateChangedEvent(out_event) };
-        crate::result::check(res)
+    ) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::btdevAcquireBleConnectionStateChangedEvent(&mut out_event) };
+        crate::result::check(res)?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(out_event) })
     }
 
     /// Connects to a GATT server. Calls `btdevConnectToGattServer`.
@@ -321,22 +320,21 @@ impl Btdev {
         clear(info);
         let count = slice_count(info.len());
         let mut total = 0u8;
-        // writable.
-        let res = unsafe {
-            sys::btdevGetBleConnectionInfoList(info.as_mut_ptr(), count, &mut total)
-        };
+        let res =
+            unsafe { sys::btdevGetBleConnectionInfoList(info.as_mut_ptr(), count, &mut total) };
         crate::result::check(res)?;
         Ok(total)
     }
 
     /// Writes the BLE service discovery event into `out_event`. Calls
     /// `btdevAcquireBleServiceDiscoveryEvent`.
-    pub fn acquire_ble_service_discovery_event(
-        &mut self,
-        out_event: &mut sys::Event,
-    ) -> crate::Result<()> {
-        let res = unsafe { sys::btdevAcquireBleServiceDiscoveryEvent(out_event) };
-        crate::result::check(res)
+    pub fn acquire_ble_service_discovery_event(&mut self) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::btdevAcquireBleServiceDiscoveryEvent(&mut out_event) };
+        crate::result::check(res)?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(out_event) })
     }
 
     /// Reads GATT services into `services` and returns the total count.
@@ -348,7 +346,6 @@ impl Btdev {
         clear(services);
         let count = slice_count(services.len());
         let mut total = 0u8;
-        // writable.
         let res = unsafe {
             sys::btdevGetGattServices(connection_handle, services.as_mut_ptr(), count, &mut total)
         };
@@ -364,18 +361,21 @@ impl Btdev {
     ) -> crate::Result<Option<sys::BtdevGattService>> {
         let mut service: sys::BtdevGattService = unsafe { mem::zeroed() };
         let mut found = false;
-        let res = unsafe {
-            sys::btdevGetGattService(connection_handle, uuid, &mut service, &mut found)
-        };
+        let res =
+            unsafe { sys::btdevGetGattService(connection_handle, uuid, &mut service, &mut found) };
         crate::result::check(res)?;
         Ok(if found { Some(service) } else { None })
     }
 
     /// Writes the BLE pairing event into `out_event`. Calls
     /// `btdevAcquireBlePairingEvent`.
-    pub fn acquire_ble_pairing_event(&mut self, out_event: &mut sys::Event) -> crate::Result<()> {
-        let res = unsafe { sys::btdevAcquireBlePairingEvent(out_event) };
-        crate::result::check(res)
+    pub fn acquire_ble_pairing_event(&mut self) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::btdevAcquireBlePairingEvent(&mut out_event) };
+        crate::result::check(res)?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(out_event) })
     }
 
     /// Pairs a GATT server. Calls `btdevPairGattServer`.
@@ -418,7 +418,6 @@ impl Btdev {
         clear(addrs);
         let count = slice_count(addrs.len());
         let mut total = 0u8;
-        // writable.
         let res = unsafe {
             sys::btdevGetPairedGattServerAddress(param, addrs.as_mut_ptr(), count, &mut total)
         };
@@ -428,12 +427,13 @@ impl Btdev {
 
     /// Writes the BLE MTU config event into `out_event`. Calls
     /// `btdevAcquireBleMtuConfigEvent`.
-    pub fn acquire_ble_mtu_config_event(
-        &mut self,
-        out_event: &mut sys::Event,
-    ) -> crate::Result<()> {
-        let res = unsafe { sys::btdevAcquireBleMtuConfigEvent(out_event) };
-        crate::result::check(res)
+    pub fn acquire_ble_mtu_config_event(&mut self) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::btdevAcquireBleMtuConfigEvent(&mut out_event) };
+        crate::result::check(res)?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(out_event) })
     }
 
     /// Configures the BLE MTU. Calls `btdevConfigureBleMtu`.
@@ -457,12 +457,13 @@ impl Btdev {
 
     /// Writes the BLE GATT operation event into `out_event`. Calls
     /// `btdevAcquireBleGattOperationEvent`.
-    pub fn acquire_ble_gatt_operation_event(
-        &mut self,
-        out_event: &mut sys::Event,
-    ) -> crate::Result<()> {
-        let res = unsafe { sys::btdevAcquireBleGattOperationEvent(out_event) };
-        crate::result::check(res)
+    pub fn acquire_ble_gatt_operation_event(&mut self) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::btdevAcquireBleGattOperationEvent(&mut out_event) };
+        crate::result::check(res)?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(out_event) })
     }
 
     /// Registers a GATT operation notification UUID. Calls
@@ -525,19 +526,13 @@ impl Btdev {
     }
 
     /// Reads a GATT descriptor. Calls `btdevReadGattDescriptor`.
-    pub fn read_gatt_descriptor(
-        &mut self,
-        d: &mut sys::BtdevGattDescriptor,
-    ) -> crate::Result<()> {
+    pub fn read_gatt_descriptor(&mut self, d: &mut sys::BtdevGattDescriptor) -> crate::Result<()> {
         let res = unsafe { sys::btdevReadGattDescriptor(d) };
         crate::result::check(res)
     }
 
     /// Writes a GATT descriptor. Calls `btdevWriteGattDescriptor`.
-    pub fn write_gatt_descriptor(
-        &mut self,
-        d: &mut sys::BtdevGattDescriptor,
-    ) -> crate::Result<()> {
+    pub fn write_gatt_descriptor(&mut self, d: &mut sys::BtdevGattDescriptor) -> crate::Result<()> {
         let res = unsafe { sys::btdevWriteGattDescriptor(d) };
         crate::result::check(res)
     }
@@ -552,14 +547,8 @@ impl Btdev {
         clear(services);
         let count = slice_count(services.len());
         let mut total = 0u8;
-        // and `total` is writable.
         let res = unsafe {
-            sys::btdevGattServiceGetIncludedServices(
-                s,
-                services.as_mut_ptr(),
-                count,
-                &mut total,
-            )
+            sys::btdevGattServiceGetIncludedServices(s, services.as_mut_ptr(), count, &mut total)
         };
         crate::result::check(res)?;
         Ok(total)
@@ -575,7 +564,6 @@ impl Btdev {
         clear(characteristics);
         let count = slice_count(characteristics.len());
         let mut total = 0u8;
-        // entries, and `total` is writable.
         let res = unsafe {
             sys::btdevGattServiceGetCharacteristics(
                 s,
@@ -603,11 +591,7 @@ impl Btdev {
             sys::btdevGattServiceGetCharacteristic(s, uuid, &mut characteristic, &mut found)
         };
         crate::result::check(res)?;
-        Ok(if found {
-            Some(characteristic)
-        } else {
-            None
-        })
+        Ok(if found { Some(characteristic) } else { None })
     }
 
     /// Reads the service of a characteristic. Calls
@@ -632,7 +616,6 @@ impl Btdev {
         clear(descriptors);
         let count = slice_count(descriptors.len());
         let mut total = 0u8;
-        // entries, and `total` is writable.
         let res = unsafe {
             sys::btdevGattCharacteristicGetDescriptors(
                 c,

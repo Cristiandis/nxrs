@@ -8,8 +8,9 @@ use nxrs::console::Console;
 use nxrs::pad::{Buttons, Pad};
 use nxrs::time;
 
-#[unsafe(no_mangle)]
-pub extern "C" fn main(_argc: i32, _argv: *const *const u8) -> i32 {
+nxrs::entry!(main);
+
+fn main() {
     let mut console = Console::new();
     let mut pad = Pad::new_default();
 
@@ -27,6 +28,4 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8) -> i32 {
         let _ = writeln!(console, "user system clock: {now}");
         console.update();
     }
-
-    0
 }

@@ -112,6 +112,7 @@ example is a small, complete Switch application that builds to an NRO:
 - `examples/gui-minimal`: a minimal GUI app.
 - `examples/deko3d-demo`: deko3d rendering and command buffers.
 - `examples/deko3d-clear`: a minimal deko3d clear.
+- `examples/gui-vk-demo`: the same widgets drawn with Vulkan. Needs `NVK_SDK`.
 - `examples/nxrs-time`: reading system clocks.
 - `examples/nxrs-fs`: file system access.
 
@@ -137,9 +138,14 @@ To check the docs without devkitPro:
 env -u DEVKITPRO DOCS_RS=1 cargo doc --no-deps -p nxrs -p nxrs-sys
 ```
 
-Most doctests are marked `ignore` because they need a Switch runtime. The
-pure Rust examples for error codes and button masks run on the host:
+## Tests
+
+These run on the computer, without devkitPro or a Switch:
 
 ```sh
-DOCS_RS=1 cargo test --doc -p nxrs
+DOCS_RS=1 cargo test --doc -p nxrs   # examples in the docs
+DOCS_RS=1 cargo test -p nxrs-deko3d  # shader checks
+DOCS_RS=1 cargo test -p nxrs-gui     # layout, input and drawing
 ```
+
+Most `nxrs` doc examples are marked `ignore` because they need a Switch.

@@ -29,8 +29,7 @@ impl Pcv {
     ///
     /// Returns `None` when another [`Pcv`] guard is already alive.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !OPEN.acquire()
-        {
+        if !OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `pcv` guard.
@@ -112,6 +111,12 @@ impl Drop for Pcv {
         OPEN.release();
     }
 }
-pub fn pcv_get_service_session() -> *mut sys::Service {
-    unsafe { sys::pcvGetServiceSession() }
+
+impl Pcv {
+    /// Gets the Service object for the actual pcv service session.
+    ///
+    /// Calls `pcvGetServiceSession`.
+    pub fn service_session(&self) -> *mut sys::Service {
+        unsafe { sys::pcvGetServiceSession() }
+    }
 }

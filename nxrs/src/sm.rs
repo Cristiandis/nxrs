@@ -69,7 +69,6 @@ pub fn service(name: &str) -> crate::Result<Service> {
         encoded.name[i] = *byte as core::ffi::c_char;
     }
     let mut raw: sys::Service = unsafe { mem::zeroed() };
-    // name.
     let res = unsafe { sys::smGetServiceWrapper(&mut raw, encoded) };
     crate::result::check(res)?;
     Ok(Service { raw })
@@ -147,9 +146,8 @@ pub fn register_service(
     max_sessions: i32,
 ) -> crate::Result<sys::Handle> {
     let mut handle: sys::Handle = 0;
-    let res = unsafe {
-        sys::smRegisterService(&mut handle, name, is_light, max_sessions as sys::s32)
-    };
+    let res =
+        unsafe { sys::smRegisterService(&mut handle, name, is_light, max_sessions as sys::s32) };
     crate::result::check(res)?;
     Ok(handle)
 }

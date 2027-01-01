@@ -29,7 +29,6 @@ pub fn debug_output(text: &str) -> crate::Result<()> {
 /// handle. Returns the value written by the kernel.
 pub fn get_info(id0: u32, handle: u32, id1: u64) -> crate::Result<u64> {
     let mut out = 0u64;
-    // handle.
     let res = unsafe { sys::svcGetInfo(&mut out, id0, handle, id1) };
     crate::result::check(res)?;
     Ok(out)

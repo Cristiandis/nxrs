@@ -1,29 +1,34 @@
 //! Thread creation wrapper from `switch/kernel/thread.h`.
 //!
-//! [`Thread`] uses a caller-provided stack that must stay alive for the whole
-//! thread lifetime. Pass a `&'static mut [u8]` that is page-aligned and has a
-//! page-aligned length, as libnx requires.
+//! With the `alloc` feature, [`Thread::spawn_closure`] runs a closure on a
+//! stack it allocates. [`Thread::spawn`] works without a heap and takes a
+//! page-aligned stack from [`crate::pages::StaticPages`].
 //!
 //! # Examples
 //!
 //! ```rust,ignore
 //! use nxrs::thread::Thread;
 //!
-//! static mut STACK: [u8; 0x10000] = [0; 0x10000];
+//! let name = "worker";
+//! let thread = Thread::spawn_closure(0x10000, move || {
+//!     let _ = name;
+//! })?;
+//! thread.join()?;
 //!
+//! // The same without the heap:
+//! use nxrs::pages::StaticPages;
+//! static STACK: StaticPages<0x10000> = StaticPages::new();
 //! fn worker() {}
-//!
-//! let stack = unsafe { &mut *core::ptr::addr_of_mut!(STACK) };
-//! let thread = Thread::spawn(stack, worker)?;
+//! let thread = Thread::spawn(STACK.take().unwrap(), worker)?;
 //! thread.join()?;
 //! # Ok::<(), nxrs::Error>(())
 //! ```
 
+use crate::sync::WaitToken;
 use core::ffi::c_void;
 #[cfg(feature = "alloc")]
 use core::marker::PhantomData;
 use core::mem;
-use crate::sync::WaitToken;
 use nxrs_sys as sys;
 
 /// The usual priority of the main thread.
@@ -40,6 +45,9 @@ pub struct Thread {
     // libnx links this struct into a global list, so it lives in the first
     // page of the caller's `'static` stack buffer and never moves.
     raw: *mut sys::Thread,
+    // Freed after `Drop` has waited for the thread.
+    #[cfg(feature = "alloc")]
+    _stack: Option<crate::pages::PageBuf>,
 }
 
 unsafe extern "C" fn trampoline(arg: *mut c_void) {
@@ -92,20 +100,84 @@ impl Thread {
             cpuid == DEFAULT_CPU || (0..=3).contains(&cpuid),
             "thread cpuid must be -2 or 0..=3"
         );
-        assert!(stack.len() >= 0x2000, "thread stack needs at least two pages");
+        assert!(
+            stack.len() >= 0x2000,
+            "thread stack needs at least two pages"
+        );
         let (head, stack) = stack.split_at_mut(0x1000);
         let raw = head.as_mut_ptr().cast::<sys::Thread>();
         // SAFETY: `head` is a page-aligned `'static` page that nothing else
         // uses, and zero bytes are a valid libnx `Thread`.
         unsafe { raw.write_bytes(0, 1) };
         let entry_ptr = entry as usize as *mut c_void;
-        // SAFETY: the stack is valid for the thread lifetime, its pointer and
-        // length are page-aligned, and `raw` is writable.
+        // SAFETY: both parts of the stack are page-aligned and `'static`, and
+        // `trampoline` expects the function pointer passed here.
+        unsafe { Self::start(raw, stack, trampoline, entry_ptr, priority, cpuid) }?;
+        Ok(Self {
+            raw,
+            #[cfg(feature = "alloc")]
+            _stack: None,
+        })
+    }
+
+    /// Runs `entry` on a new thread with a heap-allocated stack.
+    ///
+    /// `stack_size` is rounded up to whole pages. The stack is freed when the
+    /// returned value is dropped, which waits for the thread to finish.
+    #[cfg(feature = "alloc")]
+    pub fn spawn_closure<F>(stack_size: usize, entry: F) -> crate::Result<Self>
+    where
+        F: FnOnce() + Send + 'static,
+    {
+        unsafe extern "C" fn run<F: FnOnce()>(arg: *mut c_void) {
+            // SAFETY: `arg` is the box made below and only this thread uses it.
+            let entry = unsafe { alloc::boxed::Box::from_raw(arg.cast::<F>()) };
+            entry();
+        }
+        let size = stack_size
+            .max(1)
+            .checked_add(0x1000)
+            .expect("the stack is too large");
+        let mut pages = crate::pages::PageBuf::new(size);
+        let (head, stack) = pages.split_at_mut(0x1000);
+        let raw = head.as_mut_ptr().cast::<sys::Thread>();
+        let arg = alloc::boxed::Box::into_raw(alloc::boxed::Box::new(entry));
+        // SAFETY: `pages` is page-aligned, zeroed, and kept in the returned
+        // value until the thread has ended. `run::<F>` expects `arg`.
+        let started =
+            unsafe { Self::start(raw, stack, run::<F>, arg.cast(), MAIN_PRIORITY, DEFAULT_CPU) };
+        if let Err(err) = started {
+            // SAFETY: the thread never ran, so the box was not consumed.
+            drop(unsafe { alloc::boxed::Box::from_raw(arg) });
+            return Err(err);
+        }
+        Ok(Self {
+            raw,
+            _stack: Some(pages),
+        })
+    }
+
+    /// Creates and starts a thread.
+    ///
+    /// # Safety
+    ///
+    /// `raw` must point to zeroed memory for a `Thread`. `raw` and `stack`
+    /// must be page-aligned and stay valid until the thread is closed. `entry`
+    /// must accept `arg`.
+    unsafe fn start(
+        raw: *mut sys::Thread,
+        stack: &mut [u8],
+        entry: unsafe extern "C" fn(*mut c_void),
+        arg: *mut c_void,
+        priority: i32,
+        cpuid: i32,
+    ) -> crate::Result<()> {
+        // SAFETY: guaranteed by the caller.
         let res = unsafe {
             sys::threadCreate(
                 raw,
-                Some(trampoline),
-                entry_ptr,
+                Some(entry),
+                arg,
                 stack.as_mut_ptr().cast(),
                 stack.len(),
                 priority,
@@ -122,7 +194,7 @@ impl Thread {
             }
             return Err(err);
         }
-        Ok(Self { raw })
+        Ok(())
     }
 
     /// Waits for the thread to finish.
@@ -162,7 +234,6 @@ impl Thread {
 
 impl Drop for Thread {
     fn drop(&mut self) {
-        // first makes sure the thread no longer uses its stack.
         unsafe {
             let _ = sys::threadWaitForExit(self.raw);
             let _ = sys::threadClose(self.raw);
@@ -220,8 +291,9 @@ extern "C" fn tls_drop<T>(ptr: *mut c_void) {
 /// A thread-local slot that stores a value of type `T`.
 ///
 /// This wrapper needs the `alloc` feature. Each thread sees its own value.
-/// The value is freed when it is replaced, when the slot is dropped, or when
-/// the thread exits.
+/// The value is freed when it is replaced or when its thread exits. Dropping
+/// the slot frees the value of the calling thread only; values that other
+/// running threads stored are leaked.
 #[cfg(feature = "alloc")]
 pub struct Tls<T> {
     slot: sys::s32,

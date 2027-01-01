@@ -16,8 +16,8 @@
 //! # Ok::<(), nxrs::Error>(())
 //! ```
 
-use core::mem;
 use crate::guard::Guard;
+use core::mem;
 use nxrs_sys as sys;
 
 static SET_OPEN: Guard = Guard::new();
@@ -90,8 +90,7 @@ impl Set {
     ///
     /// Returns `None` when another [`Set`] guard is already alive.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !SET_OPEN.acquire()
-        {
+        if !SET_OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `set` guard.
@@ -133,9 +132,7 @@ impl Set {
     pub fn available_language_codes(&self, out: &mut [u64]) -> crate::Result<usize> {
         let mut total: sys::s32 = 0;
         let count = out.len();
-        let res = unsafe {
-            sys::setGetAvailableLanguageCodes(&mut total, out.as_mut_ptr(), count)
-        };
+        let res = unsafe { sys::setGetAvailableLanguageCodes(&mut total, out.as_mut_ptr(), count) };
         crate::result::check(res)?;
         Ok(total.max(0) as usize)
     }
@@ -195,8 +192,7 @@ impl SetSys {
     ///
     /// Returns `None` when another [`SetSys`] guard is already alive.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !SETSYS_OPEN.acquire()
-        {
+        if !SETSYS_OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `setsys` guard.
@@ -497,7 +493,10 @@ impl SetSys {
         &self,
         flag: bool,
     ) -> crate::Result<()> {
-        set_bool(sys::setsysSetUserSystemClockAutomaticCorrectionEnabled, flag)
+        set_bool(
+            sys::setsysSetUserSystemClockAutomaticCorrectionEnabled,
+            flag,
+        )
     }
 
     /// Returns the debug mode flag.
@@ -959,510 +958,1673 @@ impl Drop for SetSys {
         SETSYS_OPEN.release();
     }
 }
-pub fn set_get_service_session() -> *mut sys::Service {
-    unsafe { sys::setGetServiceSession() }
-}
+
+/// Exit setcal.
+///
+/// Calls `setcalExit`.
 pub fn setcal_exit() {
     unsafe { sys::setcalExit() };
 }
-pub fn setcal_get_accelerometer_offset(out: &mut sys::SetCalAccelerometerOffset) -> crate::Result<()> {
-    let res = unsafe { sys::setcalGetAccelerometerOffset(out) };
-    crate::result::check(res)
+
+/// Gets the `SetCalAccelerometerOffset`.
+///
+/// Calls `setcalGetAccelerometerOffset`.
+pub fn setcal_get_accelerometer_offset() -> crate::Result<sys::SetCalAccelerometerOffset> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut out: sys::SetCalAccelerometerOffset = unsafe { core::mem::zeroed() };
+    let res = unsafe { sys::setcalGetAccelerometerOffset(&mut out) };
+    crate::result::check(res)?;
+    Ok(out)
 }
-pub fn setcal_get_accelerometer_scale(out: &mut sys::SetCalAccelerometerScale) -> crate::Result<()> {
-    let res = unsafe { sys::setcalGetAccelerometerScale(out) };
-    crate::result::check(res)
+
+/// Gets the `SetCalAccelerometerScale`.
+///
+/// Calls `setcalGetAccelerometerScale`.
+pub fn setcal_get_accelerometer_scale() -> crate::Result<sys::SetCalAccelerometerScale> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut out: sys::SetCalAccelerometerScale = unsafe { core::mem::zeroed() };
+    let res = unsafe { sys::setcalGetAccelerometerScale(&mut out) };
+    crate::result::check(res)?;
+    Ok(out)
 }
-pub fn setcal_get_amiibo_ecdsa_certificate(out: &mut sys::SetCalAmiiboEcdsaCertificate) -> crate::Result<()> {
-    let res = unsafe { sys::setcalGetAmiiboEcdsaCertificate(out) };
-    crate::result::check(res)
+
+/// Gets the `SetCalAmiiboEcdsaCertificate`.
+///
+/// Only available on 5.0.0+.
+///
+/// Calls `setcalGetAmiiboEcdsaCertificate`.
+pub fn setcal_get_amiibo_ecdsa_certificate() -> crate::Result<sys::SetCalAmiiboEcdsaCertificate> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut out: sys::SetCalAmiiboEcdsaCertificate = unsafe { core::mem::zeroed() };
+    let res = unsafe { sys::setcalGetAmiiboEcdsaCertificate(&mut out) };
+    crate::result::check(res)?;
+    Ok(out)
 }
-pub fn setcal_get_amiibo_ecqv_bls_certificate(out: &mut sys::SetCalAmiiboEcqvBlsCertificate) -> crate::Result<()> {
-    let res = unsafe { sys::setcalGetAmiiboEcqvBlsCertificate(out) };
-    crate::result::check(res)
+
+/// Gets the `SetCalAmiiboEcqvBlsCertificate`.
+///
+/// Only available on 5.0.0+.
+///
+/// Calls `setcalGetAmiiboEcqvBlsCertificate`.
+pub fn setcal_get_amiibo_ecqv_bls_certificate() -> crate::Result<sys::SetCalAmiiboEcqvBlsCertificate>
+{
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut out: sys::SetCalAmiiboEcqvBlsCertificate = unsafe { core::mem::zeroed() };
+    let res = unsafe { sys::setcalGetAmiiboEcqvBlsCertificate(&mut out) };
+    crate::result::check(res)?;
+    Ok(out)
 }
-pub fn setcal_get_amiibo_ecqv_bls_key(out: &mut sys::SetCalAmiiboEcqvBlsKey) -> crate::Result<()> {
-    let res = unsafe { sys::setcalGetAmiiboEcqvBlsKey(out) };
-    crate::result::check(res)
+
+/// Gets the `SetCalAmiiboEcqvBlsKey`.
+///
+/// Only available on 5.0.0+.
+///
+/// Calls `setcalGetAmiiboEcqvBlsKey`.
+pub fn setcal_get_amiibo_ecqv_bls_key() -> crate::Result<sys::SetCalAmiiboEcqvBlsKey> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut out: sys::SetCalAmiiboEcqvBlsKey = unsafe { core::mem::zeroed() };
+    let res = unsafe { sys::setcalGetAmiiboEcqvBlsKey(&mut out) };
+    crate::result::check(res)?;
+    Ok(out)
 }
-pub fn setcal_get_amiibo_ecqv_bls_root_certificate(out: &mut sys::SetCalAmiiboEcqvBlsRootCertificate) -> crate::Result<()> {
-    let res = unsafe { sys::setcalGetAmiiboEcqvBlsRootCertificate(out) };
-    crate::result::check(res)
+
+/// Gets the `SetCalAmiiboEcqvBlsRootCertificate`.
+///
+/// Only available on 5.0.0+.
+///
+/// Calls `setcalGetAmiiboEcqvBlsRootCertificate`.
+pub fn setcal_get_amiibo_ecqv_bls_root_certificate()
+-> crate::Result<sys::SetCalAmiiboEcqvBlsRootCertificate> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut out: sys::SetCalAmiiboEcqvBlsRootCertificate = unsafe { core::mem::zeroed() };
+    let res = unsafe { sys::setcalGetAmiiboEcqvBlsRootCertificate(&mut out) };
+    crate::result::check(res)?;
+    Ok(out)
 }
-pub fn setcal_get_amiibo_ecqv_certificate(out: &mut sys::SetCalAmiiboEcqvCertificate) -> crate::Result<()> {
-    let res = unsafe { sys::setcalGetAmiiboEcqvCertificate(out) };
-    crate::result::check(res)
+
+/// Gets the `SetCalAmiiboEcqvCertificate`.
+///
+/// Only available on 5.0.0+.
+///
+/// Calls `setcalGetAmiiboEcqvCertificate`.
+pub fn setcal_get_amiibo_ecqv_certificate() -> crate::Result<sys::SetCalAmiiboEcqvCertificate> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut out: sys::SetCalAmiiboEcqvCertificate = unsafe { core::mem::zeroed() };
+    let res = unsafe { sys::setcalGetAmiiboEcqvCertificate(&mut out) };
+    crate::result::check(res)?;
+    Ok(out)
 }
-pub fn setcal_get_amiibo_key(out: &mut sys::SetCalAmiiboKey) -> crate::Result<()> {
-    let res = unsafe { sys::setcalGetAmiiboKey(out) };
-    crate::result::check(res)
+
+/// Gets the `SetCalAmiiboKey`.
+///
+/// Only available on 5.0.0+.
+///
+/// Calls `setcalGetAmiiboKey`.
+pub fn setcal_get_amiibo_key() -> crate::Result<sys::SetCalAmiiboKey> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut out: sys::SetCalAmiiboKey = unsafe { core::mem::zeroed() };
+    let res = unsafe { sys::setcalGetAmiiboKey(&mut out) };
+    crate::result::check(res)?;
+    Ok(out)
 }
-pub fn setcal_get_analog_stick_factory_calibration_l(out: &mut sys::SetCalAnalogStickFactoryCalibration) -> crate::Result<()> {
-    let res = unsafe { sys::setcalGetAnalogStickFactoryCalibrationL(out) };
-    crate::result::check(res)
+
+/// Gets the `SetCalAnalogStickFactoryCalibration`.
+///
+/// Only available on 8.1.1+.
+///
+/// Calls `setcalGetAnalogStickFactoryCalibrationL`.
+pub fn setcal_get_analog_stick_factory_calibration_l()
+-> crate::Result<sys::SetCalAnalogStickFactoryCalibration> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut out: sys::SetCalAnalogStickFactoryCalibration = unsafe { core::mem::zeroed() };
+    let res = unsafe { sys::setcalGetAnalogStickFactoryCalibrationL(&mut out) };
+    crate::result::check(res)?;
+    Ok(out)
 }
-pub fn setcal_get_analog_stick_factory_calibration_r(out: &mut sys::SetCalAnalogStickFactoryCalibration) -> crate::Result<()> {
-    let res = unsafe { sys::setcalGetAnalogStickFactoryCalibrationR(out) };
-    crate::result::check(res)
+
+/// Gets the `SetCalAnalogStickFactoryCalibration`.
+///
+/// Only available on 8.1.1+.
+///
+/// Calls `setcalGetAnalogStickFactoryCalibrationR`.
+pub fn setcal_get_analog_stick_factory_calibration_r()
+-> crate::Result<sys::SetCalAnalogStickFactoryCalibration> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut out: sys::SetCalAnalogStickFactoryCalibration = unsafe { core::mem::zeroed() };
+    let res = unsafe { sys::setcalGetAnalogStickFactoryCalibrationR(&mut out) };
+    crate::result::check(res)?;
+    Ok(out)
 }
-pub fn setcal_get_analog_stick_model_parameter_l(out: &mut sys::SetCalAnalogStickModelParameter) -> crate::Result<()> {
-    let res = unsafe { sys::setcalGetAnalogStickModelParameterL(out) };
-    crate::result::check(res)
+
+/// Gets the `SetCalAnalogStickModelParameter`.
+///
+/// Only available on 8.1.1+.
+///
+/// Calls `setcalGetAnalogStickModelParameterL`.
+pub fn setcal_get_analog_stick_model_parameter_l()
+-> crate::Result<sys::SetCalAnalogStickModelParameter> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut out: sys::SetCalAnalogStickModelParameter = unsafe { core::mem::zeroed() };
+    let res = unsafe { sys::setcalGetAnalogStickModelParameterL(&mut out) };
+    crate::result::check(res)?;
+    Ok(out)
 }
-pub fn setcal_get_analog_stick_model_parameter_r(out: &mut sys::SetCalAnalogStickModelParameter) -> crate::Result<()> {
-    let res = unsafe { sys::setcalGetAnalogStickModelParameterR(out) };
-    crate::result::check(res)
+
+/// Gets the `SetCalAnalogStickModelParameter`.
+///
+/// Only available on 8.1.1+.
+///
+/// Calls `setcalGetAnalogStickModelParameterR`.
+pub fn setcal_get_analog_stick_model_parameter_r()
+-> crate::Result<sys::SetCalAnalogStickModelParameter> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut out: sys::SetCalAnalogStickModelParameter = unsafe { core::mem::zeroed() };
+    let res = unsafe { sys::setcalGetAnalogStickModelParameterR(&mut out) };
+    crate::result::check(res)?;
+    Ok(out)
 }
-pub fn setcal_get_analog_stick_module_type_l(out_type: &mut sys::u8_) -> crate::Result<()> {
-    let res = unsafe { sys::setcalGetAnalogStickModuleTypeL(out_type) };
-    crate::result::check(res)
+
+/// Gets the analog stick module type l.
+///
+/// Only available on 8.1.1+.
+///
+/// Calls `setcalGetAnalogStickModuleTypeL`.
+pub fn setcal_get_analog_stick_module_type_l() -> crate::Result<u8> {
+    let mut out_type: sys::u8_ = 0;
+    let res = unsafe { sys::setcalGetAnalogStickModuleTypeL(&mut out_type) };
+    crate::result::check(res)?;
+    Ok(out_type)
 }
-pub fn setcal_get_analog_stick_module_type_r(out_type: &mut sys::u8_) -> crate::Result<()> {
-    let res = unsafe { sys::setcalGetAnalogStickModuleTypeR(out_type) };
-    crate::result::check(res)
+
+/// Gets the analog stick module type r.
+///
+/// Only available on 8.1.1+.
+///
+/// Calls `setcalGetAnalogStickModuleTypeR`.
+pub fn setcal_get_analog_stick_module_type_r() -> crate::Result<u8> {
+    let mut out_type: sys::u8_ = 0;
+    let res = unsafe { sys::setcalGetAnalogStickModuleTypeR(&mut out_type) };
+    crate::result::check(res)?;
+    Ok(out_type)
 }
-pub fn setcal_get_battery_lot(out: &mut sys::SetBatteryLot) -> crate::Result<()> {
-    let res = unsafe { sys::setcalGetBatteryLot(out) };
-    crate::result::check(res)
+
+/// Gets the `SetBatteryLot`.
+///
+/// Calls `setcalGetBatteryLot`.
+pub fn setcal_get_battery_lot() -> crate::Result<sys::SetBatteryLot> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut out: sys::SetBatteryLot = unsafe { core::mem::zeroed() };
+    let res = unsafe { sys::setcalGetBatteryLot(&mut out) };
+    crate::result::check(res)?;
+    Ok(out)
 }
-pub fn setcal_get_battery_version(out_version: &mut sys::u8_) -> crate::Result<()> {
-    let res = unsafe { sys::setcalGetBatteryVersion(out_version) };
-    crate::result::check(res)
+
+/// Gets the battery version.
+///
+/// Only available on 6.0.0+.
+///
+/// Calls `setcalGetBatteryVersion`.
+pub fn setcal_get_battery_version() -> crate::Result<u8> {
+    let mut out_version: sys::u8_ = 0;
+    let res = unsafe { sys::setcalGetBatteryVersion(&mut out_version) };
+    crate::result::check(res)?;
+    Ok(out_version)
 }
-pub fn setcal_get_bd_address(out: &mut sys::SetCalBdAddress) -> crate::Result<()> {
-    let res = unsafe { sys::setcalGetBdAddress(out) };
-    crate::result::check(res)
+
+/// Gets the `SetCalBdAddress`.
+///
+/// Calls `setcalGetBdAddress`.
+pub fn setcal_get_bd_address() -> crate::Result<sys::SetCalBdAddress> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut out: sys::SetCalBdAddress = unsafe { core::mem::zeroed() };
+    let res = unsafe { sys::setcalGetBdAddress(&mut out) };
+    crate::result::check(res)?;
+    Ok(out)
 }
-pub fn setcal_get_configuration_id1(out: &mut sys::SetCalConfigurationId1) -> crate::Result<()> {
-    let res = unsafe { sys::setcalGetConfigurationId1(out) };
-    crate::result::check(res)
+
+/// Gets the `SetCalConfigurationId1`.
+///
+/// Calls `setcalGetConfigurationId1`.
+pub fn setcal_get_configuration_id1() -> crate::Result<sys::SetCalConfigurationId1> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut out: sys::SetCalConfigurationId1 = unsafe { core::mem::zeroed() };
+    let res = unsafe { sys::setcalGetConfigurationId1(&mut out) };
+    crate::result::check(res)?;
+    Ok(out)
 }
-pub fn setcal_get_console_six_axis_sensor_horizontal_offset(out: &mut sys::SetCalConsoleSixAxisSensorHorizontalOffset) -> crate::Result<()> {
-    let res = unsafe { sys::setcalGetConsoleSixAxisSensorHorizontalOffset(out) };
-    crate::result::check(res)
+
+/// Gets the `SetCalConsoleSixAxisSensorHorizontalOffset`.
+///
+/// Only available on 8.1.1+.
+///
+/// Calls `setcalGetConsoleSixAxisSensorHorizontalOffset`.
+pub fn setcal_get_console_six_axis_sensor_horizontal_offset()
+-> crate::Result<sys::SetCalConsoleSixAxisSensorHorizontalOffset> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut out: sys::SetCalConsoleSixAxisSensorHorizontalOffset = unsafe { core::mem::zeroed() };
+    let res = unsafe { sys::setcalGetConsoleSixAxisSensorHorizontalOffset(&mut out) };
+    crate::result::check(res)?;
+    Ok(out)
 }
-pub fn setcal_get_console_six_axis_sensor_module_type(out_type: &mut sys::u8_) -> crate::Result<()> {
-    let res = unsafe { sys::setcalGetConsoleSixAxisSensorModuleType(out_type) };
-    crate::result::check(res)
+
+/// Gets the console six axis sensor module type.
+///
+/// Only available on 8.1.1+.
+///
+/// Calls `setcalGetConsoleSixAxisSensorModuleType`.
+pub fn setcal_get_console_six_axis_sensor_module_type() -> crate::Result<u8> {
+    let mut out_type: sys::u8_ = 0;
+    let res = unsafe { sys::setcalGetConsoleSixAxisSensorModuleType(&mut out_type) };
+    crate::result::check(res)?;
+    Ok(out_type)
 }
-pub fn setcal_get_console_six_axis_sensor_mount_type(out_type: &mut sys::u8_) -> crate::Result<()> {
-    let res = unsafe { sys::setcalGetConsoleSixAxisSensorMountType(out_type) };
-    crate::result::check(res)
+
+/// Gets the console six axis sensor mount type.
+///
+/// Only available on 10.0.0+.
+///
+/// Calls `setcalGetConsoleSixAxisSensorMountType`.
+pub fn setcal_get_console_six_axis_sensor_mount_type() -> crate::Result<u8> {
+    let mut out_type: sys::u8_ = 0;
+    let res = unsafe { sys::setcalGetConsoleSixAxisSensorMountType(&mut out_type) };
+    crate::result::check(res)?;
+    Ok(out_type)
 }
-pub fn setcal_get_device_id(out_device_id: &mut sys::u64_) -> crate::Result<()> {
-    let res = unsafe { sys::setcalGetDeviceId(out_device_id) };
-    crate::result::check(res)
+
+/// Gets the device id.
+///
+/// Only available on 10.0.0+.
+///
+/// Calls `setcalGetDeviceId`.
+pub fn setcal_get_device_id() -> crate::Result<u64> {
+    let mut out_device_id: sys::u64_ = 0;
+    let res = unsafe { sys::setcalGetDeviceId(&mut out_device_id) };
+    crate::result::check(res)?;
+    Ok(out_device_id)
 }
-pub fn setcal_get_eci_device_certificate(out: &mut sys::SetCalEccB233DeviceCertificate) -> crate::Result<()> {
-    let res = unsafe { sys::setcalGetEciDeviceCertificate(out) };
-    crate::result::check(res)
+
+/// Gets the `SetCalEccB233DeviceCertificate`.
+///
+/// Calls `setcalGetEciDeviceCertificate`.
+pub fn setcal_get_eci_device_certificate() -> crate::Result<sys::SetCalEccB233DeviceCertificate> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut out: sys::SetCalEccB233DeviceCertificate = unsafe { core::mem::zeroed() };
+    let res = unsafe { sys::setcalGetEciDeviceCertificate(&mut out) };
+    crate::result::check(res)?;
+    Ok(out)
 }
-pub fn setcal_get_eci_device_certificate2(out: &mut sys::SetCalRsa2048DeviceCertificate) -> crate::Result<()> {
-    let res = unsafe { sys::setcalGetEciDeviceCertificate2(out) };
-    crate::result::check(res)
+
+/// Gets the `SetCalRsa2048DeviceCertificate`.
+///
+/// Only available on 5.0.0+.
+///
+/// Calls `setcalGetEciDeviceCertificate2`.
+pub fn setcal_get_eci_device_certificate2() -> crate::Result<sys::SetCalRsa2048DeviceCertificate> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut out: sys::SetCalRsa2048DeviceCertificate = unsafe { core::mem::zeroed() };
+    let res = unsafe { sys::setcalGetEciDeviceCertificate2(&mut out) };
+    crate::result::check(res)?;
+    Ok(out)
 }
-pub fn setcal_get_eci_device_key(out: &mut sys::SetCalEccB233DeviceKey) -> crate::Result<()> {
-    let res = unsafe { sys::setcalGetEciDeviceKey(out) };
-    crate::result::check(res)
+
+/// Gets the `SetCalEccB233DeviceKey`.
+///
+/// Calls `setcalGetEciDeviceKey`.
+pub fn setcal_get_eci_device_key() -> crate::Result<sys::SetCalEccB233DeviceKey> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut out: sys::SetCalEccB233DeviceKey = unsafe { core::mem::zeroed() };
+    let res = unsafe { sys::setcalGetEciDeviceKey(&mut out) };
+    crate::result::check(res)?;
+    Ok(out)
 }
-pub fn setcal_get_eci_device_key2(out: &mut sys::SetCalRsa2048DeviceKey) -> crate::Result<()> {
-    let res = unsafe { sys::setcalGetEciDeviceKey2(out) };
-    crate::result::check(res)
+
+/// Gets the `SetCalRsa2048DeviceKey`.
+///
+/// Only available on 5.0.0+.
+///
+/// Calls `setcalGetEciDeviceKey2`.
+pub fn setcal_get_eci_device_key2() -> crate::Result<sys::SetCalRsa2048DeviceKey> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut out: sys::SetCalRsa2048DeviceKey = unsafe { core::mem::zeroed() };
+    let res = unsafe { sys::setcalGetEciDeviceKey2(&mut out) };
+    crate::result::check(res)?;
+    Ok(out)
 }
-pub fn setcal_get_eticket_device_certificate(out: &mut sys::SetCalRsa2048DeviceCertificate) -> crate::Result<()> {
-    let res = unsafe { sys::setcalGetEticketDeviceCertificate(out) };
-    crate::result::check(res)
+
+/// Gets the `SetCalRsa2048DeviceCertificate`.
+///
+/// Calls `setcalGetEticketDeviceCertificate`.
+pub fn setcal_get_eticket_device_certificate() -> crate::Result<sys::SetCalRsa2048DeviceCertificate>
+{
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut out: sys::SetCalRsa2048DeviceCertificate = unsafe { core::mem::zeroed() };
+    let res = unsafe { sys::setcalGetEticketDeviceCertificate(&mut out) };
+    crate::result::check(res)?;
+    Ok(out)
 }
-pub fn setcal_get_eticket_device_key(out: &mut sys::SetCalRsa2048DeviceKey) -> crate::Result<()> {
-    let res = unsafe { sys::setcalGetEticketDeviceKey(out) };
-    crate::result::check(res)
+
+/// Gets the `SetCalRsa2048DeviceKey`.
+///
+/// Calls `setcalGetEticketDeviceKey`.
+pub fn setcal_get_eticket_device_key() -> crate::Result<sys::SetCalRsa2048DeviceKey> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut out: sys::SetCalRsa2048DeviceKey = unsafe { core::mem::zeroed() };
+    let res = unsafe { sys::setcalGetEticketDeviceKey(&mut out) };
+    crate::result::check(res)?;
+    Ok(out)
 }
-pub fn setcal_get_game_card_certificate(out: &mut sys::SetCalGameCardCertificate) -> crate::Result<()> {
-    let res = unsafe { sys::setcalGetGameCardCertificate(out) };
-    crate::result::check(res)
+
+/// Gets the `SetCalGameCardCertificate`.
+///
+/// Calls `setcalGetGameCardCertificate`.
+pub fn setcal_get_game_card_certificate() -> crate::Result<sys::SetCalGameCardCertificate> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut out: sys::SetCalGameCardCertificate = unsafe { core::mem::zeroed() };
+    let res = unsafe { sys::setcalGetGameCardCertificate(&mut out) };
+    crate::result::check(res)?;
+    Ok(out)
 }
-pub fn setcal_get_game_card_key(out: &mut sys::SetCalGameCardKey) -> crate::Result<()> {
-    let res = unsafe { sys::setcalGetGameCardKey(out) };
-    crate::result::check(res)
+
+/// Gets the `SetCalGameCardKey`.
+///
+/// Calls `setcalGetGameCardKey`.
+pub fn setcal_get_game_card_key() -> crate::Result<sys::SetCalGameCardKey> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut out: sys::SetCalGameCardKey = unsafe { core::mem::zeroed() };
+    let res = unsafe { sys::setcalGetGameCardKey(&mut out) };
+    crate::result::check(res)?;
+    Ok(out)
 }
-pub fn setcal_get_gyroscope_offset(out: &mut sys::SetCalGyroscopeOffset) -> crate::Result<()> {
-    let res = unsafe { sys::setcalGetGyroscopeOffset(out) };
-    crate::result::check(res)
+
+/// Gets the `SetCalGyroscopeOffset`.
+///
+/// Calls `setcalGetGyroscopeOffset`.
+pub fn setcal_get_gyroscope_offset() -> crate::Result<sys::SetCalGyroscopeOffset> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut out: sys::SetCalGyroscopeOffset = unsafe { core::mem::zeroed() };
+    let res = unsafe { sys::setcalGetGyroscopeOffset(&mut out) };
+    crate::result::check(res)?;
+    Ok(out)
 }
-pub fn setcal_get_gyroscope_scale(out: &mut sys::SetCalGyroscopeScale) -> crate::Result<()> {
-    let res = unsafe { sys::setcalGetGyroscopeScale(out) };
-    crate::result::check(res)
+
+/// Gets the `SetCalGyroscopeScale`.
+///
+/// Calls `setcalGetGyroscopeScale`.
+pub fn setcal_get_gyroscope_scale() -> crate::Result<sys::SetCalGyroscopeScale> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut out: sys::SetCalGyroscopeScale = unsafe { core::mem::zeroed() };
+    let res = unsafe { sys::setcalGetGyroscopeScale(&mut out) };
+    crate::result::check(res)?;
+    Ok(out)
 }
-pub fn setcal_get_lcd_vendor_id(out_vendor_id: &mut sys::u32_) -> crate::Result<()> {
-    let res = unsafe { sys::setcalGetLcdVendorId(out_vendor_id) };
-    crate::result::check(res)
+
+/// Gets the lcd vendor id.
+///
+/// Only available on 4.0.0+.
+///
+/// Calls `setcalGetLcdVendorId`.
+pub fn setcal_get_lcd_vendor_id() -> crate::Result<u32> {
+    let mut out_vendor_id: sys::u32_ = 0;
+    let res = unsafe { sys::setcalGetLcdVendorId(&mut out_vendor_id) };
+    crate::result::check(res)?;
+    Ok(out_vendor_id)
 }
-pub fn setcal_get_serial_number(out: &mut sys::SetCalSerialNumber) -> crate::Result<()> {
-    let res = unsafe { sys::setcalGetSerialNumber(out) };
-    crate::result::check(res)
+
+/// Gets the `SetCalSerialNumber`.
+///
+/// Calls `setcalGetSerialNumber`.
+pub fn setcal_get_serial_number() -> crate::Result<sys::SetCalSerialNumber> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut out: sys::SetCalSerialNumber = unsafe { core::mem::zeroed() };
+    let res = unsafe { sys::setcalGetSerialNumber(&mut out) };
+    crate::result::check(res)?;
+    Ok(out)
 }
+
+/// Gets the Service object for the actual setcal service session.
+///
+/// Calls `setcalGetServiceSession`.
 pub fn setcal_get_service_session() -> *mut sys::Service {
     unsafe { sys::setcalGetServiceSession() }
 }
-pub fn setcal_get_speaker_parameter(out: &mut sys::SetCalSpeakerParameter) -> crate::Result<()> {
-    let res = unsafe { sys::setcalGetSpeakerParameter(out) };
-    crate::result::check(res)
+
+/// Gets the `SetCalSpeakerParameter`.
+///
+/// Calls `setcalGetSpeakerParameter`.
+pub fn setcal_get_speaker_parameter() -> crate::Result<sys::SetCalSpeakerParameter> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut out: sys::SetCalSpeakerParameter = unsafe { core::mem::zeroed() };
+    let res = unsafe { sys::setcalGetSpeakerParameter(&mut out) };
+    crate::result::check(res)?;
+    Ok(out)
 }
-pub fn setcal_get_ssl_certificate(out: &mut sys::SetCalSslCertificate) -> crate::Result<()> {
-    let res = unsafe { sys::setcalGetSslCertificate(out) };
-    crate::result::check(res)
+
+/// Gets the `SetCalSslCertificate`.
+///
+/// Calls `setcalGetSslCertificate`.
+pub fn setcal_get_ssl_certificate() -> crate::Result<sys::SetCalSslCertificate> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut out: sys::SetCalSslCertificate = unsafe { core::mem::zeroed() };
+    let res = unsafe { sys::setcalGetSslCertificate(&mut out) };
+    crate::result::check(res)?;
+    Ok(out)
 }
-pub fn setcal_get_ssl_key(out: &mut sys::SetCalSslKey) -> crate::Result<()> {
-    let res = unsafe { sys::setcalGetSslKey(out) };
-    crate::result::check(res)
+
+/// Gets the `SetCalSslKey`.
+///
+/// Calls `setcalGetSslKey`.
+pub fn setcal_get_ssl_key() -> crate::Result<sys::SetCalSslKey> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut out: sys::SetCalSslKey = unsafe { core::mem::zeroed() };
+    let res = unsafe { sys::setcalGetSslKey(&mut out) };
+    crate::result::check(res)?;
+    Ok(out)
 }
-pub fn setcal_get_usb_type_c_power_source_circuit_version(out_version: &mut sys::u8_) -> crate::Result<()> {
-    let res = unsafe { sys::setcalGetUsbTypeCPowerSourceCircuitVersion(out_version) };
-    crate::result::check(res)
+
+/// Gets the usb type c power source circuit version.
+///
+/// Only available on 5.0.0+.
+///
+/// Calls `setcalGetUsbTypeCPowerSourceCircuitVersion`.
+pub fn setcal_get_usb_type_c_power_source_circuit_version() -> crate::Result<u8> {
+    let mut out_version: sys::u8_ = 0;
+    let res = unsafe { sys::setcalGetUsbTypeCPowerSourceCircuitVersion(&mut out_version) };
+    crate::result::check(res)?;
+    Ok(out_version)
 }
-pub fn setcal_get_wireless_lan_country_code_count(out_count: &mut sys::s32) -> crate::Result<()> {
-    let res = unsafe { sys::setcalGetWirelessLanCountryCodeCount(out_count) };
-    crate::result::check(res)
+
+/// Gets the wireless lan country code count.
+///
+/// Calls `setcalGetWirelessLanCountryCodeCount`.
+pub fn setcal_get_wireless_lan_country_code_count() -> crate::Result<i32> {
+    let mut out_count: sys::s32 = 0;
+    let res = unsafe { sys::setcalGetWirelessLanCountryCodeCount(&mut out_count) };
+    crate::result::check(res)?;
+    Ok(out_count)
 }
-pub fn setcal_get_wireless_lan_country_codes(total_out: &mut sys::s32, codes: &mut sys::SetCalCountryCode, count: sys::s32) -> crate::Result<()> {
-    let res = unsafe { sys::setcalGetWirelessLanCountryCodes(total_out, codes, count) };
-    crate::result::check(res)
+
+/// Gets the wireless lan country codes.
+///
+/// Calls `setcalGetWirelessLanCountryCodes`.
+pub fn setcal_get_wireless_lan_country_codes(
+    codes: &mut [sys::SetCalCountryCode],
+) -> crate::Result<usize> {
+    let mut total: sys::s32 = 0;
+    // SAFETY: the count passed to libnx is the length of the slice it is paired with.
+    let res = unsafe {
+        sys::setcalGetWirelessLanCountryCodes(
+            &mut total,
+            codes.as_mut_ptr(),
+            crate::slice_len(codes),
+        )
+    };
+    crate::result::check(res)?;
+    Ok(total as usize)
 }
-pub fn setcal_get_wireless_lan_mac_address(out: &mut sys::SetCalMacAddress) -> crate::Result<()> {
-    let res = unsafe { sys::setcalGetWirelessLanMacAddress(out) };
-    crate::result::check(res)
+
+/// Gets the `SetCalMacAddress`.
+///
+/// Calls `setcalGetWirelessLanMacAddress`.
+pub fn setcal_get_wireless_lan_mac_address() -> crate::Result<sys::SetCalMacAddress> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut out: sys::SetCalMacAddress = unsafe { core::mem::zeroed() };
+    let res = unsafe { sys::setcalGetWirelessLanMacAddress(&mut out) };
+    crate::result::check(res)?;
+    Ok(out)
 }
+
+/// Initialize setcal.
+///
+/// Calls `setcalInitialize`.
 pub fn setcal_initialize() -> crate::Result<()> {
     let res = unsafe { sys::setcalInitialize() };
     crate::result::check(res)
 }
+
+/// `SetInitialSystemAppletProgramId`.
+///
+/// Calls `setcalSetInitialSystemAppletProgramId`.
 pub fn setcal_set_initial_system_applet_program_id(program_id: sys::u64_) -> crate::Result<()> {
     let res = unsafe { sys::setcalSetInitialSystemAppletProgramId(program_id) };
     crate::result::check(res)
 }
+
+/// `SetOverlayDispProgramId`.
+///
+/// Calls `setcalSetOverlayDispProgramId`.
 pub fn setcal_set_overlay_disp_program_id(program_id: sys::u64_) -> crate::Result<()> {
     let res = unsafe { sys::setcalSetOverlayDispProgramId(program_id) };
     crate::result::check(res)
 }
-pub fn setsys_acquire_fatal_dirty_flag_event_handle(out_event: &mut sys::Event) -> crate::Result<()> {
-    let res = unsafe { sys::setsysAcquireFatalDirtyFlagEventHandle(out_event) };
-    crate::result::check(res)
-}
-pub fn setsys_acquire_telemetry_dirty_flag_event_handle(out_event: &mut sys::Event) -> crate::Result<()> {
-    let res = unsafe { sys::setsysAcquireTelemetryDirtyFlagEventHandle(out_event) };
-    crate::result::check(res)
-}
-pub fn setsys_get_account_notification_settings(total_out: &mut sys::s32, settings: &mut sys::SetSysAccountNotificationSettings, count: sys::s32) -> crate::Result<()> {
-    let res = unsafe { sys::setsysGetAccountNotificationSettings(total_out, settings, count) };
-    crate::result::check(res)
-}
-pub fn setsys_get_account_online_storage_settings(total_out: &mut sys::s32, settings: &mut sys::SetSysAccountOnlineStorageSettings, count: sys::s32) -> crate::Result<()> {
-    let res = unsafe { sys::setsysGetAccountOnlineStorageSettings(total_out, settings, count) };
-    crate::result::check(res)
-}
-pub fn setsys_get_allowed_ssl_hosts(total_out: &mut sys::s32, out: &mut sys::SetSysAllowedSslHosts, count: sys::s32) -> crate::Result<()> {
-    let res = unsafe { sys::setsysGetAllowedSslHosts(total_out, out, count) };
-    crate::result::check(res)
-}
-pub fn setsys_get_analog_stick_user_calibration_l(out: &mut sys::SetSysAnalogStickUserCalibration) -> crate::Result<()> {
-    let res = unsafe { sys::setsysGetAnalogStickUserCalibrationL(out) };
-    crate::result::check(res)
-}
-pub fn setsys_get_analog_stick_user_calibration_r(out: &mut sys::SetSysAnalogStickUserCalibration) -> crate::Result<()> {
-    let res = unsafe { sys::setsysGetAnalogStickUserCalibrationR(out) };
-    crate::result::check(res)
-}
-pub fn setsys_get_ble_pairing_settings(total_out: &mut sys::s32, settings: &mut sys::SetSysBlePairingSettings, count: sys::s32) -> crate::Result<()> {
-    let res = unsafe { sys::setsysGetBlePairingSettings(total_out, settings, count) };
-    crate::result::check(res)
-}
-pub fn setsys_get_bluetooth_devices_settings(total_out: &mut sys::s32, settings: &mut sys::SetSysBluetoothDevicesSettings, count: sys::s32) -> crate::Result<()> {
-    let res = unsafe { sys::setsysGetBluetoothDevicesSettings(total_out, settings, count) };
-    crate::result::check(res)
-}
-pub fn setsys_get_button_config_registered_settings(total_out: &mut sys::s32, settings: &mut sys::SetSysButtonConfigRegisteredSettings, count: sys::s32) -> crate::Result<()> {
-    let res = unsafe { sys::setsysGetButtonConfigRegisteredSettings(total_out, settings, count) };
-    crate::result::check(res)
-}
-pub fn setsys_get_button_config_registered_settings_embedded(settings: &mut sys::SetSysButtonConfigRegisteredSettings) -> crate::Result<()> {
-    let res = unsafe { sys::setsysGetButtonConfigRegisteredSettingsEmbedded(settings) };
-    crate::result::check(res)
-}
-pub fn setsys_get_button_config_settings_embedded(total_out: &mut sys::s32, settings: &mut sys::SetSysButtonConfigSettings, count: sys::s32) -> crate::Result<()> {
-    let res = unsafe { sys::setsysGetButtonConfigSettingsEmbedded(total_out, settings, count) };
-    crate::result::check(res)
-}
-pub fn setsys_get_button_config_settings_full(total_out: &mut sys::s32, settings: &mut sys::SetSysButtonConfigSettings, count: sys::s32) -> crate::Result<()> {
-    let res = unsafe { sys::setsysGetButtonConfigSettingsFull(total_out, settings, count) };
-    crate::result::check(res)
-}
-pub fn setsys_get_button_config_settings_left(total_out: &mut sys::s32, settings: &mut sys::SetSysButtonConfigSettings, count: sys::s32) -> crate::Result<()> {
-    let res = unsafe { sys::setsysGetButtonConfigSettingsLeft(total_out, settings, count) };
-    crate::result::check(res)
-}
-pub fn setsys_get_button_config_settings_right(total_out: &mut sys::s32, settings: &mut sys::SetSysButtonConfigSettings, count: sys::s32) -> crate::Result<()> {
-    let res = unsafe { sys::setsysGetButtonConfigSettingsRight(total_out, settings, count) };
-    crate::result::check(res)
-}
-pub fn setsys_get_chinese_traditional_input_method(out: &mut sys::SetChineseTraditionalInputMethod) -> crate::Result<()> {
-    let res = unsafe { sys::setsysGetChineseTraditionalInputMethod(out) };
-    crate::result::check(res)
-}
-pub fn setsys_get_console_six_axis_sensor_acceleration_gain(out: &mut sys::SetSysConsoleSixAxisSensorAccelerationGain) -> crate::Result<()> {
-    let res = unsafe { sys::setsysGetConsoleSixAxisSensorAccelerationGain(out) };
-    crate::result::check(res)
-}
-pub fn setsys_get_console_six_axis_sensor_angular_acceleration(out: &mut sys::SetSysConsoleSixAxisSensorAngularAcceleration) -> crate::Result<()> {
-    let res = unsafe { sys::setsysGetConsoleSixAxisSensorAngularAcceleration(out) };
-    crate::result::check(res)
-}
-pub fn setsys_get_console_six_axis_sensor_angular_velocity_gain(out: &mut sys::SetSysConsoleSixAxisSensorAngularVelocityGain) -> crate::Result<()> {
-    let res = unsafe { sys::setsysGetConsoleSixAxisSensorAngularVelocityGain(out) };
-    crate::result::check(res)
-}
-pub fn setsys_get_console_six_axis_sensor_angular_velocity_time_bias(out: &mut sys::SetSysConsoleSixAxisSensorAngularVelocityTimeBias) -> crate::Result<()> {
-    let res = unsafe { sys::setsysGetConsoleSixAxisSensorAngularVelocityTimeBias(out) };
-    crate::result::check(res)
-}
-pub fn setsys_get_device_time_zone_location_updated_time(out: &mut sys::TimeSteadyClockTimePoint) -> crate::Result<()> {
-    let res = unsafe { sys::setsysGetDeviceTimeZoneLocationUpdatedTime(out) };
-    crate::result::check(res)
-}
-pub fn setsys_get_error_report_share_permission(out: &mut sys::SetSysErrorReportSharePermission) -> crate::Result<()> {
-    let res = unsafe { sys::setsysGetErrorReportSharePermission(out) };
-    crate::result::check(res)
-}
-pub fn setsys_get_eula_versions(total_out: &mut sys::s32, versions: &mut sys::SetSysEulaVersion, count: sys::s32) -> crate::Result<()> {
-    let res = unsafe { sys::setsysGetEulaVersions(total_out, versions, count) };
-    crate::result::check(res)
-}
-pub fn setsys_get_home_menu_scheme(out: &mut sys::SetSysHomeMenuScheme) -> crate::Result<()> {
-    let res = unsafe { sys::setsysGetHomeMenuScheme(out) };
-    crate::result::check(res)
-}
-pub fn setsys_get_host_fs_mount_point(out: &mut sys::SetSysHostFsMountPoint) -> crate::Result<()> {
-    let res = unsafe { sys::setsysGetHostFsMountPoint(out) };
-    crate::result::check(res)
-}
-pub fn setsys_get_network_settings(total_out: &mut sys::s32, settings: &mut sys::SetSysNetworkSettings, count: sys::s32) -> crate::Result<()> {
-    let res = unsafe { sys::setsysGetNetworkSettings(total_out, settings, count) };
-    crate::result::check(res)
-}
-pub fn setsys_get_nx_controller_settings(total_out: &mut sys::s32, settings: &mut sys::SetSysNxControllerLegacySettings, count: sys::s32) -> crate::Result<()> {
-    let res = unsafe { sys::setsysGetNxControllerSettings(total_out, settings, count) };
-    crate::result::check(res)
-}
-pub fn setsys_get_nx_controller_settings_ex(total_out: &mut sys::s32, settings: &mut sys::SetSysNxControllerSettings, count: sys::s32) -> crate::Result<()> {
-    let res = unsafe { sys::setsysGetNxControllerSettingsEx(total_out, settings, count) };
-    crate::result::check(res)
-}
-pub fn setsys_get_ptm_battery_version(out: &mut sys::u8_) -> crate::Result<()> {
-    let res = unsafe { sys::setsysGetPtmBatteryVersion(out) };
-    crate::result::check(res)
-}
-pub fn setsys_get_ptm_cycle_count_reliability(out: &mut sys::SetSysPtmCycleCountReliability) -> crate::Result<()> {
-    let res = unsafe { sys::setsysGetPtmCycleCountReliability(out) };
-    crate::result::check(res)
-}
-pub fn setsys_get_rebootless_system_update_version(out: &mut sys::SetSysRebootlessSystemUpdateVersion) -> crate::Result<()> {
-    let res = unsafe { sys::setsysGetRebootlessSystemUpdateVersion(out) };
-    crate::result::check(res)
-}
-pub fn setsys_get_service_discovery_control_settings(out: &mut sys::SetSysServiceDiscoveryControlSettings) -> crate::Result<()> {
-    let res = unsafe { sys::setsysGetServiceDiscoveryControlSettings(out) };
-    crate::result::check(res)
-}
-pub fn setsys_get_service_session() -> *mut sys::Service {
-    unsafe { sys::setsysGetServiceSession() }
-}
-/// Gets a settings item value into `value_out` and returns the copied size.
-pub fn setsys_get_settings_item_value(
-    name: &core::ffi::CStr,
-    item_key: &core::ffi::CStr,
-    value_out: &mut [u8],
-) -> crate::Result<u64> {
-    let mut size_out = 0u64;
-    // length; `size_out` is writable.
-    let res = unsafe {
-        sys::setsysGetSettingsItemValue(
-            name.as_ptr(),
-            item_key.as_ptr(),
-            value_out.as_mut_ptr().cast(),
-            value_out.len(),
-            &mut size_out,
-        )
-    };
-    crate::result::check(res)?;
-    Ok(size_out)
-}
-pub fn setsys_get_settings_item_value_size(name: &core::ffi::CStr, item_key: &core::ffi::CStr, size_out: &mut sys::u64_) -> crate::Result<()> {
-    let res = unsafe { sys::setsysGetSettingsItemValueSize(name.as_ptr(), item_key.as_ptr(), size_out) };
-    crate::result::check(res)
-}
-pub fn setsys_get_t(out: &mut bool) -> crate::Result<()> {
-    let res = unsafe { sys::setsysGetT(out) };
-    crate::result::check(res)
-}
-pub fn setsys_get_theme_id(type_: sys::s32, out: &mut sys::SetSysThemeId) -> crate::Result<()> {
-    let res = unsafe { sys::setsysGetThemeId(type_, out) };
-    crate::result::check(res)
-}
-pub fn setsys_get_theme_key(out: &mut sys::FsArchiveMacKey) -> crate::Result<()> {
-    let res = unsafe { sys::setsysGetThemeKey(out) };
-    crate::result::check(res)
-}
-pub fn setsys_get_theme_settings(out: &mut sys::SetSysThemeSettings) -> crate::Result<()> {
-    let res = unsafe { sys::setsysGetThemeSettings(out) };
-    crate::result::check(res)
-}
-pub fn setsys_get_user_system_clock_automatic_correction_updated_time(out: &mut sys::TimeSteadyClockTimePoint) -> crate::Result<()> {
-    let res = unsafe { sys::setsysGetUserSystemClockAutomaticCorrectionUpdatedTime(out) };
-    crate::result::check(res)
-}
-/// Gets the wireless certification file into `buffer` and returns the
-/// written size.
-pub fn setsys_get_wireless_certification_file(buffer: &mut [u8]) -> crate::Result<u64> {
-    let mut out_size = 0u64;
-    // writable.
-    let res = unsafe {
-        sys::setsysGetWirelessCertificationFile(
-            buffer.as_mut_ptr().cast(),
-            buffer.len(),
-            &mut out_size,
-        )
-    };
-    crate::result::check(res)?;
-    Ok(out_size)
-}
-pub fn setsys_get_wireless_certification_file_size(out_size: &mut sys::u64_) -> crate::Result<()> {
-    let res = unsafe { sys::setsysGetWirelessCertificationFileSize(out_size) };
-    crate::result::check(res)
-}
-pub fn setsys_needs_to_update_headphone_volume(a0: &mut sys::u8_, a1: &mut sys::u8_, a2: &mut sys::u8_, flag: bool) -> crate::Result<()> {
-    let res = unsafe { sys::setsysNeedsToUpdateHeadphoneVolume(a0, a1, a2, flag) };
-    crate::result::check(res)
-}
-pub fn setsys_set_account_notification_settings(settings: &sys::SetSysAccountNotificationSettings, count: sys::s32) -> crate::Result<()> {
-    let res = unsafe { sys::setsysSetAccountNotificationSettings(settings, count) };
-    crate::result::check(res)
-}
-pub fn setsys_set_account_online_storage_settings(settings: &sys::SetSysAccountOnlineStorageSettings, count: sys::s32) -> crate::Result<()> {
-    let res = unsafe { sys::setsysSetAccountOnlineStorageSettings(settings, count) };
-    crate::result::check(res)
-}
-pub fn setsys_set_analog_stick_user_calibration_l(calibration: &sys::SetSysAnalogStickUserCalibration) -> crate::Result<()> {
-    let res = unsafe { sys::setsysSetAnalogStickUserCalibrationL(calibration) };
-    crate::result::check(res)
-}
-pub fn setsys_set_analog_stick_user_calibration_r(calibration: &sys::SetSysAnalogStickUserCalibration) -> crate::Result<()> {
-    let res = unsafe { sys::setsysSetAnalogStickUserCalibrationR(calibration) };
-    crate::result::check(res)
-}
-pub fn setsys_set_ble_pairing_settings(settings: &sys::SetSysBlePairingSettings, count: sys::s32) -> crate::Result<()> {
-    let res = unsafe { sys::setsysSetBlePairingSettings(settings, count) };
-    crate::result::check(res)
-}
-pub fn setsys_set_bluetooth_devices_settings(settings: &sys::SetSysBluetoothDevicesSettings, count: sys::s32) -> crate::Result<()> {
-    let res = unsafe { sys::setsysSetBluetoothDevicesSettings(settings, count) };
-    crate::result::check(res)
-}
-pub fn setsys_set_button_config_registered_settings(settings: &sys::SetSysButtonConfigRegisteredSettings, count: sys::s32) -> crate::Result<()> {
-    let res = unsafe { sys::setsysSetButtonConfigRegisteredSettings(settings, count) };
-    crate::result::check(res)
-}
-pub fn setsys_set_button_config_registered_settings_embedded(settings: &sys::SetSysButtonConfigRegisteredSettings) -> crate::Result<()> {
-    let res = unsafe { sys::setsysSetButtonConfigRegisteredSettingsEmbedded(settings) };
-    crate::result::check(res)
-}
-pub fn setsys_set_button_config_settings_embedded(settings: &sys::SetSysButtonConfigSettings, count: sys::s32) -> crate::Result<()> {
-    let res = unsafe { sys::setsysSetButtonConfigSettingsEmbedded(settings, count) };
-    crate::result::check(res)
-}
-pub fn setsys_set_button_config_settings_full(settings: &sys::SetSysButtonConfigSettings, count: sys::s32) -> crate::Result<()> {
-    let res = unsafe { sys::setsysSetButtonConfigSettingsFull(settings, count) };
-    crate::result::check(res)
-}
-pub fn setsys_set_button_config_settings_left(settings: &sys::SetSysButtonConfigSettings, count: sys::s32) -> crate::Result<()> {
-    let res = unsafe { sys::setsysSetButtonConfigSettingsLeft(settings, count) };
-    crate::result::check(res)
-}
-pub fn setsys_set_button_config_settings_right(settings: &sys::SetSysButtonConfigSettings, count: sys::s32) -> crate::Result<()> {
-    let res = unsafe { sys::setsysSetButtonConfigSettingsRight(settings, count) };
-    crate::result::check(res)
-}
-pub fn setsys_set_chinese_traditional_input_method(method: sys::SetChineseTraditionalInputMethod) -> crate::Result<()> {
-    let res = unsafe { sys::setsysSetChineseTraditionalInputMethod(method) };
-    crate::result::check(res)
-}
-pub fn setsys_set_console_six_axis_sensor_acceleration_gain(gain: &sys::SetSysConsoleSixAxisSensorAccelerationGain) -> crate::Result<()> {
-    let res = unsafe { sys::setsysSetConsoleSixAxisSensorAccelerationGain(gain) };
-    crate::result::check(res)
-}
-pub fn setsys_set_console_six_axis_sensor_angular_acceleration(acceleration: &sys::SetSysConsoleSixAxisSensorAngularAcceleration) -> crate::Result<()> {
-    let res = unsafe { sys::setsysSetConsoleSixAxisSensorAngularAcceleration(acceleration) };
-    crate::result::check(res)
-}
-pub fn setsys_set_console_six_axis_sensor_angular_velocity_gain(gain: &sys::SetSysConsoleSixAxisSensorAngularVelocityGain) -> crate::Result<()> {
-    let res = unsafe { sys::setsysSetConsoleSixAxisSensorAngularVelocityGain(gain) };
-    crate::result::check(res)
-}
-pub fn setsys_set_console_six_axis_sensor_angular_velocity_time_bias(bias: &sys::SetSysConsoleSixAxisSensorAngularVelocityTimeBias) -> crate::Result<()> {
-    let res = unsafe { sys::setsysSetConsoleSixAxisSensorAngularVelocityTimeBias(bias) };
-    crate::result::check(res)
-}
-pub fn setsys_set_device_time_zone_location_updated_time(time_point: &sys::TimeSteadyClockTimePoint) -> crate::Result<()> {
-    let res = unsafe { sys::setsysSetDeviceTimeZoneLocationUpdatedTime(time_point) };
-    crate::result::check(res)
-}
-pub fn setsys_set_error_report_share_permission(permission: sys::SetSysErrorReportSharePermission) -> crate::Result<()> {
-    let res = unsafe { sys::setsysSetErrorReportSharePermission(permission) };
-    crate::result::check(res)
-}
-pub fn setsys_set_eula_versions(versions: &sys::SetSysEulaVersion, count: sys::s32) -> crate::Result<()> {
-    let res = unsafe { sys::setsysSetEulaVersions(versions, count) };
-    crate::result::check(res)
-}
-pub fn setsys_set_network_settings(settings: &sys::SetSysNetworkSettings, count: sys::s32) -> crate::Result<()> {
-    let res = unsafe { sys::setsysSetNetworkSettings(settings, count) };
-    crate::result::check(res)
-}
-pub fn setsys_set_nx_controller_settings(settings: &sys::SetSysNxControllerLegacySettings, count: sys::s32) -> crate::Result<()> {
-    let res = unsafe { sys::setsysSetNxControllerSettings(settings, count) };
-    crate::result::check(res)
-}
-pub fn setsys_set_nx_controller_settings_ex(settings: &sys::SetSysNxControllerSettings, count: sys::s32) -> crate::Result<()> {
-    let res = unsafe { sys::setsysSetNxControllerSettingsEx(settings, count) };
-    crate::result::check(res)
-}
-pub fn setsys_set_ptm_battery_version(version: sys::u8_) -> crate::Result<()> {
-    let res = unsafe { sys::setsysSetPtmBatteryVersion(version) };
-    crate::result::check(res)
-}
-pub fn setsys_set_ptm_cycle_count_reliability(reliability: sys::SetSysPtmCycleCountReliability) -> crate::Result<()> {
-    let res = unsafe { sys::setsysSetPtmCycleCountReliability(reliability) };
-    crate::result::check(res)
-}
-pub fn setsys_set_service_discovery_control_settings(settings: sys::SetSysServiceDiscoveryControlSettings) -> crate::Result<()> {
-    let res = unsafe { sys::setsysSetServiceDiscoveryControlSettings(settings) };
-    crate::result::check(res)
-}
-pub fn setsys_set_t(flag: bool) -> crate::Result<()> {
-    let res = unsafe { sys::setsysSetT(flag) };
-    crate::result::check(res)
-}
-pub fn setsys_set_theme_id(type_: sys::s32, theme_id: &sys::SetSysThemeId) -> crate::Result<()> {
-    let res = unsafe { sys::setsysSetThemeId(type_, theme_id) };
-    crate::result::check(res)
-}
-pub fn setsys_set_theme_key(key: &sys::FsArchiveMacKey) -> crate::Result<()> {
-    let res = unsafe { sys::setsysSetThemeKey(key) };
-    crate::result::check(res)
-}
-pub fn setsys_set_theme_settings(settings: &sys::SetSysThemeSettings) -> crate::Result<()> {
-    let res = unsafe { sys::setsysSetThemeSettings(settings) };
-    crate::result::check(res)
-}
-pub fn setsys_set_user_system_clock_automatic_correction_updated_time(time_point: &sys::TimeSteadyClockTimePoint) -> crate::Result<()> {
-    let res = unsafe { sys::setsysSetUserSystemClockAutomaticCorrectionUpdatedTime(time_point) };
-    crate::result::check(res)
+
+impl Set {
+    /// Gets the Service object for the actual set service session.
+    ///
+    /// Calls `setGetServiceSession`.
+    pub fn service_session(&self) -> *mut sys::Service {
+        unsafe { sys::setGetServiceSession() }
+    }
+}
+
+impl SetSys {
+    /// Gets an event that settings will signal on flag change.
+    ///
+    /// Calls `setsysAcquireFatalDirtyFlagEventHandle`.
+    pub fn acquire_fatal_dirty_flag_event_handle(&self) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::setsysAcquireFatalDirtyFlagEventHandle(&mut out_event) };
+        crate::result::check(res)?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(out_event) })
+    }
+
+    /// Gets an event that settings will signal on flag change.
+    ///
+    /// Calls `setsysAcquireTelemetryDirtyFlagEventHandle`.
+    pub fn acquire_telemetry_dirty_flag_event_handle(&self) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::setsysAcquireTelemetryDirtyFlagEventHandle(&mut out_event) };
+        crate::result::check(res)?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(out_event) })
+    }
+
+    /// Gets the account notification settings.
+    ///
+    /// Calls `setsysGetAccountNotificationSettings`.
+    pub fn account_notification_settings(
+        &self,
+        settings: &mut [sys::SetSysAccountNotificationSettings],
+    ) -> crate::Result<usize> {
+        let mut total: sys::s32 = 0;
+        // SAFETY: the count passed to libnx is the length of the slice it is paired with.
+        let res = unsafe {
+            sys::setsysGetAccountNotificationSettings(
+                &mut total,
+                settings.as_mut_ptr(),
+                crate::slice_len(settings),
+            )
+        };
+        crate::result::check(res)?;
+        Ok(total as usize)
+    }
+
+    /// Gets the account online storage settings.
+    ///
+    /// Only available on 6.0.0+.
+    ///
+    /// Calls `setsysGetAccountOnlineStorageSettings`.
+    pub fn account_online_storage_settings(
+        &self,
+        settings: &mut [sys::SetSysAccountOnlineStorageSettings],
+    ) -> crate::Result<usize> {
+        let mut total: sys::s32 = 0;
+        // SAFETY: the count passed to libnx is the length of the slice it is paired with.
+        let res = unsafe {
+            sys::setsysGetAccountOnlineStorageSettings(
+                &mut total,
+                settings.as_mut_ptr(),
+                crate::slice_len(settings),
+            )
+        };
+        crate::result::check(res)?;
+        Ok(total as usize)
+    }
+
+    /// Gets the allowed ssl hosts.
+    ///
+    /// Only available on 4.0.0+.
+    ///
+    /// Calls `setsysGetAllowedSslHosts`.
+    pub fn allowed_ssl_hosts(
+        &self,
+        out: &mut [sys::SetSysAllowedSslHosts],
+    ) -> crate::Result<usize> {
+        let mut total: sys::s32 = 0;
+        // SAFETY: the count passed to libnx is the length of the slice it is paired with.
+        let res = unsafe {
+            sys::setsysGetAllowedSslHosts(&mut total, out.as_mut_ptr(), crate::slice_len(out))
+        };
+        crate::result::check(res)?;
+        Ok(total as usize)
+    }
+
+    /// Gets the analog stick user calibration l.
+    ///
+    /// Only available on 8.1.1+.
+    ///
+    /// Calls `setsysGetAnalogStickUserCalibrationL`.
+    pub fn analog_stick_user_calibration_l(
+        &self,
+    ) -> crate::Result<sys::SetSysAnalogStickUserCalibration> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out: sys::SetSysAnalogStickUserCalibration = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::setsysGetAnalogStickUserCalibrationL(&mut out) };
+        crate::result::check(res)?;
+        Ok(out)
+    }
+
+    /// Gets the analog stick user calibration r.
+    ///
+    /// Only available on 8.1.1+.
+    ///
+    /// Calls `setsysGetAnalogStickUserCalibrationR`.
+    pub fn analog_stick_user_calibration_r(
+        &self,
+    ) -> crate::Result<sys::SetSysAnalogStickUserCalibration> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out: sys::SetSysAnalogStickUserCalibration = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::setsysGetAnalogStickUserCalibrationR(&mut out) };
+        crate::result::check(res)?;
+        Ok(out)
+    }
+
+    /// Gets the ble pairing settings.
+    ///
+    /// Only available on 5.0.0+.
+    ///
+    /// Calls `setsysGetBlePairingSettings`.
+    pub fn ble_pairing_settings(
+        &self,
+        settings: &mut [sys::SetSysBlePairingSettings],
+    ) -> crate::Result<usize> {
+        let mut total: sys::s32 = 0;
+        // SAFETY: the count passed to libnx is the length of the slice it is paired with.
+        let res = unsafe {
+            sys::setsysGetBlePairingSettings(
+                &mut total,
+                settings.as_mut_ptr(),
+                crate::slice_len(settings),
+            )
+        };
+        crate::result::check(res)?;
+        Ok(total as usize)
+    }
+
+    /// Gets the bluetooth devices settings.
+    ///
+    /// Calls `setsysGetBluetoothDevicesSettings`.
+    pub fn bluetooth_devices_settings(
+        &self,
+        settings: &mut [sys::SetSysBluetoothDevicesSettings],
+    ) -> crate::Result<usize> {
+        let mut total: sys::s32 = 0;
+        // SAFETY: the count passed to libnx is the length of the slice it is paired with.
+        let res = unsafe {
+            sys::setsysGetBluetoothDevicesSettings(
+                &mut total,
+                settings.as_mut_ptr(),
+                crate::slice_len(settings),
+            )
+        };
+        crate::result::check(res)?;
+        Ok(total as usize)
+    }
+
+    /// Gets the button config registered settings.
+    ///
+    /// Only available on 10.0.0+.
+    ///
+    /// Calls `setsysGetButtonConfigRegisteredSettings`.
+    pub fn button_config_registered_settings(
+        &self,
+        settings: &mut [sys::SetSysButtonConfigRegisteredSettings],
+    ) -> crate::Result<usize> {
+        let mut total: sys::s32 = 0;
+        // SAFETY: the count passed to libnx is the length of the slice it is paired with.
+        let res = unsafe {
+            sys::setsysGetButtonConfigRegisteredSettings(
+                &mut total,
+                settings.as_mut_ptr(),
+                crate::slice_len(settings),
+            )
+        };
+        crate::result::check(res)?;
+        Ok(total as usize)
+    }
+
+    /// Gets the button config registered settings embedded.
+    ///
+    /// Only available on 10.0.0+.
+    ///
+    /// Calls `setsysGetButtonConfigRegisteredSettingsEmbedded`.
+    pub fn button_config_registered_settings_embedded(
+        &self,
+    ) -> crate::Result<sys::SetSysButtonConfigRegisteredSettings> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut settings: sys::SetSysButtonConfigRegisteredSettings =
+            unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::setsysGetButtonConfigRegisteredSettingsEmbedded(&mut settings) };
+        crate::result::check(res)?;
+        Ok(settings)
+    }
+
+    /// Gets the button config settings embedded.
+    ///
+    /// Only available on 10.0.0+.
+    ///
+    /// Calls `setsysGetButtonConfigSettingsEmbedded`.
+    pub fn button_config_settings_embedded(
+        &self,
+        settings: &mut [sys::SetSysButtonConfigSettings],
+    ) -> crate::Result<usize> {
+        let mut total: sys::s32 = 0;
+        // SAFETY: the count passed to libnx is the length of the slice it is paired with.
+        let res = unsafe {
+            sys::setsysGetButtonConfigSettingsEmbedded(
+                &mut total,
+                settings.as_mut_ptr(),
+                crate::slice_len(settings),
+            )
+        };
+        crate::result::check(res)?;
+        Ok(total as usize)
+    }
+
+    /// Gets the button config settings full.
+    ///
+    /// Only available on 10.0.0+.
+    ///
+    /// Calls `setsysGetButtonConfigSettingsFull`.
+    pub fn button_config_settings_full(
+        &self,
+        settings: &mut [sys::SetSysButtonConfigSettings],
+    ) -> crate::Result<usize> {
+        let mut total: sys::s32 = 0;
+        // SAFETY: the count passed to libnx is the length of the slice it is paired with.
+        let res = unsafe {
+            sys::setsysGetButtonConfigSettingsFull(
+                &mut total,
+                settings.as_mut_ptr(),
+                crate::slice_len(settings),
+            )
+        };
+        crate::result::check(res)?;
+        Ok(total as usize)
+    }
+
+    /// Gets the button config settings left.
+    ///
+    /// Only available on 10.0.0+.
+    ///
+    /// Calls `setsysGetButtonConfigSettingsLeft`.
+    pub fn button_config_settings_left(
+        &self,
+        settings: &mut [sys::SetSysButtonConfigSettings],
+    ) -> crate::Result<usize> {
+        let mut total: sys::s32 = 0;
+        // SAFETY: the count passed to libnx is the length of the slice it is paired with.
+        let res = unsafe {
+            sys::setsysGetButtonConfigSettingsLeft(
+                &mut total,
+                settings.as_mut_ptr(),
+                crate::slice_len(settings),
+            )
+        };
+        crate::result::check(res)?;
+        Ok(total as usize)
+    }
+
+    /// Gets the button config settings right.
+    ///
+    /// Only available on 10.0.0+.
+    ///
+    /// Calls `setsysGetButtonConfigSettingsRight`.
+    pub fn button_config_settings_right(
+        &self,
+        settings: &mut [sys::SetSysButtonConfigSettings],
+    ) -> crate::Result<usize> {
+        let mut total: sys::s32 = 0;
+        // SAFETY: the count passed to libnx is the length of the slice it is paired with.
+        let res = unsafe {
+            sys::setsysGetButtonConfigSettingsRight(
+                &mut total,
+                settings.as_mut_ptr(),
+                crate::slice_len(settings),
+            )
+        };
+        crate::result::check(res)?;
+        Ok(total as usize)
+    }
+
+    /// Gets the chinese traditional input method.
+    ///
+    /// Only available on 7.0.0+.
+    ///
+    /// Calls `setsysGetChineseTraditionalInputMethod`.
+    pub fn chinese_traditional_input_method(
+        &self,
+    ) -> crate::Result<sys::SetChineseTraditionalInputMethod> {
+        let mut out: sys::SetChineseTraditionalInputMethod = 0;
+        let res = unsafe { sys::setsysGetChineseTraditionalInputMethod(&mut out) };
+        crate::result::check(res)?;
+        Ok(out)
+    }
+
+    /// Gets the console six axis sensor acceleration gain.
+    ///
+    /// Only available on 4.0.0+.
+    ///
+    /// Calls `setsysGetConsoleSixAxisSensorAccelerationGain`.
+    pub fn console_six_axis_sensor_acceleration_gain(
+        &self,
+    ) -> crate::Result<sys::SetSysConsoleSixAxisSensorAccelerationGain> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out: sys::SetSysConsoleSixAxisSensorAccelerationGain =
+            unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::setsysGetConsoleSixAxisSensorAccelerationGain(&mut out) };
+        crate::result::check(res)?;
+        Ok(out)
+    }
+
+    /// Gets the console six axis sensor angular acceleration.
+    ///
+    /// Only available on 5.0.0+.
+    ///
+    /// Calls `setsysGetConsoleSixAxisSensorAngularAcceleration`.
+    pub fn console_six_axis_sensor_angular_acceleration(
+        &self,
+    ) -> crate::Result<sys::SetSysConsoleSixAxisSensorAngularAcceleration> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out: sys::SetSysConsoleSixAxisSensorAngularAcceleration =
+            unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::setsysGetConsoleSixAxisSensorAngularAcceleration(&mut out) };
+        crate::result::check(res)?;
+        Ok(out)
+    }
+
+    /// Gets the console six axis sensor angular velocity gain.
+    ///
+    /// Only available on 4.0.0+.
+    ///
+    /// Calls `setsysGetConsoleSixAxisSensorAngularVelocityGain`.
+    pub fn console_six_axis_sensor_angular_velocity_gain(
+        &self,
+    ) -> crate::Result<sys::SetSysConsoleSixAxisSensorAngularVelocityGain> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out: sys::SetSysConsoleSixAxisSensorAngularVelocityGain =
+            unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::setsysGetConsoleSixAxisSensorAngularVelocityGain(&mut out) };
+        crate::result::check(res)?;
+        Ok(out)
+    }
+
+    /// Gets the console six axis sensor angular velocity time bias.
+    ///
+    /// Only available on 5.0.0+.
+    ///
+    /// Calls `setsysGetConsoleSixAxisSensorAngularVelocityTimeBias`.
+    pub fn console_six_axis_sensor_angular_velocity_time_bias(
+        &self,
+    ) -> crate::Result<sys::SetSysConsoleSixAxisSensorAngularVelocityTimeBias> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out: sys::SetSysConsoleSixAxisSensorAngularVelocityTimeBias =
+            unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::setsysGetConsoleSixAxisSensorAngularVelocityTimeBias(&mut out) };
+        crate::result::check(res)?;
+        Ok(out)
+    }
+
+    /// Gets the device time zone location updated time.
+    ///
+    /// Only available on 5.0.0+.
+    ///
+    /// Calls `setsysGetDeviceTimeZoneLocationUpdatedTime`.
+    pub fn device_time_zone_location_updated_time(
+        &self,
+    ) -> crate::Result<sys::TimeSteadyClockTimePoint> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out: sys::TimeSteadyClockTimePoint = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::setsysGetDeviceTimeZoneLocationUpdatedTime(&mut out) };
+        crate::result::check(res)?;
+        Ok(out)
+    }
+
+    /// Gets the error report share permission.
+    ///
+    /// Only available on 4.0.0+.
+    ///
+    /// Calls `setsysGetErrorReportSharePermission`.
+    pub fn error_report_share_permission(
+        &self,
+    ) -> crate::Result<sys::SetSysErrorReportSharePermission> {
+        let mut out: sys::SetSysErrorReportSharePermission = 0;
+        let res = unsafe { sys::setsysGetErrorReportSharePermission(&mut out) };
+        crate::result::check(res)?;
+        Ok(out)
+    }
+
+    /// Gets the eula versions.
+    ///
+    /// Calls `setsysGetEulaVersions`.
+    pub fn eula_versions(&self, versions: &mut [sys::SetSysEulaVersion]) -> crate::Result<usize> {
+        let mut total: sys::s32 = 0;
+        // SAFETY: the count passed to libnx is the length of the slice it is paired with.
+        let res = unsafe {
+            sys::setsysGetEulaVersions(
+                &mut total,
+                versions.as_mut_ptr(),
+                crate::slice_len(versions),
+            )
+        };
+        crate::result::check(res)?;
+        Ok(total as usize)
+    }
+
+    /// Gets the `SetSysHomeMenuScheme`.
+    ///
+    /// Only available on 8.1.1+.
+    ///
+    /// Calls `setsysGetHomeMenuScheme`.
+    pub fn home_menu_scheme(&self) -> crate::Result<sys::SetSysHomeMenuScheme> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out: sys::SetSysHomeMenuScheme = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::setsysGetHomeMenuScheme(&mut out) };
+        crate::result::check(res)?;
+        Ok(out)
+    }
+
+    /// Gets the host fs mount point.
+    ///
+    /// Only available on 4.0.0+.
+    ///
+    /// Calls `setsysGetHostFsMountPoint`.
+    pub fn host_fs_mount_point(&self) -> crate::Result<sys::SetSysHostFsMountPoint> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out: sys::SetSysHostFsMountPoint = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::setsysGetHostFsMountPoint(&mut out) };
+        crate::result::check(res)?;
+        Ok(out)
+    }
+
+    /// Gets the network settings.
+    ///
+    /// Calls `setsysGetNetworkSettings`.
+    pub fn network_settings(
+        &self,
+        settings: &mut [sys::SetSysNetworkSettings],
+    ) -> crate::Result<usize> {
+        let mut total: sys::s32 = 0;
+        // SAFETY: the count passed to libnx is the length of the slice it is paired with.
+        let res = unsafe {
+            sys::setsysGetNetworkSettings(
+                &mut total,
+                settings.as_mut_ptr(),
+                crate::slice_len(settings),
+            )
+        };
+        crate::result::check(res)?;
+        Ok(total as usize)
+    }
+
+    /// Gets the nx controller settings.
+    ///
+    /// Calls `setsysGetNxControllerSettings`.
+    pub fn nx_controller_settings(
+        &self,
+        settings: &mut [sys::SetSysNxControllerLegacySettings],
+    ) -> crate::Result<usize> {
+        let mut total: sys::s32 = 0;
+        // SAFETY: the count passed to libnx is the length of the slice it is paired with.
+        let res = unsafe {
+            sys::setsysGetNxControllerSettings(
+                &mut total,
+                settings.as_mut_ptr(),
+                crate::slice_len(settings),
+            )
+        };
+        crate::result::check(res)?;
+        Ok(total as usize)
+    }
+
+    /// Gets the nx controller settings ex.
+    ///
+    /// Calls `setsysGetNxControllerSettingsEx`.
+    pub fn nx_controller_settings_ex(
+        &self,
+        settings: &mut [sys::SetSysNxControllerSettings],
+    ) -> crate::Result<usize> {
+        let mut total: sys::s32 = 0;
+        // SAFETY: the count passed to libnx is the length of the slice it is paired with.
+        let res = unsafe {
+            sys::setsysGetNxControllerSettingsEx(
+                &mut total,
+                settings.as_mut_ptr(),
+                crate::slice_len(settings),
+            )
+        };
+        crate::result::check(res)?;
+        Ok(total as usize)
+    }
+
+    /// Gets the ptm battery version.
+    ///
+    /// Only available on 6.0.0+.
+    ///
+    /// Calls `setsysGetPtmBatteryVersion`.
+    pub fn ptm_battery_version(&self) -> crate::Result<u8> {
+        let mut out: sys::u8_ = 0;
+        let res = unsafe { sys::setsysGetPtmBatteryVersion(&mut out) };
+        crate::result::check(res)?;
+        Ok(out)
+    }
+
+    /// Gets the ptm cycle count reliability.
+    ///
+    /// Only available on 7.0.0+.
+    ///
+    /// Calls `setsysGetPtmCycleCountReliability`.
+    pub fn ptm_cycle_count_reliability(
+        &self,
+    ) -> crate::Result<sys::SetSysPtmCycleCountReliability> {
+        let mut out: sys::SetSysPtmCycleCountReliability = 0;
+        let res = unsafe { sys::setsysGetPtmCycleCountReliability(&mut out) };
+        crate::result::check(res)?;
+        Ok(out)
+    }
+
+    /// Gets the rebootless system update version.
+    ///
+    /// Only available on 5.0.0+.
+    ///
+    /// Calls `setsysGetRebootlessSystemUpdateVersion`.
+    pub fn rebootless_system_update_version(
+        &self,
+    ) -> crate::Result<sys::SetSysRebootlessSystemUpdateVersion> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out: sys::SetSysRebootlessSystemUpdateVersion = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::setsysGetRebootlessSystemUpdateVersion(&mut out) };
+        crate::result::check(res)?;
+        Ok(out)
+    }
+
+    /// Gets the service discovery control settings.
+    ///
+    /// Only available on 4.0.0+.
+    ///
+    /// Calls `setsysGetServiceDiscoveryControlSettings`.
+    pub fn service_discovery_control_settings(
+        &self,
+    ) -> crate::Result<sys::SetSysServiceDiscoveryControlSettings> {
+        let mut out: sys::SetSysServiceDiscoveryControlSettings = 0;
+        let res = unsafe { sys::setsysGetServiceDiscoveryControlSettings(&mut out) };
+        crate::result::check(res)?;
+        Ok(out)
+    }
+
+    /// Gets the Service object for the actual setsys service session.
+    ///
+    /// Calls `setsysGetServiceSession`.
+    pub fn service_session(&self) -> *mut sys::Service {
+        unsafe { sys::setsysGetServiceSession() }
+    }
+
+    /// Gets a settings item value into `value_out` and returns the copied size.
+    pub fn settings_item_value(
+        &self,
+        name: &core::ffi::CStr,
+        item_key: &core::ffi::CStr,
+        value_out: &mut [u8],
+    ) -> crate::Result<u64> {
+        let mut size_out = 0u64;
+        let res = unsafe {
+            sys::setsysGetSettingsItemValue(
+                name.as_ptr(),
+                item_key.as_ptr(),
+                value_out.as_mut_ptr().cast(),
+                value_out.len(),
+                &mut size_out,
+            )
+        };
+        crate::result::check(res)?;
+        Ok(size_out)
+    }
+
+    /// Gets the size of a settings item value.
+    ///
+    /// Calls `setsysGetSettingsItemValueSize`.
+    pub fn settings_item_value_size(
+        &self,
+        name: &core::ffi::CStr,
+        item_key: &core::ffi::CStr,
+    ) -> crate::Result<u64> {
+        let mut size_out: sys::u64_ = 0;
+        let res = unsafe {
+            sys::setsysGetSettingsItemValueSize(name.as_ptr(), item_key.as_ptr(), &mut size_out)
+        };
+        crate::result::check(res)?;
+        Ok(size_out)
+    }
+
+    /// Returns Terra platform type flag.
+    ///
+    /// Only available on 8.0.0+.
+    ///
+    /// Calls `setsysGetT`.
+    pub fn t(&self) -> crate::Result<bool> {
+        let mut out: bool = false;
+        let res = unsafe { sys::setsysGetT(&mut out) };
+        crate::result::check(res)?;
+        Ok(out)
+    }
+
+    /// Gets the theme id.
+    ///
+    /// Only available on 7.0.0+.
+    ///
+    /// Calls `setsysGetThemeId`.
+    pub fn theme_id(&self, type_: sys::s32) -> crate::Result<sys::SetSysThemeId> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out: sys::SetSysThemeId = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::setsysGetThemeId(type_, &mut out) };
+        crate::result::check(res)?;
+        Ok(out)
+    }
+
+    /// Gets the theme key.
+    ///
+    /// Only available on 7.0.0+.
+    ///
+    /// Calls `setsysGetThemeKey`.
+    pub fn theme_key(&self) -> crate::Result<sys::FsArchiveMacKey> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out: sys::FsArchiveMacKey = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::setsysGetThemeKey(&mut out) };
+        crate::result::check(res)?;
+        Ok(out)
+    }
+
+    /// Gets the theme settings.
+    ///
+    /// Only available on 7.0.0+.
+    ///
+    /// Calls `setsysGetThemeSettings`.
+    pub fn theme_settings(&self) -> crate::Result<sys::SetSysThemeSettings> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out: sys::SetSysThemeSettings = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::setsysGetThemeSettings(&mut out) };
+        crate::result::check(res)?;
+        Ok(out)
+    }
+
+    /// Gets the user system clock automatic correction updated time.
+    ///
+    /// Only available on 6.0.0+.
+    ///
+    /// Calls `setsysGetUserSystemClockAutomaticCorrectionUpdatedTime`.
+    pub fn user_system_clock_automatic_correction_updated_time(
+        &self,
+    ) -> crate::Result<sys::TimeSteadyClockTimePoint> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out: sys::TimeSteadyClockTimePoint = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::setsysGetUserSystemClockAutomaticCorrectionUpdatedTime(&mut out) };
+        crate::result::check(res)?;
+        Ok(out)
+    }
+
+    /// Gets the wireless certification file into `buffer` and returns the
+    /// written size.
+    pub fn wireless_certification_file(&self, buffer: &mut [u8]) -> crate::Result<u64> {
+        let mut out_size = 0u64;
+        let res = unsafe {
+            sys::setsysGetWirelessCertificationFile(
+                buffer.as_mut_ptr().cast(),
+                buffer.len(),
+                &mut out_size,
+            )
+        };
+        crate::result::check(res)?;
+        Ok(out_size)
+    }
+
+    /// Gets the wireless certification file size.
+    ///
+    /// Calls `setsysGetWirelessCertificationFileSize`.
+    pub fn wireless_certification_file_size(&self) -> crate::Result<u64> {
+        let mut out_size: sys::u64_ = 0;
+        let res = unsafe { sys::setsysGetWirelessCertificationFileSize(&mut out_size) };
+        crate::result::check(res)?;
+        Ok(out_size)
+    }
+
+    /// Returns whether it needs to update headphone volume.
+    ///
+    /// Only available on 3.0.0-14.1.2.
+    ///
+    /// Calls `setsysNeedsToUpdateHeadphoneVolume`.
+    pub fn needs_to_update_headphone_volume(&self, flag: bool) -> crate::Result<(u8, u8, u8)> {
+        let mut a0: sys::u8_ = 0;
+        let mut a1: sys::u8_ = 0;
+        let mut a2: sys::u8_ = 0;
+        let res =
+            unsafe { sys::setsysNeedsToUpdateHeadphoneVolume(&mut a0, &mut a1, &mut a2, flag) };
+        crate::result::check(res)?;
+        Ok((a0, a1, a2))
+    }
+
+    /// `SetAccountNotificationSettings`.
+    ///
+    /// Calls `setsysSetAccountNotificationSettings`.
+    pub fn set_account_notification_settings(
+        &self,
+        settings: &[sys::SetSysAccountNotificationSettings],
+    ) -> crate::Result<()> {
+        // SAFETY: the count passed to libnx is the length of the slice it is paired with.
+        let res = unsafe {
+            sys::setsysSetAccountNotificationSettings(settings.as_ptr(), crate::slice_len(settings))
+        };
+        crate::result::check(res)
+    }
+
+    /// `SetAccountOnlineStorageSettings`.
+    ///
+    /// Only available on 6.0.0+.
+    ///
+    /// Calls `setsysSetAccountOnlineStorageSettings`.
+    pub fn set_account_online_storage_settings(
+        &self,
+        settings: &[sys::SetSysAccountOnlineStorageSettings],
+    ) -> crate::Result<()> {
+        // SAFETY: the count passed to libnx is the length of the slice it is paired with.
+        let res = unsafe {
+            sys::setsysSetAccountOnlineStorageSettings(
+                settings.as_ptr(),
+                crate::slice_len(settings),
+            )
+        };
+        crate::result::check(res)
+    }
+
+    /// `SetAnalogStickUserCalibrationL`.
+    ///
+    /// Only available on 8.1.1+.
+    ///
+    /// Calls `setsysSetAnalogStickUserCalibrationL`.
+    pub fn set_analog_stick_user_calibration_l(
+        &self,
+        calibration: &sys::SetSysAnalogStickUserCalibration,
+    ) -> crate::Result<()> {
+        let res = unsafe { sys::setsysSetAnalogStickUserCalibrationL(calibration) };
+        crate::result::check(res)
+    }
+
+    /// `SetAnalogStickUserCalibrationR`.
+    ///
+    /// Only available on 8.1.1+.
+    ///
+    /// Calls `setsysSetAnalogStickUserCalibrationR`.
+    pub fn set_analog_stick_user_calibration_r(
+        &self,
+        calibration: &sys::SetSysAnalogStickUserCalibration,
+    ) -> crate::Result<()> {
+        let res = unsafe { sys::setsysSetAnalogStickUserCalibrationR(calibration) };
+        crate::result::check(res)
+    }
+
+    /// `SetBlePairingSettings`.
+    ///
+    /// Only available on 5.0.0+.
+    ///
+    /// Calls `setsysSetBlePairingSettings`.
+    pub fn set_ble_pairing_settings(
+        &self,
+        settings: &[sys::SetSysBlePairingSettings],
+    ) -> crate::Result<()> {
+        // SAFETY: the count passed to libnx is the length of the slice it is paired with.
+        let res = unsafe {
+            sys::setsysSetBlePairingSettings(settings.as_ptr(), crate::slice_len(settings))
+        };
+        crate::result::check(res)
+    }
+
+    /// `SetBluetoothDevicesSettings`.
+    ///
+    /// Calls `setsysSetBluetoothDevicesSettings`.
+    pub fn set_bluetooth_devices_settings(
+        &self,
+        settings: &[sys::SetSysBluetoothDevicesSettings],
+    ) -> crate::Result<()> {
+        // SAFETY: the count passed to libnx is the length of the slice it is paired with.
+        let res = unsafe {
+            sys::setsysSetBluetoothDevicesSettings(settings.as_ptr(), crate::slice_len(settings))
+        };
+        crate::result::check(res)
+    }
+
+    /// `SetButtonConfigRegisteredSettings`.
+    ///
+    /// Only available on 10.0.0+.
+    ///
+    /// Calls `setsysSetButtonConfigRegisteredSettings`.
+    pub fn set_button_config_registered_settings(
+        &self,
+        settings: &[sys::SetSysButtonConfigRegisteredSettings],
+    ) -> crate::Result<()> {
+        // SAFETY: the count passed to libnx is the length of the slice it is paired with.
+        let res = unsafe {
+            sys::setsysSetButtonConfigRegisteredSettings(
+                settings.as_ptr(),
+                crate::slice_len(settings),
+            )
+        };
+        crate::result::check(res)
+    }
+
+    /// `SetButtonConfigRegisteredSettingsEmbedded`.
+    ///
+    /// Only available on 10.0.0+.
+    ///
+    /// Calls `setsysSetButtonConfigRegisteredSettingsEmbedded`.
+    pub fn set_button_config_registered_settings_embedded(
+        &self,
+        settings: &sys::SetSysButtonConfigRegisteredSettings,
+    ) -> crate::Result<()> {
+        let res = unsafe { sys::setsysSetButtonConfigRegisteredSettingsEmbedded(settings) };
+        crate::result::check(res)
+    }
+
+    /// `SetButtonConfigSettingsEmbedded`.
+    ///
+    /// Only available on 10.0.0+.
+    ///
+    /// Calls `setsysSetButtonConfigSettingsEmbedded`.
+    pub fn set_button_config_settings_embedded(
+        &self,
+        settings: &[sys::SetSysButtonConfigSettings],
+    ) -> crate::Result<()> {
+        // SAFETY: the count passed to libnx is the length of the slice it is paired with.
+        let res = unsafe {
+            sys::setsysSetButtonConfigSettingsEmbedded(
+                settings.as_ptr(),
+                crate::slice_len(settings),
+            )
+        };
+        crate::result::check(res)
+    }
+
+    /// `SetButtonConfigSettingsFull`.
+    ///
+    /// Only available on 10.0.0+.
+    ///
+    /// Calls `setsysSetButtonConfigSettingsFull`.
+    pub fn set_button_config_settings_full(
+        &self,
+        settings: &[sys::SetSysButtonConfigSettings],
+    ) -> crate::Result<()> {
+        // SAFETY: the count passed to libnx is the length of the slice it is paired with.
+        let res = unsafe {
+            sys::setsysSetButtonConfigSettingsFull(settings.as_ptr(), crate::slice_len(settings))
+        };
+        crate::result::check(res)
+    }
+
+    /// `SetButtonConfigSettingsLeft`.
+    ///
+    /// Only available on 10.0.0+.
+    ///
+    /// Calls `setsysSetButtonConfigSettingsLeft`.
+    pub fn set_button_config_settings_left(
+        &self,
+        settings: &[sys::SetSysButtonConfigSettings],
+    ) -> crate::Result<()> {
+        // SAFETY: the count passed to libnx is the length of the slice it is paired with.
+        let res = unsafe {
+            sys::setsysSetButtonConfigSettingsLeft(settings.as_ptr(), crate::slice_len(settings))
+        };
+        crate::result::check(res)
+    }
+
+    /// `SetButtonConfigSettingsRight`.
+    ///
+    /// Only available on 10.0.0+.
+    ///
+    /// Calls `setsysSetButtonConfigSettingsRight`.
+    pub fn set_button_config_settings_right(
+        &self,
+        settings: &[sys::SetSysButtonConfigSettings],
+    ) -> crate::Result<()> {
+        // SAFETY: the count passed to libnx is the length of the slice it is paired with.
+        let res = unsafe {
+            sys::setsysSetButtonConfigSettingsRight(settings.as_ptr(), crate::slice_len(settings))
+        };
+        crate::result::check(res)
+    }
+
+    /// `SetChineseTraditionalInputMethod`.
+    ///
+    /// Only available on 7.0.0+.
+    ///
+    /// Calls `setsysSetChineseTraditionalInputMethod`.
+    pub fn set_chinese_traditional_input_method(
+        &self,
+        method: sys::SetChineseTraditionalInputMethod,
+    ) -> crate::Result<()> {
+        let res = unsafe { sys::setsysSetChineseTraditionalInputMethod(method) };
+        crate::result::check(res)
+    }
+
+    /// `SetConsoleSixAxisSensorAccelerationGain`.
+    ///
+    /// Only available on 4.0.0+.
+    ///
+    /// Calls `setsysSetConsoleSixAxisSensorAccelerationGain`.
+    pub fn set_console_six_axis_sensor_acceleration_gain(
+        &self,
+        gain: &sys::SetSysConsoleSixAxisSensorAccelerationGain,
+    ) -> crate::Result<()> {
+        let res = unsafe { sys::setsysSetConsoleSixAxisSensorAccelerationGain(gain) };
+        crate::result::check(res)
+    }
+
+    /// `SetConsoleSixAxisSensorAngularAcceleration`.
+    ///
+    /// Only available on 5.0.0+.
+    ///
+    /// Calls `setsysSetConsoleSixAxisSensorAngularAcceleration`.
+    pub fn set_console_six_axis_sensor_angular_acceleration(
+        &self,
+        acceleration: &sys::SetSysConsoleSixAxisSensorAngularAcceleration,
+    ) -> crate::Result<()> {
+        let res = unsafe { sys::setsysSetConsoleSixAxisSensorAngularAcceleration(acceleration) };
+        crate::result::check(res)
+    }
+
+    /// `SetConsoleSixAxisSensorAngularVelocityGain`.
+    ///
+    /// Only available on 4.0.0+.
+    ///
+    /// Calls `setsysSetConsoleSixAxisSensorAngularVelocityGain`.
+    pub fn set_console_six_axis_sensor_angular_velocity_gain(
+        &self,
+        gain: &sys::SetSysConsoleSixAxisSensorAngularVelocityGain,
+    ) -> crate::Result<()> {
+        let res = unsafe { sys::setsysSetConsoleSixAxisSensorAngularVelocityGain(gain) };
+        crate::result::check(res)
+    }
+
+    /// `SetConsoleSixAxisSensorAngularVelocityTimeBias`.
+    ///
+    /// Only available on 5.0.0+.
+    ///
+    /// Calls `setsysSetConsoleSixAxisSensorAngularVelocityTimeBias`.
+    pub fn set_console_six_axis_sensor_angular_velocity_time_bias(
+        &self,
+        bias: &sys::SetSysConsoleSixAxisSensorAngularVelocityTimeBias,
+    ) -> crate::Result<()> {
+        let res = unsafe { sys::setsysSetConsoleSixAxisSensorAngularVelocityTimeBias(bias) };
+        crate::result::check(res)
+    }
+
+    /// `SetDeviceTimeZoneLocationUpdatedTime`.
+    ///
+    /// Only available on 5.0.0+.
+    ///
+    /// Calls `setsysSetDeviceTimeZoneLocationUpdatedTime`.
+    pub fn set_device_time_zone_location_updated_time(
+        &self,
+        time_point: &sys::TimeSteadyClockTimePoint,
+    ) -> crate::Result<()> {
+        let res = unsafe { sys::setsysSetDeviceTimeZoneLocationUpdatedTime(time_point) };
+        crate::result::check(res)
+    }
+
+    /// `SetErrorReportSharePermission`.
+    ///
+    /// Only available on 4.0.0+.
+    ///
+    /// Calls `setsysSetErrorReportSharePermission`.
+    pub fn set_error_report_share_permission(
+        &self,
+        permission: sys::SetSysErrorReportSharePermission,
+    ) -> crate::Result<()> {
+        let res = unsafe { sys::setsysSetErrorReportSharePermission(permission) };
+        crate::result::check(res)
+    }
+
+    /// `SetEulaVersions`.
+    ///
+    /// Calls `setsysSetEulaVersions`.
+    pub fn set_eula_versions(&self, versions: &[sys::SetSysEulaVersion]) -> crate::Result<()> {
+        // SAFETY: the count passed to libnx is the length of the slice it is paired with.
+        let res =
+            unsafe { sys::setsysSetEulaVersions(versions.as_ptr(), crate::slice_len(versions)) };
+        crate::result::check(res)
+    }
+
+    /// `SetNetworkSettings`.
+    ///
+    /// Calls `setsysSetNetworkSettings`.
+    pub fn set_network_settings(
+        &self,
+        settings: &[sys::SetSysNetworkSettings],
+    ) -> crate::Result<()> {
+        // SAFETY: the count passed to libnx is the length of the slice it is paired with.
+        let res =
+            unsafe { sys::setsysSetNetworkSettings(settings.as_ptr(), crate::slice_len(settings)) };
+        crate::result::check(res)
+    }
+
+    /// `SetNxControllerSettings`.
+    ///
+    /// Calls `setsysSetNxControllerSettings`.
+    pub fn set_nx_controller_settings(
+        &self,
+        settings: &[sys::SetSysNxControllerLegacySettings],
+    ) -> crate::Result<()> {
+        // SAFETY: the count passed to libnx is the length of the slice it is paired with.
+        let res = unsafe {
+            sys::setsysSetNxControllerSettings(settings.as_ptr(), crate::slice_len(settings))
+        };
+        crate::result::check(res)
+    }
+
+    /// `SetNxControllerSettingsEx`.
+    ///
+    /// Calls `setsysSetNxControllerSettingsEx`.
+    pub fn set_nx_controller_settings_ex(
+        &self,
+        settings: &[sys::SetSysNxControllerSettings],
+    ) -> crate::Result<()> {
+        // SAFETY: the count passed to libnx is the length of the slice it is paired with.
+        let res = unsafe {
+            sys::setsysSetNxControllerSettingsEx(settings.as_ptr(), crate::slice_len(settings))
+        };
+        crate::result::check(res)
+    }
+
+    /// `SetPtmBatteryVersion`.
+    ///
+    /// Only available on 6.0.0+.
+    ///
+    /// Calls `setsysSetPtmBatteryVersion`.
+    pub fn set_ptm_battery_version(&self, version: sys::u8_) -> crate::Result<()> {
+        let res = unsafe { sys::setsysSetPtmBatteryVersion(version) };
+        crate::result::check(res)
+    }
+
+    /// `SetPtmCycleCountReliability`.
+    ///
+    /// Only available on 7.0.0+.
+    ///
+    /// Calls `setsysSetPtmCycleCountReliability`.
+    pub fn set_ptm_cycle_count_reliability(
+        &self,
+        reliability: sys::SetSysPtmCycleCountReliability,
+    ) -> crate::Result<()> {
+        let res = unsafe { sys::setsysSetPtmCycleCountReliability(reliability) };
+        crate::result::check(res)
+    }
+
+    /// `SetServiceDiscoveryControlSettings`.
+    ///
+    /// Only available on 4.0.0+.
+    ///
+    /// Calls `setsysSetServiceDiscoveryControlSettings`.
+    pub fn set_service_discovery_control_settings(
+        &self,
+        settings: sys::SetSysServiceDiscoveryControlSettings,
+    ) -> crate::Result<()> {
+        let res = unsafe { sys::setsysSetServiceDiscoveryControlSettings(settings) };
+        crate::result::check(res)
+    }
+
+    /// Sets Terra platform type flag.
+    ///
+    /// Only available on 8.0.0+.
+    ///
+    /// Calls `setsysSetT`.
+    pub fn set_t(&self, flag: bool) -> crate::Result<()> {
+        let res = unsafe { sys::setsysSetT(flag) };
+        crate::result::check(res)
+    }
+
+    /// `SetThemeId`.
+    ///
+    /// Only available on 7.0.0+.
+    ///
+    /// Calls `setsysSetThemeId`.
+    pub fn set_theme_id(
+        &self,
+        type_: sys::s32,
+        theme_id: &sys::SetSysThemeId,
+    ) -> crate::Result<()> {
+        let res = unsafe { sys::setsysSetThemeId(type_, theme_id) };
+        crate::result::check(res)
+    }
+
+    /// `SetThemeKey`.
+    ///
+    /// Only available on 7.0.0+.
+    ///
+    /// Calls `setsysSetThemeKey`.
+    pub fn set_theme_key(&self, key: &sys::FsArchiveMacKey) -> crate::Result<()> {
+        let res = unsafe { sys::setsysSetThemeKey(key) };
+        crate::result::check(res)
+    }
+
+    /// `SetThemeSettings`.
+    ///
+    /// Only available on 7.0.0+.
+    ///
+    /// Calls `setsysSetThemeSettings`.
+    pub fn set_theme_settings(&self, settings: &sys::SetSysThemeSettings) -> crate::Result<()> {
+        let res = unsafe { sys::setsysSetThemeSettings(settings) };
+        crate::result::check(res)
+    }
+
+    /// `SetUserSystemClockAutomaticCorrectionUpdatedTime`.
+    ///
+    /// Only available on 6.0.0+.
+    ///
+    /// Calls `setsysSetUserSystemClockAutomaticCorrectionUpdatedTime`.
+    pub fn set_user_system_clock_automatic_correction_updated_time(
+        &self,
+        time_point: &sys::TimeSteadyClockTimePoint,
+    ) -> crate::Result<()> {
+        let res =
+            unsafe { sys::setsysSetUserSystemClockAutomaticCorrectionUpdatedTime(time_point) };
+        crate::result::check(res)
+    }
 }

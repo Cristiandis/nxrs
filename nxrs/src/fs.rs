@@ -96,6 +96,11 @@ pub struct FileSystem {
 }
 
 impl FileSystem {
+    /// Takes ownership of an open file system.
+    pub(crate) fn from_raw(raw: sys::FsFileSystem) -> Self {
+        Self { raw }
+    }
+
     /// Opens the SD card filesystem (`sdmc:`).
     pub fn open_sd_card() -> crate::Result<Self> {
         let mut raw: sys::FsFileSystem = unsafe { mem::zeroed() };
@@ -105,7 +110,6 @@ impl FileSystem {
     }
 
     /// Opens a filesystem from a content path and filesystem type.
-    ///
     ///
     /// # Panics
     ///
@@ -137,7 +141,6 @@ impl FileSystem {
             "path is longer than libnx FsFileSystem path limit"
         );
         let mut raw: sys::FsFile = unsafe { mem::zeroed() };
-        // string, and `raw` is writable.
         let res = unsafe { sys::fsFsOpenFile(&mut self.raw, path.as_ptr(), mode.bits(), &mut raw) };
         crate::result::check(res)?;
         Ok(File { raw })
@@ -152,17 +155,12 @@ impl FileSystem {
     ///
     /// Panics if `path` is longer than libnx's path limit (`FS_MAX_PATH`
     /// bytes including the null terminator).
-    pub fn open_directory(
-        &mut self,
-        path: &core::ffi::CStr,
-        mode: OpenMode,
-    ) -> crate::Result<Dir> {
+    pub fn open_directory(&mut self, path: &core::ffi::CStr, mode: OpenMode) -> crate::Result<Dir> {
         assert!(
             path.to_bytes().len() < FS_MAX_PATH,
             "path is longer than libnx FsFileSystem path limit"
         );
         let mut raw: sys::FsDir = unsafe { mem::zeroed() };
-        // string, and `raw` is writable.
         let res =
             unsafe { sys::fsFsOpenDirectory(&mut self.raw, path.as_ptr(), mode.bits(), &mut raw) };
         crate::result::check(res)?;
@@ -187,7 +185,10 @@ impl FileSystem {
     ///
     /// Panics if `name` is longer than 31 bytes.
     pub fn mount(self, name: &core::ffi::CStr) -> crate::Result<()> {
-        assert!(name.to_bytes().len() <= 31, "device name is longer than 31 bytes");
+        assert!(
+            name.to_bytes().len() <= 31,
+            "device name is longer than 31 bytes"
+        );
         let this = mem::ManuallyDrop::new(self);
         let raw = this.raw;
         // SAFETY: `raw` is an open filesystem handle and its ownership moves
@@ -239,7 +240,6 @@ impl File {
     /// is passed to libnx unchanged; negative offsets fail with a libnx error.
     pub fn read(&mut self, offset: i64, buf: &mut [u8]) -> crate::Result<usize> {
         let mut bytes_read: u64 = 0;
-        // the length comes from that slice.
         let res = unsafe {
             sys::fsFileRead(
                 &mut self.raw,
@@ -256,7 +256,6 @@ impl File {
 
     /// Writes `data` at `offset`.
     pub fn write(&mut self, offset: i64, data: &[u8]) -> crate::Result<()> {
-        // the length comes from that slice.
         let res = unsafe {
             sys::fsFileWrite(
                 &mut self.raw,
@@ -396,8 +395,6 @@ impl Dir {
     /// return of `0` means the end of the directory was reached.
     pub fn read(&mut self, entries: &mut [DirEntry]) -> crate::Result<usize> {
         let mut total_entries: sys::s64 = 0;
-        // slice of `#[repr(transparent)]` wrappers around the libnx struct,
-        // and the length comes from that slice.
         let res = unsafe {
             sys::fsDirRead(
                 &mut self.raw,
@@ -462,7 +459,6 @@ impl Storage {
 
     /// Reads bytes at `offset` into `buf`.
     pub fn read(&mut self, offset: i64, buf: &mut [u8]) -> crate::Result<()> {
-        // length comes from that slice.
         let res = unsafe {
             sys::fsStorageRead(
                 &mut self.raw,
@@ -476,7 +472,6 @@ impl Storage {
 
     /// Writes `data` at `offset`.
     pub fn write(&mut self, offset: i64, data: &[u8]) -> crate::Result<()> {
-        // length comes from that slice.
         let res = unsafe {
             sys::fsStorageWrite(
                 &mut self.raw,
@@ -533,57 +528,131 @@ impl Drop for Storage {
     }
 }
 impl FileSystem {
+    /// Deletes everything in a directory but keeps the directory.
+    ///
+    /// Calls `fsFsCleanDirectoryRecursively`.
     pub fn clean_directory_recursively(&mut self, path: &core::ffi::CStr) -> crate::Result<()> {
         let res = unsafe { sys::fsFsCleanDirectoryRecursively(&mut self.raw, path.as_ptr()) };
         crate::result::check(res)
     }
-    pub fn commit(&mut self, ) -> crate::Result<()> {
+
+    /// Writes pending changes to the device.
+    ///
+    /// Calls `fsFsCommit`.
+    pub fn commit(&mut self) -> crate::Result<()> {
         let res = unsafe { sys::fsFsCommit(&mut self.raw) };
         crate::result::check(res)
     }
+
+    /// Creates a directory.
+    ///
+    /// Calls `fsFsCreateDirectory`.
     pub fn create_directory(&mut self, path: &core::ffi::CStr) -> crate::Result<()> {
         let res = unsafe { sys::fsFsCreateDirectory(&mut self.raw, path.as_ptr()) };
         crate::result::check(res)
     }
-    pub fn create_file(&mut self, path: &core::ffi::CStr, size: sys::s64, option: sys::u32_) -> crate::Result<()> {
+
+    /// Creates a file.
+    ///
+    /// Calls `fsFsCreateFile`.
+    pub fn create_file(
+        &mut self,
+        path: &core::ffi::CStr,
+        size: sys::s64,
+        option: sys::u32_,
+    ) -> crate::Result<()> {
         let res = unsafe { sys::fsFsCreateFile(&mut self.raw, path.as_ptr(), size, option) };
         crate::result::check(res)
     }
+
+    /// Deletes an empty directory.
+    ///
+    /// Calls `fsFsDeleteDirectory`.
     pub fn delete_directory(&mut self, path: &core::ffi::CStr) -> crate::Result<()> {
         let res = unsafe { sys::fsFsDeleteDirectory(&mut self.raw, path.as_ptr()) };
         crate::result::check(res)
     }
+
+    /// Deletes a directory and everything in it.
+    ///
+    /// Calls `fsFsDeleteDirectoryRecursively`.
     pub fn delete_directory_recursively(&mut self, path: &core::ffi::CStr) -> crate::Result<()> {
         let res = unsafe { sys::fsFsDeleteDirectoryRecursively(&mut self.raw, path.as_ptr()) };
         crate::result::check(res)
     }
+
+    /// Deletes a file.
+    ///
+    /// Calls `fsFsDeleteFile`.
     pub fn delete_file(&mut self, path: &core::ffi::CStr) -> crate::Result<()> {
         let res = unsafe { sys::fsFsDeleteFile(&mut self.raw, path.as_ptr()) };
         crate::result::check(res)
     }
-    pub fn get_entry_type(&mut self, path: &core::ffi::CStr, out: &mut sys::FsDirEntryType) -> crate::Result<()> {
-        let res = unsafe { sys::fsFsGetEntryType(&mut self.raw, path.as_ptr(), out) };
-        crate::result::check(res)
+
+    /// Returns whether the path is a file or a directory.
+    ///
+    /// Calls `fsFsGetEntryType`.
+    pub fn get_entry_type(&mut self, path: &core::ffi::CStr) -> crate::Result<sys::FsDirEntryType> {
+        let mut out: sys::FsDirEntryType = 0;
+        let res = unsafe { sys::fsFsGetEntryType(&mut self.raw, path.as_ptr(), &mut out) };
+        crate::result::check(res)?;
+        Ok(out)
     }
-    pub fn get_file_system_attribute(&mut self, out: &mut sys::FsFileSystemAttribute) -> crate::Result<()> {
-        let res = unsafe { sys::fsFsGetFileSystemAttribute(&mut self.raw, out) };
-        crate::result::check(res)
+
+    /// Returns the limits and features of the file system.
+    ///
+    /// Calls `fsFsGetFileSystemAttribute`.
+    pub fn get_file_system_attribute(&mut self) -> crate::Result<sys::FsFileSystemAttribute> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out: sys::FsFileSystemAttribute = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::fsFsGetFileSystemAttribute(&mut self.raw, &mut out) };
+        crate::result::check(res)?;
+        Ok(out)
     }
-    pub fn get_file_time_stamp_raw(&mut self, path: &core::ffi::CStr, out: &mut sys::FsTimeStampRaw) -> crate::Result<()> {
-        let res = unsafe { sys::fsFsGetFileTimeStampRaw(&mut self.raw, path.as_ptr(), out) };
-        crate::result::check(res)
+
+    /// Returns the timestamps of a file.
+    ///
+    /// Calls `fsFsGetFileTimeStampRaw`.
+    pub fn get_file_time_stamp_raw(
+        &mut self,
+        path: &core::ffi::CStr,
+    ) -> crate::Result<sys::FsTimeStampRaw> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out: sys::FsTimeStampRaw = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::fsFsGetFileTimeStampRaw(&mut self.raw, path.as_ptr(), &mut out) };
+        crate::result::check(res)?;
+        Ok(out)
     }
-    pub fn get_free_space(&mut self, path: &core::ffi::CStr, out: &mut sys::s64) -> crate::Result<()> {
-        let res = unsafe { sys::fsFsGetFreeSpace(&mut self.raw, path.as_ptr(), out) };
-        crate::result::check(res)
+
+    /// Returns the free space at the path in bytes.
+    ///
+    /// Calls `fsFsGetFreeSpace`.
+    pub fn get_free_space(&mut self, path: &core::ffi::CStr) -> crate::Result<i64> {
+        let mut out: sys::s64 = 0;
+        let res = unsafe { sys::fsFsGetFreeSpace(&mut self.raw, path.as_ptr(), &mut out) };
+        crate::result::check(res)?;
+        Ok(out)
     }
-    pub fn get_total_space(&mut self, path: &core::ffi::CStr, out: &mut sys::s64) -> crate::Result<()> {
-        let res = unsafe { sys::fsFsGetTotalSpace(&mut self.raw, path.as_ptr(), out) };
-        crate::result::check(res)
+
+    /// Returns the total space at the path in bytes.
+    ///
+    /// Calls `fsFsGetTotalSpace`.
+    pub fn get_total_space(&mut self, path: &core::ffi::CStr) -> crate::Result<i64> {
+        let mut out: sys::s64 = 0;
+        let res = unsafe { sys::fsFsGetTotalSpace(&mut self.raw, path.as_ptr(), &mut out) };
+        crate::result::check(res)?;
+        Ok(out)
     }
-    pub fn is_valid_signed_system_partition_on_sd_card(&mut self, out: &mut bool) -> crate::Result<()> {
-        let res = unsafe { sys::fsFsIsValidSignedSystemPartitionOnSdCard(&mut self.raw, out) };
-        crate::result::check(res)
+
+    /// Wrapper for fsFsQueryEntry with
+    /// `FsFileSystemQueryId_IsValidSignedSystemPartitionOnSdCard`. Only available on 8.0.0+.
+    ///
+    /// Calls `fsFsIsValidSignedSystemPartitionOnSdCard`.
+    pub fn is_valid_signed_system_partition_on_sd_card(&mut self) -> crate::Result<bool> {
+        let mut out: bool = false;
+        let res = unsafe { sys::fsFsIsValidSignedSystemPartitionOnSdCard(&mut self.raw, &mut out) };
+        crate::result::check(res)?;
+        Ok(out)
     }
     /// Runs a filesystem query. Calls `fsFsQueryEntry`.
     pub fn query_entry(
@@ -593,7 +662,6 @@ impl FileSystem {
         path: &core::ffi::CStr,
         query_id: sys::FsFileSystemQueryId,
     ) -> crate::Result<()> {
-        // their lengths, and `path` is a valid C string.
         let res = unsafe {
             sys::fsFsQueryEntry(
                 &mut self.raw,
@@ -607,29 +675,79 @@ impl FileSystem {
         };
         crate::result::check(res)
     }
-    pub fn rename_directory(&mut self, cur_path: &core::ffi::CStr, new_path: &core::ffi::CStr) -> crate::Result<()> {
-        let res = unsafe { sys::fsFsRenameDirectory(&mut self.raw, cur_path.as_ptr(), new_path.as_ptr()) };
+
+    /// Renames or moves a directory.
+    ///
+    /// Calls `fsFsRenameDirectory`.
+    pub fn rename_directory(
+        &mut self,
+        cur_path: &core::ffi::CStr,
+        new_path: &core::ffi::CStr,
+    ) -> crate::Result<()> {
+        let res = unsafe {
+            sys::fsFsRenameDirectory(&mut self.raw, cur_path.as_ptr(), new_path.as_ptr())
+        };
         crate::result::check(res)
     }
-    pub fn rename_file(&mut self, cur_path: &core::ffi::CStr, new_path: &core::ffi::CStr) -> crate::Result<()> {
-        let res = unsafe { sys::fsFsRenameFile(&mut self.raw, cur_path.as_ptr(), new_path.as_ptr()) };
+
+    /// Renames or moves a file.
+    ///
+    /// Calls `fsFsRenameFile`.
+    pub fn rename_file(
+        &mut self,
+        cur_path: &core::ffi::CStr,
+        new_path: &core::ffi::CStr,
+    ) -> crate::Result<()> {
+        let res =
+            unsafe { sys::fsFsRenameFile(&mut self.raw, cur_path.as_ptr(), new_path.as_ptr()) };
         crate::result::check(res)
     }
-    pub fn set_concatenation_file_attribute(&mut self, path: &core::ffi::CStr) -> crate::Result<()> {
+
+    /// Uses `fsFsQueryEntry` to set the archive bit on the specified absolute directory path.
+    /// This will cause HOS to treat the directory as if it were a file containing the
+    /// directory's concatenated contents.
+    ///
+    /// Calls `fsFsSetConcatenationFileAttribute`.
+    pub fn set_concatenation_file_attribute(
+        &mut self,
+        path: &core::ffi::CStr,
+    ) -> crate::Result<()> {
         let res = unsafe { sys::fsFsSetConcatenationFileAttribute(&mut self.raw, path.as_ptr()) };
         crate::result::check(res)
     }
 }
 impl File {
-    pub fn operate_range(&mut self, op_id: sys::FsOperationId, off: sys::s64, len: sys::s64, out: &mut sys::FsRangeInfo) -> crate::Result<()> {
-        let res = unsafe { sys::fsFileOperateRange(&mut self.raw, op_id, off, len, out) };
-        crate::result::check(res)
+    /// Runs a cache or query operation on a byte range.
+    ///
+    /// Calls `fsFileOperateRange`.
+    pub fn operate_range(
+        &mut self,
+        op_id: sys::FsOperationId,
+        off: sys::s64,
+        len: sys::s64,
+    ) -> crate::Result<sys::FsRangeInfo> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out: sys::FsRangeInfo = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::fsFileOperateRange(&mut self.raw, op_id, off, len, &mut out) };
+        crate::result::check(res)?;
+        Ok(out)
     }
 }
 impl Storage {
-    pub fn operate_range(&mut self, op_id: sys::FsOperationId, off: sys::s64, len: sys::s64, out: &mut sys::FsRangeInfo) -> crate::Result<()> {
-        let res = unsafe { sys::fsStorageOperateRange(&mut self.raw, op_id, off, len, out) };
-        crate::result::check(res)
+    /// Runs a cache or query operation on a byte range.
+    ///
+    /// Calls `fsStorageOperateRange`.
+    pub fn operate_range(
+        &mut self,
+        op_id: sys::FsOperationId,
+        off: sys::s64,
+        len: sys::s64,
+    ) -> crate::Result<sys::FsRangeInfo> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out: sys::FsRangeInfo = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::fsStorageOperateRange(&mut self.raw, op_id, off, len, &mut out) };
+        crate::result::check(res)?;
+        Ok(out)
     }
 }
 /// A libnx filesystem device operator handle.
@@ -639,7 +757,9 @@ pub struct DeviceOperator {
 
 impl Drop for DeviceOperator {
     fn drop(&mut self) {
-        unsafe { sys::fsDeviceOperatorClose(&mut self.raw); }
+        unsafe {
+            sys::fsDeviceOperatorClose(&mut self.raw);
+        }
     }
 }
 
@@ -650,7 +770,9 @@ pub struct EventNotifier {
 
 impl Drop for EventNotifier {
     fn drop(&mut self) {
-        unsafe { sys::fsEventNotifierClose(&mut self.raw); }
+        unsafe {
+            sys::fsEventNotifierClose(&mut self.raw);
+        }
     }
 }
 
@@ -661,7 +783,9 @@ pub struct SaveDataInfoReader {
 
 impl Drop for SaveDataInfoReader {
     fn drop(&mut self) {
-        unsafe { sys::fsSaveDataInfoReaderClose(&mut self.raw); }
+        unsafe {
+            sys::fsSaveDataInfoReaderClose(&mut self.raw);
+        }
     }
 }
 
@@ -693,88 +817,72 @@ impl DeviceOperator {
     }
     /// Gets and clears MMC error info. Calls
     /// `fsDeviceOperatorGetAndClearMmcErrorInfo`.
-    ///
-    /// # Panics
-    ///
-    /// Panics if `size` is negative or larger than `dst.len()`.
     pub fn get_and_clear_mmc_error_info(
         &mut self,
-        out: &mut sys::FsStorageErrorInfo,
-        out_log_size: &mut sys::s64,
         dst: &mut [u8],
-        size: sys::s64,
-    ) -> crate::Result<()> {
-        assert!(
-            size >= 0 && size as usize <= dst.len(),
-            "size is out of range for dst"
-        );
-        // SAFETY: `self.raw`, `out`, and `out_log_size` are valid, `dst` is
+    ) -> crate::Result<(sys::FsStorageErrorInfo, i64)> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out: sys::FsStorageErrorInfo = unsafe { core::mem::zeroed() };
+        let mut out_log_size: sys::s64 = 0;
+        // SAFETY: `self.raw`, `&mut out`, and `&mut out_log_size` are valid, `dst` is
         // writable for its length, and `size` is within `dst`.
         let res = unsafe {
             sys::fsDeviceOperatorGetAndClearMmcErrorInfo(
                 &mut self.raw,
-                out,
-                out_log_size,
+                &mut out,
+                &mut out_log_size,
                 dst.as_mut_ptr().cast(),
                 dst.len(),
-                size,
+                dst.len() as sys::s64,
             )
         };
-        crate::result::check(res)
+        crate::result::check(res)?;
+        Ok((out, out_log_size))
     }
     /// Gets and clears SD card error info. Calls
     /// `fsDeviceOperatorGetAndClearSdCardErrorInfo`.
-    ///
-    /// # Panics
-    ///
-    /// Panics if `size` is negative or larger than `dst.len()`.
     pub fn get_and_clear_sd_card_error_info(
         &mut self,
-        out: &mut sys::FsStorageErrorInfo,
-        out_log_size: &mut sys::s64,
         dst: &mut [u8],
-        size: sys::s64,
-    ) -> crate::Result<()> {
-        assert!(
-            size >= 0 && size as usize <= dst.len(),
-            "size is out of range for dst"
-        );
-        // SAFETY: `self.raw`, `out`, and `out_log_size` are valid, `dst` is
+    ) -> crate::Result<(sys::FsStorageErrorInfo, i64)> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out: sys::FsStorageErrorInfo = unsafe { core::mem::zeroed() };
+        let mut out_log_size: sys::s64 = 0;
+        // SAFETY: `self.raw`, `&mut out`, and `&mut out_log_size` are valid, `dst` is
         // writable for its length, and `size` is within `dst`.
         let res = unsafe {
             sys::fsDeviceOperatorGetAndClearSdCardErrorInfo(
                 &mut self.raw,
-                out,
-                out_log_size,
+                &mut out,
+                &mut out_log_size,
                 dst.as_mut_ptr().cast(),
                 dst.len(),
-                size,
+                dst.len() as sys::s64,
             )
         };
-        crate::result::check(res)
+        crate::result::check(res)?;
+        Ok((out, out_log_size))
     }
-    pub fn get_game_card_attribute(&mut self, handle: &sys::FsGameCardHandle, out: &mut sys::u8_) -> crate::Result<()> {
-        let res = unsafe { sys::fsDeviceOperatorGetGameCardAttribute(&mut self.raw, handle, out) };
-        crate::result::check(res)
+
+    /// Gets the game card attribute.
+    ///
+    /// Calls `fsDeviceOperatorGetGameCardAttribute`.
+    pub fn get_game_card_attribute(&mut self, handle: &sys::FsGameCardHandle) -> crate::Result<u8> {
+        let mut out: sys::u8_ = 0;
+        let res =
+            unsafe { sys::fsDeviceOperatorGetGameCardAttribute(&mut self.raw, handle, &mut out) };
+        crate::result::check(res)?;
+        Ok(out)
     }
     /// Gets the game card device certificate. Calls
     /// `fsDeviceOperatorGetGameCardDeviceCertificate`.
-    ///
-    /// # Panics
-    ///
-    /// Panics if `size` is negative or larger than `dst.len()`.
     pub fn get_game_card_device_certificate(
         &mut self,
         handle: &sys::FsGameCardHandle,
         dst: &mut [u8],
-        out_size: &mut sys::s64,
-        size: sys::s64,
-    ) -> crate::Result<()> {
-        assert!(
-            size >= 0 && size as usize <= dst.len(),
-            "size is out of range for dst"
-        );
-        // SAFETY: `self.raw`, `handle`, and `out_size` are valid, `dst` is
+    ) -> crate::Result<i64> {
+        let mut out_size: sys::s64 = 0;
+        // SAFETY: `self.raw`, `handle`, and `&mut out_size` are valid, `dst` is
         // writable for its length, and `size` is within `dst`.
         let res = unsafe {
             sys::fsDeviceOperatorGetGameCardDeviceCertificate(
@@ -782,11 +890,12 @@ impl DeviceOperator {
                 handle,
                 dst.as_mut_ptr().cast(),
                 dst.len(),
-                out_size,
-                size,
+                &mut out_size,
+                dst.len() as sys::s64,
             )
         };
-        crate::result::check(res)
+        crate::result::check(res)?;
+        Ok(out_size)
     }
     /// Gets the game card device id. Calls
     /// `fsDeviceOperatorGetGameCardDeviceId`.
@@ -794,16 +903,11 @@ impl DeviceOperator {
     /// # Panics
     ///
     /// Panics if `size` is negative or larger than `dst.len()`.
-    pub fn get_game_card_device_id(
-        &mut self,
-        dst: &mut [u8],
-        size: sys::s64,
-    ) -> crate::Result<()> {
+    pub fn get_game_card_device_id(&mut self, dst: &mut [u8], size: sys::s64) -> crate::Result<()> {
         assert!(
             size >= 0 && size as usize <= dst.len(),
             "size is out of range for dst"
         );
-        // `size` is within `dst`.
         let res = unsafe {
             sys::fsDeviceOperatorGetGameCardDeviceId(
                 &mut self.raw,
@@ -814,195 +918,312 @@ impl DeviceOperator {
         };
         crate::result::check(res)
     }
-    pub fn get_game_card_error_report_info(&mut self, out: &mut sys::FsGameCardErrorReportInfo) -> crate::Result<()> {
-        let res = unsafe { sys::fsDeviceOperatorGetGameCardErrorReportInfo(&mut self.raw, out) };
-        crate::result::check(res)
+
+    /// Calls libnx's `fsDeviceOperatorGetGameCardErrorReportInfo`, which libnx does not
+    /// document.
+    pub fn get_game_card_error_report_info(
+        &mut self,
+    ) -> crate::Result<sys::FsGameCardErrorReportInfo> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out: sys::FsGameCardErrorReportInfo = unsafe { core::mem::zeroed() };
+        let res =
+            unsafe { sys::fsDeviceOperatorGetGameCardErrorReportInfo(&mut self.raw, &mut out) };
+        crate::result::check(res)?;
+        Ok(out)
     }
-    pub fn get_game_card_handle(&mut self, out: &mut sys::FsGameCardHandle) -> crate::Result<()> {
-        let res = unsafe { sys::fsDeviceOperatorGetGameCardHandle(&mut self.raw, out) };
-        crate::result::check(res)
+
+    /// Gets the game card handle.
+    ///
+    /// Calls `fsDeviceOperatorGetGameCardHandle`.
+    pub fn get_game_card_handle(&mut self) -> crate::Result<sys::FsGameCardHandle> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out: sys::FsGameCardHandle = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::fsDeviceOperatorGetGameCardHandle(&mut self.raw, &mut out) };
+        crate::result::check(res)?;
+        Ok(out)
     }
     /// Gets the game card id set. Calls
     /// `fsDeviceOperatorGetGameCardIdSet`.
-    ///
-    /// # Panics
-    ///
-    /// Panics if `size` is negative or larger than `dst.len()`.
-    pub fn get_game_card_id_set(&mut self, dst: &mut [u8], size: sys::s64) -> crate::Result<()> {
-        assert!(
-            size >= 0 && size as usize <= dst.len(),
-            "size is out of range for dst"
-        );
-        // `size` is within `dst`.
+    pub fn get_game_card_id_set(&mut self, dst: &mut [u8]) -> crate::Result<()> {
         let res = unsafe {
             sys::fsDeviceOperatorGetGameCardIdSet(
                 &mut self.raw,
                 dst.as_mut_ptr().cast(),
                 dst.len(),
-                size,
+                dst.len() as sys::s64,
             )
         };
         crate::result::check(res)
     }
-    pub fn get_game_card_update_partition_info(&mut self, handle: &sys::FsGameCardHandle, out: &mut sys::FsGameCardUpdatePartitionInfo) -> crate::Result<()> {
-        let res = unsafe { sys::fsDeviceOperatorGetGameCardUpdatePartitionInfo(&mut self.raw, handle, out) };
-        crate::result::check(res)
+
+    /// Calls libnx's `fsDeviceOperatorGetGameCardUpdatePartitionInfo`, which libnx does not
+    /// document.
+    pub fn get_game_card_update_partition_info(
+        &mut self,
+        handle: &sys::FsGameCardHandle,
+    ) -> crate::Result<sys::FsGameCardUpdatePartitionInfo> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out: sys::FsGameCardUpdatePartitionInfo = unsafe { core::mem::zeroed() };
+        let res = unsafe {
+            sys::fsDeviceOperatorGetGameCardUpdatePartitionInfo(&mut self.raw, handle, &mut out)
+        };
+        crate::result::check(res)?;
+        Ok(out)
     }
     /// Gets the MMC CID. Calls `fsDeviceOperatorGetMmcCid`.
-    ///
-    /// # Panics
-    ///
-    /// Panics if `size` is negative or larger than `dst.len()`.
-    pub fn get_mmc_cid(&mut self, dst: &mut [u8], size: sys::s64) -> crate::Result<()> {
-        assert!(
-            size >= 0 && size as usize <= dst.len(),
-            "size is out of range for dst"
-        );
-        // `size` is within `dst`.
+    pub fn get_mmc_cid(&mut self, dst: &mut [u8]) -> crate::Result<()> {
         let res = unsafe {
             sys::fsDeviceOperatorGetMmcCid(
                 &mut self.raw,
                 dst.as_mut_ptr().cast(),
                 dst.len(),
-                size,
+                dst.len() as sys::s64,
             )
         };
         crate::result::check(res)
     }
     /// Gets the MMC extended CSD. Calls `fsDeviceOperatorGetMmcExtendedCsd`.
-    ///
-    /// # Panics
-    ///
-    /// Panics if `size` is negative or larger than `dst.len()`.
-    pub fn get_mmc_extended_csd(&mut self, dst: &mut [u8], size: sys::s64) -> crate::Result<()> {
-        assert!(
-            size >= 0 && size as usize <= dst.len(),
-            "size is out of range for dst"
-        );
-        // `size` is within `dst`.
+    pub fn get_mmc_extended_csd(&mut self, dst: &mut [u8]) -> crate::Result<()> {
         let res = unsafe {
             sys::fsDeviceOperatorGetMmcExtendedCsd(
                 &mut self.raw,
                 dst.as_mut_ptr().cast(),
                 dst.len(),
-                size,
+                dst.len() as sys::s64,
             )
         };
         crate::result::check(res)
     }
-    pub fn get_mmc_patrol_count(&mut self, out: &mut sys::u32_) -> crate::Result<()> {
-        let res = unsafe { sys::fsDeviceOperatorGetMmcPatrolCount(&mut self.raw, out) };
-        crate::result::check(res)
+
+    /// Gets the mmc patrol count.
+    ///
+    /// Calls `fsDeviceOperatorGetMmcPatrolCount`.
+    pub fn get_mmc_patrol_count(&mut self) -> crate::Result<u32> {
+        let mut out: sys::u32_ = 0;
+        let res = unsafe { sys::fsDeviceOperatorGetMmcPatrolCount(&mut self.raw, &mut out) };
+        crate::result::check(res)?;
+        Ok(out)
     }
-    pub fn get_mmc_speed_mode(&mut self, out: &mut sys::s64) -> crate::Result<()> {
-        let res = unsafe { sys::fsDeviceOperatorGetMmcSpeedMode(&mut self.raw, out) };
-        crate::result::check(res)
+
+    /// Gets the mmc speed mode.
+    ///
+    /// Calls `fsDeviceOperatorGetMmcSpeedMode`.
+    pub fn get_mmc_speed_mode(&mut self) -> crate::Result<i64> {
+        let mut out: sys::s64 = 0;
+        let res = unsafe { sys::fsDeviceOperatorGetMmcSpeedMode(&mut self.raw, &mut out) };
+        crate::result::check(res)?;
+        Ok(out)
     }
     /// Gets the SD card CID. Calls `fsDeviceOperatorGetSdCardCid`.
-    ///
-    /// # Panics
-    ///
-    /// Panics if `size` is negative or larger than `dst.len()`.
-    pub fn get_sd_card_cid(&mut self, dst: &mut [u8], size: sys::s64) -> crate::Result<()> {
-        assert!(
-            size >= 0 && size as usize <= dst.len(),
-            "size is out of range for dst"
-        );
-        // `size` is within `dst`.
+    pub fn get_sd_card_cid(&mut self, dst: &mut [u8]) -> crate::Result<()> {
         let res = unsafe {
             sys::fsDeviceOperatorGetSdCardCid(
                 &mut self.raw,
                 dst.as_mut_ptr().cast(),
                 dst.len(),
-                size,
+                dst.len() as sys::s64,
             )
         };
         crate::result::check(res)
     }
-    pub fn get_sd_card_protected_area_size(&mut self, out: &mut sys::s64) -> crate::Result<()> {
-        let res = unsafe { sys::fsDeviceOperatorGetSdCardProtectedAreaSize(&mut self.raw, out) };
-        crate::result::check(res)
+
+    /// Calls libnx's `fsDeviceOperatorGetSdCardProtectedAreaSize`, which libnx does not
+    /// document.
+    pub fn get_sd_card_protected_area_size(&mut self) -> crate::Result<i64> {
+        let mut out: sys::s64 = 0;
+        let res =
+            unsafe { sys::fsDeviceOperatorGetSdCardProtectedAreaSize(&mut self.raw, &mut out) };
+        crate::result::check(res)?;
+        Ok(out)
     }
-    pub fn get_sd_card_speed_mode(&mut self, out: &mut sys::s64) -> crate::Result<()> {
-        let res = unsafe { sys::fsDeviceOperatorGetSdCardSpeedMode(&mut self.raw, out) };
-        crate::result::check(res)
+
+    /// Gets the sd card speed mode.
+    ///
+    /// Calls `fsDeviceOperatorGetSdCardSpeedMode`.
+    pub fn get_sd_card_speed_mode(&mut self) -> crate::Result<i64> {
+        let mut out: sys::s64 = 0;
+        let res = unsafe { sys::fsDeviceOperatorGetSdCardSpeedMode(&mut self.raw, &mut out) };
+        crate::result::check(res)?;
+        Ok(out)
     }
-    pub fn get_sd_card_user_area_size(&mut self, out: &mut sys::s64) -> crate::Result<()> {
-        let res = unsafe { sys::fsDeviceOperatorGetSdCardUserAreaSize(&mut self.raw, out) };
-        crate::result::check(res)
+
+    /// Gets the sd card user area size.
+    ///
+    /// Calls `fsDeviceOperatorGetSdCardUserAreaSize`.
+    pub fn get_sd_card_user_area_size(&mut self) -> crate::Result<i64> {
+        let mut out: sys::s64 = 0;
+        let res = unsafe { sys::fsDeviceOperatorGetSdCardUserAreaSize(&mut self.raw, &mut out) };
+        crate::result::check(res)?;
+        Ok(out)
     }
-    pub fn is_game_card_inserted(&mut self, out: &mut bool) -> crate::Result<()> {
-        let res = unsafe { sys::fsDeviceOperatorIsGameCardInserted(&mut self.raw, out) };
-        crate::result::check(res)
+
+    /// Returns whether it is game card inserted.
+    ///
+    /// Calls `fsDeviceOperatorIsGameCardInserted`.
+    pub fn is_game_card_inserted(&mut self) -> crate::Result<bool> {
+        let mut out: bool = false;
+        let res = unsafe { sys::fsDeviceOperatorIsGameCardInserted(&mut self.raw, &mut out) };
+        crate::result::check(res)?;
+        Ok(out)
     }
-    pub fn is_sd_card_inserted(&mut self, out: &mut bool) -> crate::Result<()> {
-        let res = unsafe { sys::fsDeviceOperatorIsSdCardInserted(&mut self.raw, out) };
-        crate::result::check(res)
+
+    /// Returns whether it is sd card inserted.
+    ///
+    /// Calls `fsDeviceOperatorIsSdCardInserted`.
+    pub fn is_sd_card_inserted(&mut self) -> crate::Result<bool> {
+        let mut out: bool = false;
+        let res = unsafe { sys::fsDeviceOperatorIsSdCardInserted(&mut self.raw, &mut out) };
+        crate::result::check(res)?;
+        Ok(out)
     }
 }
 impl EventNotifier {
-    pub fn get_event_handle(&mut self, out: &mut sys::Event, autoclear: bool) -> crate::Result<()> {
-        let res = unsafe { sys::fsEventNotifierGetEventHandle(&mut self.raw, out, autoclear) };
-        crate::result::check(res)
+    /// Returns the event of this notifier.
+    ///
+    /// Calls `fsEventNotifierGetEventHandle`.
+    pub fn get_event_handle(&mut self, autoclear: bool) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out: sys::Event = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::fsEventNotifierGetEventHandle(&mut self.raw, &mut out, autoclear) };
+        crate::result::check(res)?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(out) })
     }
 }
 impl SaveDataInfoReader {
-    pub fn read(&mut self, buf: &mut sys::FsSaveDataInfo, max_entries: usize, total_entries: &mut sys::s64) -> crate::Result<()> {
-        let res = unsafe { sys::fsSaveDataInfoReaderRead(&mut self.raw, buf, max_entries, total_entries) };
-        crate::result::check(res)
+    /// Reads the next entries into `buf` and returns how many were written.
+    ///
+    /// A result of `0` means there are no more entries.
+    pub fn read(&mut self, buf: &mut [sys::FsSaveDataInfo]) -> crate::Result<usize> {
+        let mut total: sys::s64 = 0;
+        // SAFETY: the count passed to libnx is the length of `buf`.
+        let res = unsafe {
+            sys::fsSaveDataInfoReaderRead(&mut self.raw, buf.as_mut_ptr(), buf.len(), &mut total)
+        };
+        crate::result::check(res)?;
+        Ok(total.max(0) as usize)
     }
 }
-// fsCreateSaveDataFileSystem not generated as constructor
-// fsCreateSaveDataFileSystemBySystemSaveDataId not generated as constructor
-// fsCreate_SystemSaveData not generated as constructor
-// fsCreate_SystemSaveDataWithOwner not generated as constructor
-// fsCreate_TemporaryStorage not generated as constructor
-pub fn fs_delete_save_data_file_system(application_id: sys::u64_) -> crate::Result<()> {
+
+/// Deletes the save data file system.
+///
+/// Calls `fsDeleteSaveDataFileSystem`.
+pub fn delete_save_data_file_system(application_id: sys::u64_) -> crate::Result<()> {
     let res = unsafe { sys::fsDeleteSaveDataFileSystem(application_id) };
     crate::result::check(res)
 }
-pub fn fs_delete_save_data_file_system_by_save_data_attribute(save_data_space_id: sys::FsSaveDataSpaceId, attr: &sys::FsSaveDataAttribute) -> crate::Result<()> {
-    let res = unsafe { sys::fsDeleteSaveDataFileSystemBySaveDataAttribute(save_data_space_id, attr) };
+
+/// Calls libnx's `fsDeleteSaveDataFileSystemBySaveDataAttribute`, which libnx does not
+/// document.
+pub fn delete_save_data_file_system_by_save_data_attribute(
+    save_data_space_id: sys::FsSaveDataSpaceId,
+    attr: &sys::FsSaveDataAttribute,
+) -> crate::Result<()> {
+    let res =
+        unsafe { sys::fsDeleteSaveDataFileSystemBySaveDataAttribute(save_data_space_id, attr) };
     crate::result::check(res)
 }
-pub fn fs_delete_save_data_file_system_by_save_data_space_id(save_data_space_id: sys::FsSaveDataSpaceId, save_id: sys::u64_) -> crate::Result<()> {
-    let res = unsafe { sys::fsDeleteSaveDataFileSystemBySaveDataSpaceId(save_data_space_id, save_id) };
+
+/// Calls libnx's `fsDeleteSaveDataFileSystemBySaveDataSpaceId`, which libnx does not
+/// document.
+pub fn delete_save_data_file_system_by_save_data_space_id(
+    save_data_space_id: sys::FsSaveDataSpaceId,
+    save_id: sys::u64_,
+) -> crate::Result<()> {
+    let res =
+        unsafe { sys::fsDeleteSaveDataFileSystemBySaveDataSpaceId(save_data_space_id, save_id) };
     crate::result::check(res)
 }
-pub fn fs_disable_auto_save_data_creation() -> crate::Result<()> {
+
+/// Disables the auto save data creation.
+///
+/// Calls `fsDisableAutoSaveDataCreation`.
+pub fn disable_auto_save_data_creation() -> crate::Result<()> {
     let res = unsafe { sys::fsDisableAutoSaveDataCreation() };
     crate::result::check(res)
 }
-pub fn fs_extend_save_data_file_system(save_data_space_id: sys::FsSaveDataSpaceId, save_id: sys::u64_, data_size: sys::s64, journal_size: sys::s64) -> crate::Result<()> {
-    let res = unsafe { sys::fsExtendSaveDataFileSystem(save_data_space_id, save_id, data_size, journal_size) };
+
+/// Grows a save data file system.
+///
+/// Calls `fsExtendSaveDataFileSystem`.
+pub fn extend_save_data_file_system(
+    save_data_space_id: sys::FsSaveDataSpaceId,
+    save_id: sys::u64_,
+    data_size: sys::s64,
+    journal_size: sys::s64,
+) -> crate::Result<()> {
+    let res = unsafe {
+        sys::fsExtendSaveDataFileSystem(save_data_space_id, save_id, data_size, journal_size)
+    };
     crate::result::check(res)
 }
-pub fn fs_get_and_clear_error_info(out: &mut sys::FsFileSystemProxyErrorInfo) -> crate::Result<()> {
-    let res = unsafe { sys::fsGetAndClearErrorInfo(out) };
-    crate::result::check(res)
+
+/// Gets the and clear error info.
+///
+/// Calls `fsGetAndClearErrorInfo`.
+pub fn and_clear_error_info() -> crate::Result<sys::FsFileSystemProxyErrorInfo> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut out: sys::FsFileSystemProxyErrorInfo = unsafe { core::mem::zeroed() };
+    let res = unsafe { sys::fsGetAndClearErrorInfo(&mut out) };
+    crate::result::check(res)?;
+    Ok(out)
 }
-pub fn fs_get_and_clear_memory_report_info(out: &mut sys::FsMemoryReportInfo) -> crate::Result<()> {
-    let res = unsafe { sys::fsGetAndClearMemoryReportInfo(out) };
-    crate::result::check(res)
+
+/// Gets the and clear memory report info.
+///
+/// Calls `fsGetAndClearMemoryReportInfo`.
+pub fn and_clear_memory_report_info() -> crate::Result<sys::FsMemoryReportInfo> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut out: sys::FsMemoryReportInfo = unsafe { core::mem::zeroed() };
+    let res = unsafe { sys::fsGetAndClearMemoryReportInfo(&mut out) };
+    crate::result::check(res)?;
+    Ok(out)
 }
-pub fn fs_get_content_storage_info_index(out: &mut sys::s32) -> crate::Result<()> {
-    let res = unsafe { sys::fsGetContentStorageInfoIndex(out) };
-    crate::result::check(res)
+
+/// Gets the content storage info index.
+///
+/// Calls `fsGetContentStorageInfoIndex`.
+pub fn content_storage_info_index() -> crate::Result<i32> {
+    let mut out: sys::s32 = 0;
+    let res = unsafe { sys::fsGetContentStorageInfoIndex(&mut out) };
+    crate::result::check(res)?;
+    Ok(out)
 }
-pub fn fs_get_global_access_log_mode(out_mode: &mut sys::u32_) -> crate::Result<()> {
-    let res = unsafe { sys::fsGetGlobalAccessLogMode(out_mode) };
-    crate::result::check(res)
+
+/// Gets the global access log mode.
+///
+/// Calls `fsGetGlobalAccessLogMode`.
+pub fn global_access_log_mode() -> crate::Result<u32> {
+    let mut out_mode: sys::u32_ = 0;
+    let res = unsafe { sys::fsGetGlobalAccessLogMode(&mut out_mode) };
+    crate::result::check(res)?;
+    Ok(out_mode)
 }
-pub fn fs_get_program_id(out: &mut sys::u64_, path: &core::ffi::CStr, attr: sys::FsContentAttributes) -> crate::Result<()> {
-    let res = unsafe { sys::fsGetProgramId(out, path.as_ptr(), attr) };
-    crate::result::check(res)
+
+/// Gets the program id.
+///
+/// Calls `fsGetProgramId`.
+pub fn program_id(path: &core::ffi::CStr, attr: sys::FsContentAttributes) -> crate::Result<u64> {
+    let mut out: sys::u64_ = 0;
+    let res = unsafe { sys::fsGetProgramId(&mut out, path.as_ptr(), attr) };
+    crate::result::check(res)?;
+    Ok(out)
 }
-pub fn fs_get_program_index_for_access_log(out_program_index: &mut sys::u32_, out_program_count: &mut sys::u32_) -> crate::Result<()> {
-    let res = unsafe { sys::fsGetProgramIndexForAccessLog(out_program_index, out_program_count) };
-    crate::result::check(res)
+
+/// Only available on 7.0.0+.
+///
+/// Calls `fsGetProgramIndexForAccessLog`.
+pub fn program_index_for_access_log() -> crate::Result<(u32, u32)> {
+    let mut out_program_index: sys::u32_ = 0;
+    let mut out_program_count: sys::u32_ = 0;
+    let res = unsafe {
+        sys::fsGetProgramIndexForAccessLog(&mut out_program_index, &mut out_program_count)
+    };
+    crate::result::check(res)?;
+    Ok((out_program_index, out_program_count))
 }
 /// Gets the rights id and key generation for `path`.
-pub fn fs_get_rights_id_and_key_generation_by_path(
+pub fn rights_id_and_key_generation_by_path(
     path: &core::ffi::CStr,
     attr: sys::FsContentAttributes,
 ) -> crate::Result<(sys::FsRightsId, sys::u8_)> {
@@ -1020,46 +1241,74 @@ pub fn fs_get_rights_id_and_key_generation_by_path(
     Ok((rights_id, key_generation))
 }
 /// Gets the rights id for `path`.
-pub fn fs_get_rights_id_by_path(path: &core::ffi::CStr) -> crate::Result<sys::FsRightsId> {
+pub fn rights_id_by_path(path: &core::ffi::CStr) -> crate::Result<sys::FsRightsId> {
     let mut rights_id: sys::FsRightsId = unsafe { mem::zeroed() };
-    let res =
-        unsafe { sys::fsGetRightsIdByPath(path.as_ptr(), &mut rights_id) };
+    let res = unsafe { sys::fsGetRightsIdByPath(path.as_ptr(), &mut rights_id) };
     crate::result::check(res)?;
     Ok(rights_id)
 }
-pub fn fs_get_service_session() -> *mut sys::Service {
+
+/// Gets the Service object for the actual fsp-srv service session.
+///
+/// Calls `fsGetServiceSession`.
+pub fn service_session() -> *mut sys::Service {
     unsafe { sys::fsGetServiceSession() }
 }
 
-pub fn fs_exit() {
+/// Exit fsp-srv. Used automatically during app exit.
+///
+/// Calls `fsExit`.
+pub fn exit() {
     // SAFETY: libnx manages the global state.
     unsafe {
         sys::fsExit();
     }
 }
 
-pub fn fs_set_priority(prio: sys::FsPriority) {
+/// 5.0.0+ Configures the `FsPriority` of all filesystem commands issued within the current
+/// thread.
+///
+/// Calls `fsSetPriority`.
+pub fn set_priority(prio: sys::FsPriority) {
     // SAFETY: prio is passed through to libnx.
     unsafe {
         sys::fsSetPriority(prio);
     }
 }
 
-pub fn fs_initialize() -> crate::Result<()> {
+/// Initialize fsp-srv. Used automatically during app startup.
+///
+/// Calls `fsInitialize`.
+pub fn initialize() -> crate::Result<()> {
     let res = unsafe { sys::fsInitialize() };
     crate::result::check(res)
 }
-pub fn fs_is_ex_fat_supported(out: &mut bool) -> crate::Result<()> {
-    let res = unsafe { sys::fsIsExFatSupported(out) };
-    crate::result::check(res)
+
+/// Returns whether it is ex fat supported.
+///
+/// Calls `fsIsExFatSupported`.
+pub fn is_ex_fat_supported() -> crate::Result<bool> {
+    let mut out: bool = false;
+    let res = unsafe { sys::fsIsExFatSupported(&mut out) };
+    crate::result::check(res)?;
+    Ok(out)
 }
-pub fn fs_is_signed_system_partition_on_sd_card_valid(out: &mut bool) -> crate::Result<()> {
-    let res = unsafe { sys::fsIsSignedSystemPartitionOnSdCardValid(out) };
-    crate::result::check(res)
+
+/// Returns whether it is signed system partition on sd card valid.
+///
+/// Calls `fsIsSignedSystemPartitionOnSdCardValid`.
+pub fn is_signed_system_partition_on_sd_card_valid() -> crate::Result<bool> {
+    let mut out: bool = false;
+    let res = unsafe { sys::fsIsSignedSystemPartitionOnSdCardValid(&mut out) };
+    crate::result::check(res)?;
+    Ok(out)
 }
 impl FileSystem {
     /// Opens a BIS file system. Calls `fsOpenBisFileSystem`.
-    pub fn bis_file_system(partition_id: sys::FsBisPartitionId, string: &core::ffi::CStr) -> crate::Result<Self> {
+    pub fn bis_file_system(
+        partition_id: sys::FsBisPartitionId,
+        string: &core::ffi::CStr,
+    ) -> crate::Result<Self> {
         let mut raw: sys::FsFileSystem = unsafe { core::mem::zeroed() };
         let res = unsafe { sys::fsOpenBisFileSystem(&mut raw, partition_id, string.as_ptr()) };
         crate::result::check(res)?;
@@ -1077,7 +1326,9 @@ impl Storage {
 }
 impl FileSystem {
     /// Opens a content storage file system. Calls `fsOpenContentStorageFileSystem`.
-    pub fn content_storage_file_system(content_storage_id: sys::FsContentStorageId) -> crate::Result<Self> {
+    pub fn content_storage_file_system(
+        content_storage_id: sys::FsContentStorageId,
+    ) -> crate::Result<Self> {
         let mut raw: sys::FsFileSystem = unsafe { core::mem::zeroed() };
         let res = unsafe { sys::fsOpenContentStorageFileSystem(&mut raw, content_storage_id) };
         crate::result::check(res)?;
@@ -1086,7 +1337,9 @@ impl FileSystem {
 }
 impl FileSystem {
     /// Opens a custom storage file system. Calls `fsOpenCustomStorageFileSystem`.
-    pub fn custom_storage_file_system(custom_storage_id: sys::FsCustomStorageId) -> crate::Result<Self> {
+    pub fn custom_storage_file_system(
+        custom_storage_id: sys::FsCustomStorageId,
+    ) -> crate::Result<Self> {
         let mut raw: sys::FsFileSystem = unsafe { core::mem::zeroed() };
         let res = unsafe { sys::fsOpenCustomStorageFileSystem(&mut raw, custom_storage_id) };
         crate::result::check(res)?;
@@ -1113,7 +1366,10 @@ impl FileSystem {
 }
 impl Storage {
     /// Opens a data storage by data id. Calls `fsOpenDataStorageByDataId`.
-    pub fn data_storage_by_data_id(data_id: sys::u64_, storage_id: sys::NcmStorageId) -> crate::Result<Self> {
+    pub fn data_storage_by_data_id(
+        data_id: sys::u64_,
+        storage_id: sys::NcmStorageId,
+    ) -> crate::Result<Self> {
         let mut raw: sys::FsStorage = unsafe { core::mem::zeroed() };
         let res = unsafe { sys::fsOpenDataStorageByDataId(&mut raw, data_id, storage_id) };
         crate::result::check(res)?;
@@ -1131,16 +1387,26 @@ impl DeviceOperator {
 }
 impl FileSystem {
     /// Opens a file system with a content id and attributes. Calls `fsOpenFileSystemWithId`.
-    pub fn file_system_with_id(id: sys::u64_, fs_type: sys::FsFileSystemType, content_path: &core::ffi::CStr, attr: sys::FsContentAttributes) -> crate::Result<Self> {
+    pub fn file_system_with_id(
+        id: sys::u64_,
+        fs_type: sys::FsFileSystemType,
+        content_path: &core::ffi::CStr,
+        attr: sys::FsContentAttributes,
+    ) -> crate::Result<Self> {
         let mut raw: sys::FsFileSystem = unsafe { core::mem::zeroed() };
-        let res = unsafe { sys::fsOpenFileSystemWithId(&mut raw, id, fs_type, content_path.as_ptr(), attr) };
+        let res = unsafe {
+            sys::fsOpenFileSystemWithId(&mut raw, id, fs_type, content_path.as_ptr(), attr)
+        };
         crate::result::check(res)?;
         Ok(Self { raw })
     }
 }
 impl FileSystem {
     /// Opens a file system from a patch and content id. Calls `fsOpenFileSystemWithPatch`.
-    pub fn file_system_with_patch(id: sys::u64_, fs_type: sys::FsFileSystemType) -> crate::Result<Self> {
+    pub fn file_system_with_patch(
+        id: sys::u64_,
+        fs_type: sys::FsFileSystemType,
+    ) -> crate::Result<Self> {
         let mut raw: sys::FsFileSystem = unsafe { core::mem::zeroed() };
         let res = unsafe { sys::fsOpenFileSystemWithPatch(&mut raw, id, fs_type) };
         crate::result::check(res)?;
@@ -1149,7 +1415,10 @@ impl FileSystem {
 }
 impl FileSystem {
     /// Opens a game card file system. Calls `fsOpenGameCardFileSystem`.
-    pub fn game_card_file_system(handle: &sys::FsGameCardHandle, partition: sys::FsGameCardPartition) -> crate::Result<Self> {
+    pub fn game_card_file_system(
+        handle: &sys::FsGameCardHandle,
+        partition: sys::FsGameCardPartition,
+    ) -> crate::Result<Self> {
         let mut raw: sys::FsFileSystem = unsafe { core::mem::zeroed() };
         let res = unsafe { sys::fsOpenGameCardFileSystem(&mut raw, handle, partition) };
         crate::result::check(res)?;
@@ -1167,7 +1436,10 @@ impl FileSystem {
 }
 impl FileSystem {
     /// Opens a host file system at `path` with `flags`. Calls `fsOpenHostFileSystemWithOption`.
-    pub fn host_file_system_with_option(path: &core::ffi::CStr, flags: sys::u32_) -> crate::Result<Self> {
+    pub fn host_file_system_with_option(
+        path: &core::ffi::CStr,
+        flags: sys::u32_,
+    ) -> crate::Result<Self> {
         let mut raw: sys::FsFileSystem = unsafe { core::mem::zeroed() };
         let res = unsafe { sys::fsOpenHostFileSystemWithOption(&mut raw, path.as_ptr(), flags) };
         crate::result::check(res)?;
@@ -1176,7 +1448,9 @@ impl FileSystem {
 }
 impl FileSystem {
     /// Opens an image directory file system. Calls `fsOpenImageDirectoryFileSystem`.
-    pub fn image_directory_file_system(image_directory_id: sys::FsImageDirectoryId) -> crate::Result<Self> {
+    pub fn image_directory_file_system(
+        image_directory_id: sys::FsImageDirectoryId,
+    ) -> crate::Result<Self> {
         let mut raw: sys::FsFileSystem = unsafe { core::mem::zeroed() };
         let res = unsafe { sys::fsOpenImageDirectoryFileSystem(&mut raw, image_directory_id) };
         crate::result::check(res)?;
@@ -1185,16 +1459,23 @@ impl FileSystem {
 }
 impl FileSystem {
     /// Opens a read-only save data file system. Calls `fsOpenReadOnlySaveDataFileSystem`.
-    pub fn read_only_save_data_file_system(save_data_space_id: sys::FsSaveDataSpaceId, attr: &sys::FsSaveDataAttribute) -> crate::Result<Self> {
+    pub fn read_only_save_data_file_system(
+        save_data_space_id: sys::FsSaveDataSpaceId,
+        attr: &sys::FsSaveDataAttribute,
+    ) -> crate::Result<Self> {
         let mut raw: sys::FsFileSystem = unsafe { core::mem::zeroed() };
-        let res = unsafe { sys::fsOpenReadOnlySaveDataFileSystem(&mut raw, save_data_space_id, attr) };
+        let res =
+            unsafe { sys::fsOpenReadOnlySaveDataFileSystem(&mut raw, save_data_space_id, attr) };
         crate::result::check(res)?;
         Ok(Self { raw })
     }
 }
 impl FileSystem {
     /// Opens a save data file system. Calls `fsOpenSaveDataFileSystem`.
-    pub fn save_data_file_system(save_data_space_id: sys::FsSaveDataSpaceId, attr: &sys::FsSaveDataAttribute) -> crate::Result<Self> {
+    pub fn save_data_file_system(
+        save_data_space_id: sys::FsSaveDataSpaceId,
+        attr: &sys::FsSaveDataAttribute,
+    ) -> crate::Result<Self> {
         let mut raw: sys::FsFileSystem = unsafe { core::mem::zeroed() };
         let res = unsafe { sys::fsOpenSaveDataFileSystem(&mut raw, save_data_space_id, attr) };
         crate::result::check(res)?;
@@ -1203,16 +1484,23 @@ impl FileSystem {
 }
 impl FileSystem {
     /// Opens a save data file system by system save data id. Calls `fsOpenSaveDataFileSystemBySystemSaveDataId`.
-    pub fn save_data_file_system_by_system_save_data_id(save_data_space_id: sys::FsSaveDataSpaceId, attr: &sys::FsSaveDataAttribute) -> crate::Result<Self> {
+    pub fn save_data_file_system_by_system_save_data_id(
+        save_data_space_id: sys::FsSaveDataSpaceId,
+        attr: &sys::FsSaveDataAttribute,
+    ) -> crate::Result<Self> {
         let mut raw: sys::FsFileSystem = unsafe { core::mem::zeroed() };
-        let res = unsafe { sys::fsOpenSaveDataFileSystemBySystemSaveDataId(&mut raw, save_data_space_id, attr) };
+        let res = unsafe {
+            sys::fsOpenSaveDataFileSystemBySystemSaveDataId(&mut raw, save_data_space_id, attr)
+        };
         crate::result::check(res)?;
         Ok(Self { raw })
     }
 }
 impl SaveDataInfoReader {
     /// Opens a reader over save data info. Calls `fsOpenSaveDataInfoReader`.
-    pub fn save_data_info_reader(save_data_space_id: sys::FsSaveDataSpaceId) -> crate::Result<Self> {
+    pub fn save_data_info_reader(
+        save_data_space_id: sys::FsSaveDataSpaceId,
+    ) -> crate::Result<Self> {
         let mut raw: sys::FsSaveDataInfoReader = unsafe { core::mem::zeroed() };
         let res = unsafe { sys::fsOpenSaveDataInfoReader(&mut raw, save_data_space_id) };
         crate::result::check(res)?;
@@ -1221,9 +1509,14 @@ impl SaveDataInfoReader {
 }
 impl SaveDataInfoReader {
     /// Opens a save data info reader with a filter. Calls `fsOpenSaveDataInfoReaderWithFilter`.
-    pub fn save_data_info_reader_with_filter(save_data_space_id: sys::FsSaveDataSpaceId, save_data_filter: &sys::FsSaveDataFilter) -> crate::Result<Self> {
+    pub fn save_data_info_reader_with_filter(
+        save_data_space_id: sys::FsSaveDataSpaceId,
+        save_data_filter: &sys::FsSaveDataFilter,
+    ) -> crate::Result<Self> {
         let mut raw: sys::FsSaveDataInfoReader = unsafe { core::mem::zeroed() };
-        let res = unsafe { sys::fsOpenSaveDataInfoReaderWithFilter(&mut raw, save_data_space_id, save_data_filter) };
+        let res = unsafe {
+            sys::fsOpenSaveDataInfoReaderWithFilter(&mut raw, save_data_space_id, save_data_filter)
+        };
         crate::result::check(res)?;
         Ok(Self { raw })
     }
@@ -1248,7 +1541,10 @@ impl FileSystem {
 }
 impl FileSystem {
     /// Opens the cache storage file system. Calls `fsOpen_CacheStorage`.
-    pub fn _cache_storage(application_id: sys::u64_, save_data_index: sys::u16_) -> crate::Result<Self> {
+    pub fn _cache_storage(
+        application_id: sys::u64_,
+        save_data_index: sys::u16_,
+    ) -> crate::Result<Self> {
         let mut raw: sys::FsFileSystem = unsafe { core::mem::zeroed() };
         let res = unsafe { sys::fsOpen_CacheStorage(&mut raw, application_id, save_data_index) };
         crate::result::check(res)?;
@@ -1275,7 +1571,10 @@ impl FileSystem {
 }
 impl FileSystem {
     /// Opens a read-only save data file system for a user. Calls `fsOpen_SaveDataReadOnly`.
-    pub fn _save_data_read_only(application_id: sys::u64_, uid: sys::AccountUid) -> crate::Result<Self> {
+    pub fn _save_data_read_only(
+        application_id: sys::u64_,
+        uid: sys::AccountUid,
+    ) -> crate::Result<Self> {
         let mut raw: sys::FsFileSystem = unsafe { core::mem::zeroed() };
         let res = unsafe { sys::fsOpen_SaveDataReadOnly(&mut raw, application_id, uid) };
         crate::result::check(res)?;
@@ -1293,9 +1592,15 @@ impl FileSystem {
 }
 impl FileSystem {
     /// Opens a system save data file system. Calls `fsOpen_SystemSaveData`.
-    pub fn _system_save_data(save_data_space_id: sys::FsSaveDataSpaceId, system_save_data_id: sys::u64_, uid: sys::AccountUid) -> crate::Result<Self> {
+    pub fn _system_save_data(
+        save_data_space_id: sys::FsSaveDataSpaceId,
+        system_save_data_id: sys::u64_,
+        uid: sys::AccountUid,
+    ) -> crate::Result<Self> {
         let mut raw: sys::FsFileSystem = unsafe { core::mem::zeroed() };
-        let res = unsafe { sys::fsOpen_SystemSaveData(&mut raw, save_data_space_id, system_save_data_id, uid) };
+        let res = unsafe {
+            sys::fsOpen_SystemSaveData(&mut raw, save_data_space_id, system_save_data_id, uid)
+        };
         crate::result::check(res)?;
         Ok(Self { raw })
     }
@@ -1309,12 +1614,16 @@ impl FileSystem {
         Ok(Self { raw })
     }
 }
-pub fn fs_output_access_log_to_sd_card(log: &core::ffi::CStr, size: usize) -> crate::Result<()> {
+
+/// Appends text to the file access log on the SD card.
+///
+/// Calls `fsOutputAccessLogToSdCard`.
+pub fn output_access_log_to_sd_card(log: &core::ffi::CStr, size: usize) -> crate::Result<()> {
     let res = unsafe { sys::fsOutputAccessLogToSdCard(log.as_ptr(), size) };
     crate::result::check(res)
 }
 /// Reads save data filesystem extra data into `buf`.
-pub fn fs_read_save_data_file_system_extra_data(
+pub fn read_save_data_file_system_extra_data(
     buf: &mut [u8],
     save_id: sys::u64_,
 ) -> crate::Result<()> {
@@ -1324,7 +1633,7 @@ pub fn fs_read_save_data_file_system_extra_data(
     crate::result::check(res)
 }
 /// Reads save data filesystem extra data by space id into `buf`.
-pub fn fs_read_save_data_file_system_extra_data_by_save_data_space_id(
+pub fn read_save_data_file_system_extra_data_by_save_data_space_id(
     buf: &mut [u8],
     save_data_space_id: sys::FsSaveDataSpaceId,
     save_id: sys::u64_,
@@ -1339,12 +1648,16 @@ pub fn fs_read_save_data_file_system_extra_data_by_save_data_space_id(
     };
     crate::result::check(res)
 }
-pub fn fs_set_global_access_log_mode(mode: sys::u32_) -> crate::Result<()> {
+
+/// Sets the global access log mode.
+///
+/// Calls `fsSetGlobalAccessLogMode`.
+pub fn set_global_access_log_mode(mode: sys::u32_) -> crate::Result<()> {
     let res = unsafe { sys::fsSetGlobalAccessLogMode(mode) };
     crate::result::check(res)
 }
 /// Writes save data filesystem extra data from `buf`.
-pub fn fs_write_save_data_file_system_extra_data(
+pub fn write_save_data_file_system_extra_data(
     buf: &[u8],
     save_data_space_id: sys::FsSaveDataSpaceId,
     save_id: sys::u64_,
@@ -1359,23 +1672,86 @@ pub fn fs_write_save_data_file_system_extra_data(
     };
     crate::result::check(res)
 }
-pub fn fs_create_save_data_file_system(attr: &sys::FsSaveDataAttribute, creation_info: &sys::FsSaveDataCreationInfo, meta: &sys::FsSaveDataMetaInfo) -> crate::Result<()> {
+
+/// Creates the save data file system.
+///
+/// Calls `fsCreateSaveDataFileSystem`.
+pub fn create_save_data_file_system(
+    attr: &sys::FsSaveDataAttribute,
+    creation_info: &sys::FsSaveDataCreationInfo,
+    meta: &sys::FsSaveDataMetaInfo,
+) -> crate::Result<()> {
     let res = unsafe { sys::fsCreateSaveDataFileSystem(attr, creation_info, meta) };
     crate::result::check(res)
 }
-pub fn fs_create_save_data_file_system_by_system_save_data_id(attr: &sys::FsSaveDataAttribute, creation_info: &sys::FsSaveDataCreationInfo) -> crate::Result<()> {
+
+/// Calls libnx's `fsCreateSaveDataFileSystemBySystemSaveDataId`, which libnx does not
+/// document.
+pub fn create_save_data_file_system_by_system_save_data_id(
+    attr: &sys::FsSaveDataAttribute,
+    creation_info: &sys::FsSaveDataCreationInfo,
+) -> crate::Result<()> {
     let res = unsafe { sys::fsCreateSaveDataFileSystemBySystemSaveDataId(attr, creation_info) };
     crate::result::check(res)
 }
-pub fn fs_create_system_save_data(save_data_space_id: sys::FsSaveDataSpaceId, system_save_data_id: sys::u64_, size: sys::s64, journal_size: sys::s64, flags: sys::u32_) -> crate::Result<()> {
-    let res = unsafe { sys::fsCreate_SystemSaveData(save_data_space_id, system_save_data_id, size, journal_size, flags) };
+
+/// Creates the system save data.
+///
+/// Calls `fsCreate_SystemSaveData`.
+pub fn create_system_save_data(
+    save_data_space_id: sys::FsSaveDataSpaceId,
+    system_save_data_id: sys::u64_,
+    size: sys::s64,
+    journal_size: sys::s64,
+    flags: sys::u32_,
+) -> crate::Result<()> {
+    let res = unsafe {
+        sys::fsCreate_SystemSaveData(
+            save_data_space_id,
+            system_save_data_id,
+            size,
+            journal_size,
+            flags,
+        )
+    };
     crate::result::check(res)
 }
-pub fn fs_create_system_save_data_with_owner(save_data_space_id: sys::FsSaveDataSpaceId, system_save_data_id: sys::u64_, uid: sys::AccountUid, owner_id: sys::u64_, size: sys::s64, journal_size: sys::s64, flags: sys::u32_) -> crate::Result<()> {
-    let res = unsafe { sys::fsCreate_SystemSaveDataWithOwner(save_data_space_id, system_save_data_id, uid, owner_id, size, journal_size, flags) };
+
+/// Creates the system save data with owner.
+///
+/// Calls `fsCreate_SystemSaveDataWithOwner`.
+pub fn create_system_save_data_with_owner(
+    save_data_space_id: sys::FsSaveDataSpaceId,
+    system_save_data_id: sys::u64_,
+    uid: sys::AccountUid,
+    owner_id: sys::u64_,
+    size: sys::s64,
+    journal_size: sys::s64,
+    flags: sys::u32_,
+) -> crate::Result<()> {
+    let res = unsafe {
+        sys::fsCreate_SystemSaveDataWithOwner(
+            save_data_space_id,
+            system_save_data_id,
+            uid,
+            owner_id,
+            size,
+            journal_size,
+            flags,
+        )
+    };
     crate::result::check(res)
 }
-pub fn fs_create_temporary_storage(application_id: sys::u64_, owner_id: sys::u64_, size: sys::s64, flags: sys::u32_) -> crate::Result<()> {
+
+/// Creates the temporary storage.
+///
+/// Calls `fsCreate_TemporaryStorage`.
+pub fn create_temporary_storage(
+    application_id: sys::u64_,
+    owner_id: sys::u64_,
+    size: sys::s64,
+    flags: sys::u32_,
+) -> crate::Result<()> {
     let res = unsafe { sys::fsCreate_TemporaryStorage(application_id, owner_id, size, flags) };
     crate::result::check(res)
 }

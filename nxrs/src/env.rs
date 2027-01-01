@@ -123,8 +123,13 @@ pub fn exit_func() -> sys::LoaderReturnFn {
 }
 
 /// Sets the loader return function that is called on program exit.
-pub fn set_exit_func(func: sys::LoaderReturnFn) {
-    // SAFETY: the function only stores the pointer value.
+///
+/// # Safety
+///
+/// libnx jumps to `func` after the program has shut down. It must be safe to
+/// call at that point and must never return.
+pub unsafe fn set_exit_func(func: sys::LoaderReturnFn) {
+    // SAFETY: the caller promises that `func` can be called on exit.
     unsafe { sys::envSetExitFuncPtr(func) }
 }
 

@@ -48,7 +48,6 @@ pub fn show_user_selector(
     settings: &sys::PselUserSelectionSettings,
 ) -> crate::Result<sys::AccountUid> {
     let mut out: sys::AccountUid = unsafe { mem::zeroed() };
-    // on success.
     let res = unsafe { sys::pselShowUserSelector(&mut out, settings) };
     crate::result::check(res)?;
     Ok(out)
@@ -61,10 +60,7 @@ pub fn show_user_selector_for_launcher(
     application_id: u64,
 ) -> crate::Result<sys::AccountUid> {
     let mut out: sys::AccountUid = unsafe { mem::zeroed() };
-    // is a plain value.
-    let res = unsafe {
-        sys::pselShowUserSelectorForLauncher(&mut out, settings, application_id)
-    };
+    let res = unsafe { sys::pselShowUserSelectorForLauncher(&mut out, settings, application_id) };
     crate::result::check(res)?;
     Ok(out)
 }
@@ -76,10 +72,7 @@ pub fn show_user_selector_for_system(
     settings_system: &sys::PselUserSelectionSettingsForSystemService,
 ) -> crate::Result<sys::AccountUid> {
     let mut out: sys::AccountUid = unsafe { mem::zeroed() };
-    // it on success.
-    let res = unsafe {
-        sys::pselShowUserSelectorForSystem(&mut out, settings, settings_system)
-    };
+    let res = unsafe { sys::pselShowUserSelectorForSystem(&mut out, settings, settings_system) };
     crate::result::check(res)?;
     Ok(out)
 }
@@ -103,7 +96,6 @@ impl PselUi {
 
     /// Adds `user_id` to the user list.
     pub fn add_user(&mut self, user_id: sys::AccountUid) {
-        // is a plain value.
         unsafe { sys::pselUiAddUser(&mut self.raw, user_id) }
     }
 
@@ -134,7 +126,6 @@ impl PselUi {
     /// are no longer valid after the applet returns.
     pub fn show(mut self) -> crate::Result<sys::AccountUid> {
         let mut out: sys::AccountUid = unsafe { mem::zeroed() };
-        // writable.
         let res = unsafe { sys::pselUiShow(&mut self.raw, &mut out) };
         crate::result::check(res)?;
         Ok(out)

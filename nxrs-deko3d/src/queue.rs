@@ -1,10 +1,10 @@
 //! GPU queue wrapper.
 
-use crate::cmdbuf::CmdList;
-use crate::memory::MemBlockInner;
+use crate::cmdbuf::{CmdList, Submission};
 use crate::device::{Device, DeviceInner, Fence};
 use crate::error::{Error, Result};
 use crate::flags::define_flags;
+use crate::memory::MemBlockInner;
 use crate::swapchain::Swapchain;
 use alloc::rc::Rc;
 use alloc::vec::Vec;
@@ -64,10 +64,38 @@ impl QueueConfig {
 ///
 /// `Drop` waits for the queue to become idle and destroys it.
 pub struct Queue {
+    inner: Rc<QueueInner>,
+    in_flight: Vec<InFlight>,
+}
+
+pub(crate) struct QueueInner {
     raw: sys::DkQueue,
-    memory: Vec<Rc<MemBlockInner>>,
-    fences: Vec<Fence>,
-    _device: Rc<DeviceInner>,
+    device: Rc<DeviceInner>,
+}
+
+impl QueueInner {
+    pub(crate) fn flush(&self) {
+        // SAFETY: this value owns the queue.
+        unsafe { sys::dkQueueFlush(self.raw) };
+    }
+}
+
+impl Drop for QueueInner {
+    fn drop(&mut self) {
+        // SAFETY: this value owns the queue. Waiting first makes sure that
+        // the GPU no longer uses its memory.
+        unsafe {
+            sys::dkQueueWaitIdle(self.raw);
+            sys::dkQueueDestroy(self.raw);
+        }
+    }
+}
+
+/// Submitted work and everything the GPU needs until it is done.
+struct InFlight {
+    submission: Rc<Submission>,
+    _memory: Vec<Rc<MemBlockInner>>,
+    _fences: Vec<Fence>,
 }
 
 impl Queue {
@@ -95,74 +123,91 @@ impl Queue {
             return Err(Error::CreationFailed);
         }
         Ok(Self {
-            raw,
-            memory: Vec::new(),
-            fences: Vec::new(),
-            _device: device.keepalive(),
+            inner: Rc::new(QueueInner {
+                raw,
+                device: device.keepalive(),
+            }),
+            in_flight: Vec::new(),
         })
     }
 
     /// Returns whether the queue is in an error state.
     pub fn is_in_error_state(&self) -> bool {
-        unsafe { sys::dkQueueIsInErrorState(self.raw) }
+        unsafe { sys::dkQueueIsInErrorState(self.inner.raw) }
     }
 
     /// Submits a command list.
     ///
-    /// The list's memory and fences are kept alive by this queue until it
-    /// becomes idle, so the command buffer need not outlive submission.
+    /// The queue keeps the memory, shaders and fences of the list alive until
+    /// the GPU has finished it.
     pub fn submit_commands(&mut self, commands: CmdList<'_>) {
-        let handle = commands.handle();
-        self.memory.extend(commands.memory);
-        self.fences.extend(commands.fences);
-        // record.
-        unsafe { sys::dkQueueSubmitCommands(self.raw, handle) };
+        self.in_flight.retain(|work| !work.submission.is_done());
+        // SAFETY: the list and every list it calls are alive for this call,
+        // which is when deko3d reads them.
+        unsafe { sys::dkQueueSubmitCommands(self.inner.raw, commands.handle()) };
+        let fence = Fence::new();
+        self.signal_fence(&fence, false);
+        let submission = Rc::new(Submission::new(Rc::downgrade(&self.inner), fence));
+        for buffer in &commands.buffers {
+            buffer.track(&submission);
+        }
+        self.in_flight.push(InFlight {
+            submission,
+            _memory: commands.memory,
+            _fences: commands.fences,
+        });
     }
 
     /// Makes the GPU wait for a fence.
     pub fn wait_fence(&mut self, fence: &Fence) {
         // SAFETY: the fence has a stable address and is valid for the call.
-        unsafe { sys::dkQueueWaitFence(self.raw, fence.raw_ptr()) };
+        unsafe { sys::dkQueueWaitFence(self.inner.raw, fence.raw_ptr()) };
     }
 
     /// Makes the GPU signal a fence.
     pub fn signal_fence(&mut self, fence: &Fence, flush: bool) {
         // SAFETY: the fence has a stable address and is valid for the call.
-        unsafe { sys::dkQueueSignalFence(self.raw, fence.raw_ptr(), flush) };
+        unsafe {
+            sys::dkQueueSignalFence(self.inner.raw, fence.signal_ptr(&self.inner.device), flush)
+        };
     }
 
     /// Flushes pending work to the GPU.
     pub fn flush(&mut self) {
-        unsafe { sys::dkQueueFlush(self.raw) };
+        unsafe { sys::dkQueueFlush(self.inner.raw) };
     }
 
     /// Waits for all queued work to finish.
     pub fn wait_idle(&mut self) {
-        unsafe { sys::dkQueueWaitIdle(self.raw) };
-        self.memory.clear();
-        self.fences.clear();
+        unsafe { sys::dkQueueWaitIdle(self.inner.raw) };
+        self.in_flight.clear();
     }
 
-    /// Acquires the next image from a swapchain.
+    /// Acquires the next image from a swapchain and returns its slot.
     pub fn acquire_image(&mut self, swapchain: &Swapchain) -> i32 {
         // SAFETY: both objects are live for the call.
-        unsafe { sys::dkQueueAcquireImage(self.raw, swapchain.raw()) }
+        unsafe { sys::dkQueueAcquireImage(self.inner.raw, swapchain.raw()) }
     }
 
     /// Presents an image slot of a swapchain.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the swapchain has no image `slot`.
     pub fn present_image(&mut self, swapchain: &Swapchain, slot: i32) {
+        assert!(
+            usize::try_from(slot).is_ok_and(|slot| slot < swapchain.image_count()),
+            "image slot is out of range"
+        );
         // SAFETY: both objects are live for the call.
-        unsafe { sys::dkQueuePresentImage(self.raw, swapchain.raw(), slot) };
+        unsafe { sys::dkQueuePresentImage(self.inner.raw, swapchain.raw(), slot) };
     }
 }
 
 impl Drop for Queue {
     fn drop(&mut self) {
-        // Wait for the queue so that in-flight work does not use resources
-        // that the application destroys after this queue.
-        unsafe {
-            sys::dkQueueWaitIdle(self.raw);
-            sys::dkQueueDestroy(self.raw);
-        }
+        // The fields drop after this, so the GPU is idle before the queue
+        // lets go of the resources in `in_flight`.
+        self.wait_idle();
     }
 }

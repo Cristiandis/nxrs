@@ -25,12 +25,18 @@ pub struct Jit {
 }
 
 impl Jit {
-    /// Allocates `size` bytes of JIT memory.
+    /// Allocates `size` zeroed bytes of JIT memory.
     pub fn new(size: usize) -> crate::Result<Self> {
         let mut raw: sys::Jit = unsafe { mem::zeroed() };
         let res = unsafe { sys::jitCreate(&mut raw, size) };
         crate::result::check(res)?;
-        Ok(Self { raw })
+        let mut jit = Self { raw };
+        // libnx does not clear the memory, and safe code must not read bytes
+        // that were never written.
+        let (address, size) = jit.writable_address()?;
+        // SAFETY: the memory is writable for `size` bytes.
+        unsafe { address.write_bytes(0, size) };
+        Ok(jit)
     }
 
     /// Returns the allocation size in bytes.
@@ -43,14 +49,19 @@ impl Jit {
     /// Calls `jitTransitionToWritable` when the memory is executable,
     /// then libnx's `jitGetRwAddr`.
     pub fn as_writable(&mut self) -> crate::Result<&mut [u8]> {
+        let (address, size) = self.writable_address()?;
+        // SAFETY: `new` initialized all `size` bytes, and the slice borrows
+        // this value, so the memory stays writable while it is in use.
+        Ok(unsafe { core::slice::from_raw_parts_mut(address, size) })
+    }
+
+    fn writable_address(&mut self) -> crate::Result<(*mut u8, usize)> {
         if self.raw.is_executable {
             let res = unsafe { sys::jitTransitionToWritable(&mut self.raw) };
             crate::result::check(res)?;
         }
-        // returns its writable base address.
         let ptr = unsafe { sys::nxrs_inline_jitGetRwAddr(&mut self.raw) } as *mut u8;
-        // SAFETY: libnx owns `self.raw.size` writable bytes at `ptr`.
-        Ok(unsafe { core::slice::from_raw_parts_mut(ptr, self.raw.size) })
+        Ok((ptr, self.raw.size))
     }
 
     /// Makes the allocation executable and returns its address.
@@ -62,7 +73,6 @@ impl Jit {
             let res = unsafe { sys::jitTransitionToExecutable(&mut self.raw) };
             crate::result::check(res)?;
         }
-        // returns its executable base address.
         let addr = unsafe { sys::nxrs_inline_jitGetRxAddr(&mut self.raw) } as usize;
         Ok(addr)
     }

@@ -17,8 +17,8 @@
 //! # let _ = (style, count);
 //! ```
 
-use core::mem;
 use crate::guard::Guard;
+use core::mem;
 use nxrs_sys as sys;
 
 static HIDSYS_OPEN: Guard = Guard::new();
@@ -33,8 +33,7 @@ impl HidSys {
     ///
     /// Returns `None` when another [`HidSys`] guard is already alive.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !HIDSYS_OPEN.acquire()
-        {
+        if !HIDSYS_OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `hidsys` guard.
@@ -135,9 +134,8 @@ impl HidSys {
     ) -> crate::Result<usize> {
         let count = out.len().min(i32::MAX as usize) as sys::s32;
         let mut total: sys::s32 = 0;
-        let res = unsafe {
-            sys::hidsysGetUniquePadsFromNpad(id.0, out.as_mut_ptr(), count, &mut total)
-        };
+        let res =
+            unsafe { sys::hidsysGetUniquePadsFromNpad(id.0, out.as_mut_ptr(), count, &mut total) };
         crate::result::check(res)?;
         Ok(total.max(0) as usize)
     }
@@ -219,7 +217,10 @@ impl HidSys {
     }
 
     /// Disconnects the unique pad.
-    pub fn disconnect_unique_pad(&self, unique_pad_id: sys::HidsysUniquePadId) -> crate::Result<()> {
+    pub fn disconnect_unique_pad(
+        &self,
+        unique_pad_id: sys::HidsysUniquePadId,
+    ) -> crate::Result<()> {
         let res = unsafe { sys::hidsysDisconnectUniquePad(unique_pad_id) };
         crate::result::check(res)
     }
@@ -329,9 +330,8 @@ impl HidSys {
         unique_pad_id: sys::HidsysUniquePadId,
     ) -> crate::Result<bool> {
         let mut out = false;
-        let res = unsafe {
-            sys::hidsysIsFirmwareUpdateNeededForNotification(unique_pad_id, &mut out)
-        };
+        let res =
+            unsafe { sys::hidsysIsFirmwareUpdateNeededForNotification(unique_pad_id, &mut out) };
         crate::result::check(res)?;
         Ok(out)
     }
@@ -573,10 +573,7 @@ impl Keyboard {
 ///     let _ = a;
 /// }
 /// ```
-pub fn keyboard_state_get_key(
-    state: &sys::HidKeyboardState,
-    key: sys::HidKeyboardKey,
-) -> bool {
+pub fn keyboard_state_get_key(state: &sys::HidKeyboardState, key: sys::HidKeyboardKey) -> bool {
     // SAFETY: `state` is a valid keyboard state and `key` is a key value.
     unsafe { sys::nxrs_inline_hidKeyboardStateGetKey(state, key) }
 }
@@ -729,7 +726,6 @@ impl Npad {
             (1..=2).contains(&out.len()),
             "six-axis handles need 1 or 2 entries"
         );
-        // errors from unsupported styles.
         let res = unsafe {
             sys::hidGetSixAxisSensorHandles(
                 out.as_mut_ptr(),
@@ -802,9 +798,7 @@ impl Npad {
     ) -> crate::Result<(f32, f32)> {
         let mut unk0 = 0.0;
         let mut unk1 = 0.0;
-        let res = unsafe {
-            sys::hidGetSixAxisSensorFusionParameters(handle, &mut unk0, &mut unk1)
-        };
+        let res = unsafe { sys::hidGetSixAxisSensorFusionParameters(handle, &mut unk0, &mut unk1) };
         crate::result::check(res)?;
         Ok((unk0, unk1))
     }
@@ -849,10 +843,7 @@ impl Npad {
     }
 
     /// Returns `true` when the six-axis sensor is at rest.
-    pub fn is_six_axis_at_rest(
-        &self,
-        handle: sys::HidSixAxisSensorHandle,
-    ) -> crate::Result<bool> {
+    pub fn is_six_axis_at_rest(&self, handle: sys::HidSixAxisSensorHandle) -> crate::Result<bool> {
         let mut out = false;
         let res = unsafe { sys::hidIsSixAxisSensorAtRest(handle, &mut out) };
         crate::result::check(res)?;
@@ -865,9 +856,7 @@ impl Npad {
         handle: sys::HidSixAxisSensorHandle,
     ) -> crate::Result<bool> {
         let mut out = false;
-        let res = unsafe {
-            sys::hidIsFirmwareUpdateAvailableForSixAxisSensor(handle, &mut out)
-        };
+        let res = unsafe { sys::hidIsFirmwareUpdateAvailableForSixAxisSensor(handle, &mut out) };
         crate::result::check(res)?;
         Ok(out)
     }
@@ -964,10 +953,7 @@ impl Npad {
         // SAFETY: `NpadId` is `#[repr(transparent)]` around the libnx id and
         // `ids` is readable for its length.
         let res = unsafe {
-            sys::hidSetSupportedNpadIdType(
-                ids.as_ptr().cast::<sys::HidNpadIdType>(),
-                ids.len(),
-            )
+            sys::hidSetSupportedNpadIdType(ids.as_ptr().cast::<sys::HidNpadIdType>(), ids.len())
         };
         crate::result::check(res)
     }
@@ -1052,9 +1038,7 @@ impl Npad {
     }
 
     /// Returns the handheld activation mode.
-    pub fn handheld_activation_mode(
-        &self,
-    ) -> crate::Result<sys::HidNpadHandheldActivationMode> {
+    pub fn handheld_activation_mode(&self) -> crate::Result<sys::HidNpadHandheldActivationMode> {
         let mut out: sys::HidNpadHandheldActivationMode = 0;
         let res = unsafe { sys::hidGetNpadHandheldActivationMode(&mut out) };
         crate::result::check(res)?;
@@ -1130,7 +1114,6 @@ impl Npad {
             (1..=2).contains(&out.len()),
             "vibration handles need 1 or 2 entries"
         );
-        // unsupported styles as an error.
         let res = unsafe {
             sys::hidInitializeVibrationDevices(
                 out.as_mut_ptr(),
@@ -1198,7 +1181,11 @@ impl Npad {
         handles: &[sys::HidVibrationDeviceHandle],
         values: &[sys::HidVibrationValue],
     ) -> crate::Result<()> {
-        assert_eq!(handles.len(), values.len(), "handle and value counts differ");
+        assert_eq!(
+            handles.len(),
+            values.len(),
+            "handle and value counts differ"
+        );
         assert!(
             handles.len() <= i32::MAX as usize,
             "vibration entry count is too large"
@@ -1206,7 +1193,11 @@ impl Npad {
         // SAFETY: both slices are readable for their lengths and the count is
         // passed to libnx.
         let res = unsafe {
-            sys::hidSendVibrationValues(handles.as_ptr(), values.as_ptr(), handles.len() as sys::s32)
+            sys::hidSendVibrationValues(
+                handles.as_ptr(),
+                values.as_ptr(),
+                handles.len() as sys::s32,
+            )
         };
         crate::result::check(res)
     }
@@ -1255,225 +1246,635 @@ impl Npad {
         Ok(out)
     }
 }
-pub fn hid_acquire_npad_style_set_update_event_handle(id: sys::HidNpadIdType, out_event: &mut sys::Event, autoclear: bool) -> crate::Result<()> {
+
+/// Gets an Event which is signaled when the `hidGetNpadStyleSet` output is updated for the
+/// specified controller.
+///
+/// Calls `hidAcquireNpadStyleSetUpdateEventHandle`.
+pub fn acquire_npad_style_set_update_event_handle(
+    id: sys::HidNpadIdType,
+    out_event: &mut sys::Event,
+    autoclear: bool,
+) -> crate::Result<()> {
     let res = unsafe { sys::hidAcquireNpadStyleSetUpdateEventHandle(id, out_event, autoclear) };
     crate::result::check(res)
 }
-pub fn hid_acquire_palma_operation_complete_event(handle: sys::HidPalmaConnectionHandle, out_event: &mut sys::Event, autoclear: bool) -> crate::Result<()> {
-    let res = unsafe { sys::hidAcquirePalmaOperationCompleteEvent(handle, out_event, autoclear) };
-    crate::result::check(res)
+
+/// Gets an Event which is signaled when data is available with `hidGetPalmaOperationInfo`.
+///
+/// Only available on 5.0.0+.
+///
+/// Calls `hidAcquirePalmaOperationCompleteEvent`.
+pub fn acquire_palma_operation_complete_event(
+    handle: sys::HidPalmaConnectionHandle,
+    autoclear: bool,
+) -> crate::Result<crate::sync::Event> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+    let res =
+        unsafe { sys::hidAcquirePalmaOperationCompleteEvent(handle, &mut out_event, autoclear) };
+    crate::result::check(res)?;
+    // SAFETY: libnx filled in the event and this is its only owner.
+    Ok(unsafe { crate::sync::Event::from_raw(out_event) })
 }
-pub fn hid_cancel_write_palma_wave_entry(handle: sys::HidPalmaConnectionHandle) -> crate::Result<()> {
+
+/// Cancels the write palma wave entry.
+///
+/// Only available on 7.0.0+.
+///
+/// Calls `hidCancelWritePalmaWaveEntry`.
+pub fn cancel_write_palma_wave_entry(handle: sys::HidPalmaConnectionHandle) -> crate::Result<()> {
     let res = unsafe { sys::hidCancelWritePalmaWaveEntry(handle) };
     crate::result::check(res)
 }
-pub fn hid_enable_palma_boost_mode(flag: bool) -> crate::Result<()> {
+
+/// Enables the palma boost mode.
+///
+/// Only available on 5.1.0+. Uses cmd EnablePalmaBoostMode on 8.0.0+, otherwise cmd
+/// `SetPalmaBoostMode` is used.
+///
+/// Calls `hidEnablePalmaBoostMode`.
+pub fn enable_palma_boost_mode(flag: bool) -> crate::Result<()> {
     let res = unsafe { sys::hidEnablePalmaBoostMode(flag) };
     crate::result::check(res)
 }
-pub fn hid_enable_palma_step(handle: sys::HidPalmaConnectionHandle, flag: bool) -> crate::Result<()> {
+
+/// Enables the palma step.
+///
+/// Only available on 5.0.0+.
+///
+/// Calls `hidEnablePalmaStep`.
+pub fn enable_palma_step(handle: sys::HidPalmaConnectionHandle, flag: bool) -> crate::Result<()> {
     let res = unsafe { sys::hidEnablePalmaStep(handle, flag) };
     crate::result::check(res)
 }
-pub fn hid_exit() {
+
+/// Exit hid. Called automatically during app exit.
+///
+/// Calls `hidExit`.
+pub fn exit() {
     unsafe { sys::hidExit() };
 }
-pub fn hid_finalize_seven_six_axis_sensor() -> crate::Result<()> {
+
+/// Finalizes the SevenSixAxisSensor.
+///
+/// This must be called before `hidExit`.
+///
+/// Only available on 5.0.0+.
+///
+/// Calls `hidFinalizeSevenSixAxisSensor`.
+pub fn finalize_seven_six_axis_sensor() -> crate::Result<()> {
     let res = unsafe { sys::hidFinalizeSevenSixAxisSensor() };
     crate::result::check(res)
 }
-pub fn hid_get_capture_button_states(states: &mut sys::HidCaptureButtonState, count: usize) -> usize {
-    unsafe { sys::hidGetCaptureButtonStates(states, count) }
+
+/// Gets `HidCaptureButtonState`.
+///
+/// Capture button shmem must be activated with `hidsysActivateCaptureButton`.
+///
+/// Calls `hidGetCaptureButtonStates`.
+pub fn capture_button_states(states: &mut [sys::HidCaptureButtonState]) -> usize {
+    // SAFETY: the count passed to libnx is the length of the slice it is paired with.
+    unsafe { sys::hidGetCaptureButtonStates(states.as_mut_ptr(), states.len()) }
 }
-pub fn hid_get_gesture_states(states: &mut sys::HidGestureState, count: usize) -> usize {
-    unsafe { sys::hidGetGestureStates(states, count) }
+
+/// Gets `HidGestureState`.
+///
+/// Calls `hidGetGestureStates`.
+pub fn gesture_states(states: &mut [sys::HidGestureState]) -> usize {
+    // SAFETY: the count passed to libnx is the length of the slice it is paired with.
+    unsafe { sys::hidGetGestureStates(states.as_mut_ptr(), states.len()) }
 }
-pub fn hid_get_gyro_bias(out: &mut sys::UtilFloat3) -> crate::Result<()> {
-    let res = unsafe { sys::hidGetGyroBias(out) };
-    crate::result::check(res)
+
+/// Gets the gyro bias.
+///
+/// Only available when `hidInitializeSevenSixAxisSensor` was previously used.
+///
+/// Calls `hidGetGyroBias`.
+pub fn gyro_bias() -> crate::Result<sys::UtilFloat3> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut out: sys::UtilFloat3 = unsafe { core::mem::zeroed() };
+    let res = unsafe { sys::hidGetGyroBias(&mut out) };
+    crate::result::check(res)?;
+    Ok(out)
 }
-pub fn hid_get_home_button_states(states: &mut sys::HidHomeButtonState, count: usize) -> usize {
-    unsafe { sys::hidGetHomeButtonStates(states, count) }
+
+/// Gets `HidHomeButtonState`.
+///
+/// Home button shmem must be activated with `hidsysActivateHomeButton`.
+///
+/// Calls `hidGetHomeButtonStates`.
+pub fn home_button_states(states: &mut [sys::HidHomeButtonState]) -> usize {
+    // SAFETY: the count passed to libnx is the length of the slice it is paired with.
+    unsafe { sys::hidGetHomeButtonStates(states.as_mut_ptr(), states.len()) }
 }
-pub fn hid_get_npad_states_handheld_lark(id: sys::HidNpadIdType, states: &mut sys::HidNpadHandheldLarkState, count: usize) -> usize {
-    unsafe { sys::hidGetNpadStatesHandheldLark(id, states, count) }
+
+/// Gets `HidNpadHandheldLarkState`.
+///
+/// Calls `hidGetNpadStatesHandheldLark`.
+pub fn npad_states_handheld_lark(
+    id: sys::HidNpadIdType,
+    states: &mut [sys::HidNpadHandheldLarkState],
+) -> usize {
+    // SAFETY: the count passed to libnx is the length of the slice it is paired with.
+    unsafe { sys::hidGetNpadStatesHandheldLark(id, states.as_mut_ptr(), states.len()) }
 }
-pub fn hid_get_npad_states_lager(id: sys::HidNpadIdType, states: &mut sys::HidNpadLagerState, count: usize) -> usize {
-    unsafe { sys::hidGetNpadStatesLager(id, states, count) }
+
+/// Gets `HidNpadLagerState`.
+///
+/// Calls `hidGetNpadStatesLager`.
+pub fn npad_states_lager(id: sys::HidNpadIdType, states: &mut [sys::HidNpadLagerState]) -> usize {
+    // SAFETY: the count passed to libnx is the length of the slice it is paired with.
+    unsafe { sys::hidGetNpadStatesLager(id, states.as_mut_ptr(), states.len()) }
 }
-pub fn hid_get_npad_states_lark(id: sys::HidNpadIdType, states: &mut sys::HidNpadLarkState, count: usize) -> usize {
-    unsafe { sys::hidGetNpadStatesLark(id, states, count) }
+
+/// Gets `HidNpadLarkState`.
+///
+/// Calls `hidGetNpadStatesLark`.
+pub fn npad_states_lark(id: sys::HidNpadIdType, states: &mut [sys::HidNpadLarkState]) -> usize {
+    // SAFETY: the count passed to libnx is the length of the slice it is paired with.
+    unsafe { sys::hidGetNpadStatesLark(id, states.as_mut_ptr(), states.len()) }
 }
-pub fn hid_get_npad_states_lucia(id: sys::HidNpadIdType, states: &mut sys::HidNpadLuciaState, count: usize) -> usize {
-    unsafe { sys::hidGetNpadStatesLucia(id, states, count) }
+
+/// Gets `HidNpadLuciaState`.
+///
+/// Calls `hidGetNpadStatesLucia`.
+pub fn npad_states_lucia(id: sys::HidNpadIdType, states: &mut [sys::HidNpadLuciaState]) -> usize {
+    // SAFETY: the count passed to libnx is the length of the slice it is paired with.
+    unsafe { sys::hidGetNpadStatesLucia(id, states.as_mut_ptr(), states.len()) }
 }
-pub fn hid_get_npad_states_palma(id: sys::HidNpadIdType, states: &mut sys::HidNpadPalmaState, count: usize) -> usize {
-    unsafe { sys::hidGetNpadStatesPalma(id, states, count) }
+
+/// Gets `HidNpadPalmaState`.
+///
+/// Calls `hidGetNpadStatesPalma`.
+pub fn npad_states_palma(id: sys::HidNpadIdType, states: &mut [sys::HidNpadPalmaState]) -> usize {
+    // SAFETY: the count passed to libnx is the length of the slice it is paired with.
+    unsafe { sys::hidGetNpadStatesPalma(id, states.as_mut_ptr(), states.len()) }
 }
-pub fn hid_get_palma_bluetooth_address(handle: sys::HidPalmaConnectionHandle, out: &mut sys::BtdrvAddress) -> crate::Result<()> {
-    let res = unsafe { sys::hidGetPalmaBluetoothAddress(handle, out) };
-    crate::result::check(res)
+
+/// Gets the palma bluetooth address.
+///
+/// Only available on 8.0.0+.
+///
+/// Calls `hidGetPalmaBluetoothAddress`.
+pub fn palma_bluetooth_address(
+    handle: sys::HidPalmaConnectionHandle,
+) -> crate::Result<sys::BtdrvAddress> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut out: sys::BtdrvAddress = unsafe { core::mem::zeroed() };
+    let res = unsafe { sys::hidGetPalmaBluetoothAddress(handle, &mut out) };
+    crate::result::check(res)?;
+    Ok(out)
 }
-pub fn hid_get_palma_connection_handle(id: sys::HidNpadIdType, out: &mut sys::HidPalmaConnectionHandle) -> crate::Result<()> {
-    let res = unsafe { sys::hidGetPalmaConnectionHandle(id, out) };
-    crate::result::check(res)
+
+/// Gets the palma connection handle.
+///
+/// Only available on 5.0.0+.
+///
+/// Calls `hidGetPalmaConnectionHandle`.
+pub fn palma_connection_handle(
+    id: sys::HidNpadIdType,
+) -> crate::Result<sys::HidPalmaConnectionHandle> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut out: sys::HidPalmaConnectionHandle = unsafe { core::mem::zeroed() };
+    let res = unsafe { sys::hidGetPalmaConnectionHandle(id, &mut out) };
+    crate::result::check(res)?;
+    Ok(out)
 }
-pub fn hid_get_palma_data_base_identification_version(handle: sys::HidPalmaConnectionHandle) -> crate::Result<()> {
+
+/// Gets the palma data base identification version.
+///
+/// Only available on 5.0.0+.
+///
+/// Calls `hidGetPalmaDataBaseIdentificationVersion`.
+pub fn get_palma_data_base_identification_version(
+    handle: sys::HidPalmaConnectionHandle,
+) -> crate::Result<()> {
     let res = unsafe { sys::hidGetPalmaDataBaseIdentificationVersion(handle) };
     crate::result::check(res)
 }
-pub fn hid_get_palma_operation_info(handle: sys::HidPalmaConnectionHandle, out: &mut sys::HidPalmaOperationInfo) -> crate::Result<()> {
-    let res = unsafe { sys::hidGetPalmaOperationInfo(handle, out) };
-    crate::result::check(res)
+
+/// Gets `HidPalmaOperationInfo` for a completed operation.
+///
+/// This must be used at some point following using any of the other Palma cmds which trigger
+/// an Operation, once the Event from `hidAcquirePalmaOperationCompleteEvent` is signaled. Up
+/// to 4 Operations can be queued at once, the other cmds will throw an error once there's too
+/// many operations.
+///
+/// Only available on 5.0.0+.
+///
+/// Calls `hidGetPalmaOperationInfo`.
+pub fn palma_operation_info(
+    handle: sys::HidPalmaConnectionHandle,
+) -> crate::Result<sys::HidPalmaOperationInfo> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut out: sys::HidPalmaOperationInfo = unsafe { core::mem::zeroed() };
+    let res = unsafe { sys::hidGetPalmaOperationInfo(handle, &mut out) };
+    crate::result::check(res)?;
+    Ok(out)
 }
-pub fn hid_get_sensor_fusion_error(out: &mut f32) -> crate::Result<()> {
-    let res = unsafe { sys::hidGetSensorFusionError(out) };
-    crate::result::check(res)
+
+/// Gets the sensor fusion error.
+///
+/// Only available when `hidInitializeSevenSixAxisSensor` was previously used.
+///
+/// Calls `hidGetSensorFusionError`.
+pub fn sensor_fusion_error() -> crate::Result<f32> {
+    let mut out: f32 = 0.0;
+    let res = unsafe { sys::hidGetSensorFusionError(&mut out) };
+    crate::result::check(res)?;
+    Ok(out)
 }
-pub fn hid_get_service_session() -> *mut sys::Service {
+
+/// Gets the Service object for the actual hid service session.
+///
+/// Calls `hidGetServiceSession`.
+pub fn service_session() -> *mut sys::Service {
     unsafe { sys::hidGetServiceSession() }
 }
-pub fn hid_get_seven_six_axis_sensor_fusion_strength(strength: &mut f32) -> crate::Result<()> {
-    let res = unsafe { sys::hidGetSevenSixAxisSensorFusionStrength(strength) };
-    crate::result::check(res)
+
+/// Gets the SevenSixAxisSensor FusionStrength.
+///
+/// Only available on 5.0.0+.
+///
+/// Calls `hidGetSevenSixAxisSensorFusionStrength`.
+pub fn seven_six_axis_sensor_fusion_strength() -> crate::Result<f32> {
+    let mut strength: f32 = 0.0;
+    let res = unsafe { sys::hidGetSevenSixAxisSensorFusionStrength(&mut strength) };
+    crate::result::check(res)?;
+    Ok(strength)
 }
-pub fn hid_get_seven_six_axis_sensor_states(states: &mut sys::HidSevenSixAxisSensorState, count: usize, total_out: &mut usize) -> crate::Result<()> {
-    let res = unsafe { sys::hidGetSevenSixAxisSensorStates(states, count, total_out) };
-    crate::result::check(res)
+
+/// Gets the seven six axis sensor states.
+///
+/// Only available when `hidInitializeSevenSixAxisSensor` was previously used.
+///
+/// Calls `hidGetSevenSixAxisSensorStates`.
+pub fn seven_six_axis_sensor_states(
+    states: &mut [sys::HidSevenSixAxisSensorState],
+) -> crate::Result<usize> {
+    let mut total: usize = 0;
+    // SAFETY: the count passed to libnx is the length of the slice it is paired with.
+    let res = unsafe {
+        sys::hidGetSevenSixAxisSensorStates(states.as_mut_ptr(), states.len(), &mut total)
+    };
+    crate::result::check(res)?;
+    Ok(total as usize)
 }
-pub fn hid_get_sharedmem_addr() -> *mut core::ffi::c_void {
+
+/// Gets the address of the SharedMemory.
+///
+/// Calls `hidGetSharedmemAddr`.
+pub fn sharedmem_addr() -> *mut core::ffi::c_void {
     unsafe { sys::hidGetSharedmemAddr() }
 }
 
-pub fn hid_initialize_touch_screen() {
-    unsafe { sys::hidInitializeTouchScreen(); }
+/// Initialize TouchScreen. Must be called when TouchScreen is being used. Used automatically
+/// by `hidScanInput` when required.
+///
+/// Calls `hidInitializeTouchScreen`.
+pub fn initialize_touch_screen() {
+    unsafe {
+        sys::hidInitializeTouchScreen();
+    }
 }
-pub fn hid_get_sleep_button_states(states: &mut sys::HidSleepButtonState, count: usize) -> usize {
-    unsafe { sys::hidGetSleepButtonStates(states, count) }
+
+/// Gets `HidSleepButtonState`.
+///
+/// Sleep button shmem must be activated with `hidsysActivateSleepButton`.
+///
+/// Calls `hidGetSleepButtonStates`.
+pub fn sleep_button_states(states: &mut [sys::HidSleepButtonState]) -> usize {
+    // SAFETY: the count passed to libnx is the length of the slice it is paired with.
+    unsafe { sys::hidGetSleepButtonStates(states.as_mut_ptr(), states.len()) }
 }
-pub fn hid_initialize() -> crate::Result<()> {
+
+/// Initialize hid. Called automatically during app startup.
+///
+/// Calls `hidInitialize`.
+pub fn initialize() -> crate::Result<()> {
     let res = unsafe { sys::hidInitialize() };
     crate::result::check(res)
 }
-pub fn hid_initialize_gesture() {
+
+/// Initialize Gesture. Must be called when Gesture is being used.
+///
+/// Calls `hidInitializeGesture`.
+pub fn initialize_gesture() {
     unsafe { sys::hidInitializeGesture() };
 }
-pub fn hid_initialize_palma(handle: sys::HidPalmaConnectionHandle) -> crate::Result<()> {
+
+/// Initializes palma.
+///
+/// Only available on 5.0.0+.
+///
+/// Calls `hidInitializePalma`.
+pub fn initialize_palma(handle: sys::HidPalmaConnectionHandle) -> crate::Result<()> {
     let res = unsafe { sys::hidInitializePalma(handle) };
     crate::result::check(res)
 }
-pub fn hid_initialize_seven_six_axis_sensor() -> crate::Result<()> {
+
+/// Initializes the SevenSixAxisSensor.
+///
+/// Only available on 5.0.0+.
+///
+/// Calls `hidInitializeSevenSixAxisSensor`.
+pub fn initialize_seven_six_axis_sensor() -> crate::Result<()> {
     let res = unsafe { sys::hidInitializeSevenSixAxisSensor() };
     crate::result::check(res)
 }
-pub fn hid_is_seven_six_axis_sensor_at_rest(out: &mut bool) -> crate::Result<()> {
-    let res = unsafe { sys::hidIsSevenSixAxisSensorAtRest(out) };
-    crate::result::check(res)
+
+/// Returns whether it is seven six axis sensor at rest.
+///
+/// Only available when `hidInitializeSevenSixAxisSensor` was previously used.
+///
+/// Calls `hidIsSevenSixAxisSensorAtRest`.
+pub fn is_seven_six_axis_sensor_at_rest() -> crate::Result<bool> {
+    let mut out: bool = false;
+    let res = unsafe { sys::hidIsSevenSixAxisSensorAtRest(&mut out) };
+    crate::result::check(res)?;
+    Ok(out)
 }
-pub fn hid_pair_palma(handle: sys::HidPalmaConnectionHandle) -> crate::Result<()> {
+
+/// Pairs palma.
+///
+/// Only available on 5.1.0+.
+///
+/// Calls `hidPairPalma`.
+pub fn pair_palma(handle: sys::HidPalmaConnectionHandle) -> crate::Result<()> {
     let res = unsafe { sys::hidPairPalma(handle) };
     crate::result::check(res)
 }
-pub fn hid_play_palma_activity(handle: sys::HidPalmaConnectionHandle, val: sys::u16_) -> crate::Result<()> {
-    let res = unsafe { sys::hidPlayPalmaActivity(handle, val) };
+
+/// Plays palma activity.
+///
+/// Only available on 5.0.0+.
+///
+/// Calls `hidPlayPalmaActivity`.
+pub fn play_palma_activity(
+    handle: sys::HidPalmaConnectionHandle,
+    activity: sys::u16_,
+) -> crate::Result<()> {
+    let res = unsafe { sys::hidPlayPalmaActivity(handle, activity) };
     crate::result::check(res)
 }
-pub fn hid_read_palma_application_section(handle: sys::HidPalmaConnectionHandle, inval0: sys::s32, size: sys::u64_) -> crate::Result<()> {
-    let res = unsafe { sys::hidReadPalmaApplicationSection(handle, inval0, size) };
+
+/// Reads the palma application section.
+///
+/// Only available on 5.0.0+.
+///
+/// Calls `hidReadPalmaApplicationSection`.
+///
+/// libnx does not know what `unknown` means.
+pub fn read_palma_application_section(
+    handle: sys::HidPalmaConnectionHandle,
+    unknown: sys::s32,
+    size: sys::u64_,
+) -> crate::Result<()> {
+    let res = unsafe { sys::hidReadPalmaApplicationSection(handle, unknown, size) };
     crate::result::check(res)
 }
-pub fn hid_read_palma_play_log(handle: sys::HidPalmaConnectionHandle, unk: sys::u16_) -> crate::Result<()> {
-    let res = unsafe { sys::hidReadPalmaPlayLog(handle, unk) };
+
+/// Reads the palma play log.
+///
+/// Only available on 5.1.0+.
+///
+/// Calls `hidReadPalmaPlayLog`.
+///
+/// libnx does not know what `unknown` means.
+pub fn read_palma_play_log(
+    handle: sys::HidPalmaConnectionHandle,
+    unknown: sys::u16_,
+) -> crate::Result<()> {
+    let res = unsafe { sys::hidReadPalmaPlayLog(handle, unknown) };
     crate::result::check(res)
 }
-pub fn hid_read_palma_step(handle: sys::HidPalmaConnectionHandle) -> crate::Result<()> {
+
+/// Reads the palma step.
+///
+/// Only available on 5.0.0+.
+///
+/// Calls `hidReadPalmaStep`.
+pub fn read_palma_step(handle: sys::HidPalmaConnectionHandle) -> crate::Result<()> {
     let res = unsafe { sys::hidReadPalmaStep(handle) };
     crate::result::check(res)
 }
-pub fn hid_read_palma_unique_code(handle: sys::HidPalmaConnectionHandle) -> crate::Result<()> {
+
+/// Reads the palma unique code.
+///
+/// Only available on 5.0.0+.
+///
+/// Calls `hidReadPalmaUniqueCode`.
+pub fn read_palma_unique_code(handle: sys::HidPalmaConnectionHandle) -> crate::Result<()> {
     let res = unsafe { sys::hidReadPalmaUniqueCode(handle) };
     crate::result::check(res)
 }
-pub fn hid_reset_palma_play_log(handle: sys::HidPalmaConnectionHandle, unk: sys::u16_) -> crate::Result<()> {
-    let res = unsafe { sys::hidResetPalmaPlayLog(handle, unk) };
+
+/// Resets the palma play log.
+///
+/// Only available on 5.1.0+.
+///
+/// Calls `hidResetPalmaPlayLog`.
+///
+/// libnx does not know what `unknown` means.
+pub fn reset_palma_play_log(
+    handle: sys::HidPalmaConnectionHandle,
+    unknown: sys::u16_,
+) -> crate::Result<()> {
+    let res = unsafe { sys::hidResetPalmaPlayLog(handle, unknown) };
     crate::result::check(res)
 }
-pub fn hid_reset_palma_step(handle: sys::HidPalmaConnectionHandle) -> crate::Result<()> {
+
+/// Resets the palma step.
+///
+/// Only available on 5.0.0+.
+///
+/// Calls `hidResetPalmaStep`.
+pub fn reset_palma_step(handle: sys::HidPalmaConnectionHandle) -> crate::Result<()> {
     let res = unsafe { sys::hidResetPalmaStep(handle) };
     crate::result::check(res)
 }
-pub fn hid_reset_seven_six_axis_sensor_timestamp() -> crate::Result<()> {
+
+/// Resets the timestamp for the SevenSixAxisSensor.
+///
+/// Only available on 6.0.0+.
+///
+/// Calls `hidResetSevenSixAxisSensorTimestamp`.
+pub fn reset_seven_six_axis_sensor_timestamp() -> crate::Result<()> {
     let res = unsafe { sys::hidResetSevenSixAxisSensorTimestamp() };
     crate::result::check(res)
 }
-pub fn hid_send_keyboard_lock_key_event(events: sys::u32_) -> crate::Result<()> {
+
+/// Sends keyboard lock key event.
+///
+/// Only available on 6.0.0+.
+///
+/// Calls `hidSendKeyboardLockKeyEvent`.
+pub fn send_keyboard_lock_key_event(events: sys::u32_) -> crate::Result<()> {
     let res = unsafe { sys::hidSendKeyboardLockKeyEvent(events) };
     crate::result::check(res)
 }
-pub fn hid_set_disallowed_palma_connection(addrs: &sys::BtdrvAddress, count: sys::s32) -> crate::Result<()> {
-    let res = unsafe { sys::hidSetDisallowedPalmaConnection(addrs, count) };
+
+/// `SetDisallowedPalmaConnection`.
+///
+/// Only available on 8.0.0+.
+///
+/// Calls `hidSetDisallowedPalmaConnection`.
+pub fn set_disallowed_palma_connection(addrs: &[sys::BtdrvAddress]) -> crate::Result<()> {
+    // SAFETY: the count passed to libnx is the length of the slice it is paired with.
+    let res =
+        unsafe { sys::hidSetDisallowedPalmaConnection(addrs.as_ptr(), crate::slice_len(addrs)) };
     crate::result::check(res)
 }
-pub fn hid_set_is_palma_all_connectable(flag: bool) -> crate::Result<()> {
+
+/// Sets whether any Palma can connect.
+///
+/// Only available on 5.1.0+.
+///
+/// Calls `hidSetIsPalmaAllConnectable`.
+pub fn set_is_palma_all_connectable(flag: bool) -> crate::Result<()> {
     let res = unsafe { sys::hidSetIsPalmaAllConnectable(flag) };
     crate::result::check(res)
 }
-pub fn hid_set_is_palma_paired_connectable(flag: bool) -> crate::Result<()> {
+
+/// Sets whether paired Palma can connect.
+///
+/// Only available on 5.1.0+.
+///
+/// Calls `hidSetIsPalmaPairedConnectable`.
+pub fn set_is_palma_paired_connectable(flag: bool) -> crate::Result<()> {
     let res = unsafe { sys::hidSetIsPalmaPairedConnectable(flag) };
     crate::result::check(res)
 }
-pub fn hid_set_palma_data_base_identification_version(handle: sys::HidPalmaConnectionHandle, version: sys::s32) -> crate::Result<()> {
+
+/// `SetPalmaDataBaseIdentificationVersion`.
+///
+/// Only available on 5.0.0+.
+///
+/// Calls `hidSetPalmaDataBaseIdentificationVersion`.
+pub fn set_palma_data_base_identification_version(
+    handle: sys::HidPalmaConnectionHandle,
+    version: sys::s32,
+) -> crate::Result<()> {
     let res = unsafe { sys::hidSetPalmaDataBaseIdentificationVersion(handle, version) };
     crate::result::check(res)
 }
-pub fn hid_set_palma_fr_mode_type(handle: sys::HidPalmaConnectionHandle, type_: sys::HidPalmaFrModeType) -> crate::Result<()> {
+
+/// `SetPalmaFrModeType`.
+///
+/// Only available on 5.0.0+.
+///
+/// Calls `hidSetPalmaFrModeType`.
+pub fn set_palma_fr_mode_type(
+    handle: sys::HidPalmaConnectionHandle,
+    type_: sys::HidPalmaFrModeType,
+) -> crate::Result<()> {
     let res = unsafe { sys::hidSetPalmaFrModeType(handle, type_) };
     crate::result::check(res)
 }
-pub fn hid_set_palma_unique_code_invalid(handle: sys::HidPalmaConnectionHandle) -> crate::Result<()> {
+
+/// `SetPalmaUniqueCodeInvalid`.
+///
+/// Only available on 5.0.0+.
+///
+/// Calls `hidSetPalmaUniqueCodeInvalid`.
+pub fn set_palma_unique_code_invalid(handle: sys::HidPalmaConnectionHandle) -> crate::Result<()> {
     let res = unsafe { sys::hidSetPalmaUniqueCodeInvalid(handle) };
     crate::result::check(res)
 }
-pub fn hid_set_seven_six_axis_sensor_fusion_strength(strength: f32) -> crate::Result<()> {
+
+/// Sets the SevenSixAxisSensor FusionStrength.
+///
+/// Only available on 5.0.0+.
+///
+/// Calls `hidSetSevenSixAxisSensorFusionStrength`.
+pub fn set_seven_six_axis_sensor_fusion_strength(strength: f32) -> crate::Result<()> {
     let res = unsafe { sys::hidSetSevenSixAxisSensorFusionStrength(strength) };
     crate::result::check(res)
 }
-pub fn hid_start_seven_six_axis_sensor() -> crate::Result<()> {
+
+/// Starts the SevenSixAxisSensor.
+///
+/// Only available on 5.0.0+.
+///
+/// Calls `hidStartSevenSixAxisSensor`.
+pub fn start_seven_six_axis_sensor() -> crate::Result<()> {
     let res = unsafe { sys::hidStartSevenSixAxisSensor() };
     crate::result::check(res)
 }
-pub fn hid_stop_seven_six_axis_sensor() -> crate::Result<()> {
+
+/// Stops the SevenSixAxisSensor.
+///
+/// Only available on 5.0.0+.
+///
+/// Calls `hidStopSevenSixAxisSensor`.
+pub fn stop_seven_six_axis_sensor() -> crate::Result<()> {
     let res = unsafe { sys::hidStopSevenSixAxisSensor() };
     crate::result::check(res)
 }
-pub fn hid_suspend_palma_feature(handle: sys::HidPalmaConnectionHandle, features: sys::u32_) -> crate::Result<()> {
+
+/// Suspends palma feature.
+///
+/// Only available on 5.0.0+.
+///
+/// Calls `hidSuspendPalmaFeature`.
+pub fn suspend_palma_feature(
+    handle: sys::HidPalmaConnectionHandle,
+    features: sys::u32_,
+) -> crate::Result<()> {
     let res = unsafe { sys::hidSuspendPalmaFeature(handle, features) };
     crate::result::check(res)
 }
-pub fn hid_write_palma_activity_entry(handle: sys::HidPalmaConnectionHandle, unk: sys::u16_, entry: &sys::HidPalmaActivityEntry) -> crate::Result<()> {
-    let res = unsafe { sys::hidWritePalmaActivityEntry(handle, unk, entry) };
+
+/// Writes the palma activity entry.
+///
+/// Only available on 5.0.0+.
+///
+/// Calls `hidWritePalmaActivityEntry`.
+///
+/// libnx does not know what `unknown` means.
+pub fn write_palma_activity_entry(
+    handle: sys::HidPalmaConnectionHandle,
+    unknown: sys::u16_,
+    entry: &sys::HidPalmaActivityEntry,
+) -> crate::Result<()> {
+    let res = unsafe { sys::hidWritePalmaActivityEntry(handle, unknown, entry) };
     crate::result::check(res)
 }
-pub fn hid_write_palma_application_section(handle: sys::HidPalmaConnectionHandle, inval0: sys::s32, size: sys::u64_, buf: &sys::HidPalmaApplicationSectionAccessBuffer) -> crate::Result<()> {
-    let res = unsafe { sys::hidWritePalmaApplicationSection(handle, inval0, size, buf) };
+
+/// Writes the palma application section.
+///
+/// Only available on 5.0.0+.
+///
+/// Calls `hidWritePalmaApplicationSection`.
+///
+/// libnx does not know what `unknown` means.
+pub fn write_palma_application_section(
+    handle: sys::HidPalmaConnectionHandle,
+    unknown: sys::s32,
+    size: sys::u64_,
+    buf: &sys::HidPalmaApplicationSectionAccessBuffer,
+) -> crate::Result<()> {
+    let res = unsafe { sys::hidWritePalmaApplicationSection(handle, unknown, size, buf) };
     crate::result::check(res)
 }
 /// Writes a Palma RGB LED pattern entry.
 ///
 /// Calls `hidWritePalmaRgbLedPatternEntry`. libnx copies the input
 /// buffer while it builds the request.
-pub fn hid_write_palma_rgb_led_pattern_entry(
+///
+/// libnx does not know what `unknown` means.
+pub fn write_palma_rgb_led_pattern_entry(
     handle: sys::HidPalmaConnectionHandle,
-    unk: sys::u16_,
+    unknown: sys::u16_,
     buffer: &[u8],
 ) -> crate::Result<()> {
     let res = unsafe {
-        sys::hidWritePalmaRgbLedPatternEntry(handle, unk, buffer.as_ptr().cast(), buffer.len())
+        sys::hidWritePalmaRgbLedPatternEntry(handle, unknown, buffer.as_ptr().cast(), buffer.len())
     };
     crate::result::check(res)
 }
 /// Writes a Palma wave entry from a TransferMemory buffer.
-///
 ///
 /// # Safety
 ///
@@ -1483,317 +1884,1100 @@ pub fn hid_write_palma_rgb_led_pattern_entry(
 /// `buffer` must stay alive until `hidGetPalmaOperationInfo` reports
 /// completion, and the buffer must be the same TransferMemory for the whole
 /// operation or already registered as required by libnx.
-pub unsafe fn hid_write_palma_wave_entry(
+///
+/// libnx does not know what `unknown` means.
+pub unsafe fn write_palma_wave_entry(
     handle: sys::HidPalmaConnectionHandle,
     wave_set: sys::HidPalmaWaveSet,
-    unk: sys::u16_,
+    unknown: sys::u16_,
     buffer: *mut core::ffi::c_void,
     tmem_size: usize,
     size: usize,
 ) -> crate::Result<()> {
     // SAFETY: the caller guarantees the TransferMemory buffer, alignment,
     // size, and lifetime requirements.
-    let res = unsafe {
-        sys::hidWritePalmaWaveEntry(handle, wave_set, unk, buffer, tmem_size, size)
-    };
-    crate::result::check(res)
-}
-pub fn hidsys_acquire_capture_button_event_handle(out_event: &mut sys::Event, autoclear: bool) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysAcquireCaptureButtonEventHandle(out_event, autoclear) };
-    crate::result::check(res)
-}
-pub fn hidsys_acquire_home_button_event_handle(out_event: &mut sys::Event, autoclear: bool) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysAcquireHomeButtonEventHandle(out_event, autoclear) };
-    crate::result::check(res)
-}
-pub fn hidsys_acquire_joy_detach_on_bluetooth_off_event_handle(out_event: &mut sys::Event, autoclear: bool) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysAcquireJoyDetachOnBluetoothOffEventHandle(out_event, autoclear) };
-    crate::result::check(res)
-}
-pub fn hidsys_acquire_sleep_button_event_handle(out_event: &mut sys::Event, autoclear: bool) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysAcquireSleepButtonEventHandle(out_event, autoclear) };
-    crate::result::check(res)
-}
-pub fn hidsys_acquire_unique_pad_connection_event_handle(out_event: &mut sys::Event) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysAcquireUniquePadConnectionEventHandle(out_event) };
-    crate::result::check(res)
-}
-pub fn hidsys_delete_button_config(addr: sys::BtdrvAddress) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysDeleteButtonConfig(addr) };
-    crate::result::check(res)
-}
-pub fn hidsys_delete_button_config_embedded() -> crate::Result<()> {
-    let res = unsafe { sys::hidsysDeleteButtonConfigEmbedded() };
-    crate::result::check(res)
-}
-pub fn hidsys_delete_button_config_storage_embedded(index: sys::s32) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysDeleteButtonConfigStorageEmbedded(index) };
-    crate::result::check(res)
-}
-pub fn hidsys_delete_button_config_storage_full(index: sys::s32) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysDeleteButtonConfigStorageFull(index) };
-    crate::result::check(res)
-}
-pub fn hidsys_delete_button_config_storage_left(index: sys::s32) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysDeleteButtonConfigStorageLeft(index) };
-    crate::result::check(res)
-}
-pub fn hidsys_delete_button_config_storage_right(index: sys::s32) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysDeleteButtonConfigStorageRight(index) };
-    crate::result::check(res)
-}
-pub fn hidsys_get_button_config_embedded(config: &mut sys::HidsysButtonConfigEmbedded) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysGetButtonConfigEmbedded(config) };
-    crate::result::check(res)
-}
-pub fn hidsys_get_button_config_full(addr: sys::BtdrvAddress, config: &mut sys::HidsysButtonConfigFull) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysGetButtonConfigFull(addr, config) };
-    crate::result::check(res)
-}
-pub fn hidsys_get_button_config_left(addr: sys::BtdrvAddress, config: &mut sys::HidsysButtonConfigLeft) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysGetButtonConfigLeft(addr, config) };
-    crate::result::check(res)
-}
-pub fn hidsys_get_button_config_right(addr: sys::BtdrvAddress, config: &mut sys::HidsysButtonConfigRight) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysGetButtonConfigRight(addr, config) };
-    crate::result::check(res)
-}
-pub fn hidsys_get_button_config_storage_embedded(index: sys::s32, config: &mut sys::HidcfgButtonConfigEmbedded, name: &mut sys::HidcfgStorageName) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysGetButtonConfigStorageEmbedded(index, config, name) };
-    crate::result::check(res)
-}
-pub fn hidsys_get_button_config_storage_embedded_deprecated(index: sys::s32, config: &mut sys::HidcfgButtonConfigEmbedded) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysGetButtonConfigStorageEmbeddedDeprecated(index, config) };
-    crate::result::check(res)
-}
-pub fn hidsys_get_button_config_storage_full(index: sys::s32, config: &mut sys::HidcfgButtonConfigFull, name: &mut sys::HidcfgStorageName) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysGetButtonConfigStorageFull(index, config, name) };
-    crate::result::check(res)
-}
-pub fn hidsys_get_button_config_storage_full_deprecated(index: sys::s32, config: &mut sys::HidcfgButtonConfigFull) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysGetButtonConfigStorageFullDeprecated(index, config) };
-    crate::result::check(res)
-}
-pub fn hidsys_get_button_config_storage_left(index: sys::s32, config: &mut sys::HidcfgButtonConfigLeft, name: &mut sys::HidcfgStorageName) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysGetButtonConfigStorageLeft(index, config, name) };
-    crate::result::check(res)
-}
-pub fn hidsys_get_button_config_storage_left_deprecated(index: sys::s32, config: &mut sys::HidcfgButtonConfigLeft) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysGetButtonConfigStorageLeftDeprecated(index, config) };
-    crate::result::check(res)
-}
-pub fn hidsys_get_button_config_storage_right(index: sys::s32, config: &mut sys::HidcfgButtonConfigRight, name: &mut sys::HidcfgStorageName) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysGetButtonConfigStorageRight(index, config, name) };
-    crate::result::check(res)
-}
-pub fn hidsys_get_button_config_storage_right_deprecated(index: sys::s32, config: &mut sys::HidcfgButtonConfigRight) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysGetButtonConfigStorageRightDeprecated(index, config) };
-    crate::result::check(res)
-}
-pub fn hidsys_get_hid_button_config_embedded(unique_pad_id: sys::HidsysUniquePadId, config: &mut sys::HidcfgButtonConfigEmbedded) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysGetHidButtonConfigEmbedded(unique_pad_id, config) };
-    crate::result::check(res)
-}
-pub fn hidsys_get_hid_button_config_full(unique_pad_id: sys::HidsysUniquePadId, config: &mut sys::HidcfgButtonConfigFull) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysGetHidButtonConfigFull(unique_pad_id, config) };
-    crate::result::check(res)
-}
-pub fn hidsys_get_hid_button_config_left(unique_pad_id: sys::HidsysUniquePadId, config: &mut sys::HidcfgButtonConfigLeft) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysGetHidButtonConfigLeft(unique_pad_id, config) };
-    crate::result::check(res)
-}
-pub fn hidsys_get_hid_button_config_right(unique_pad_id: sys::HidsysUniquePadId, config: &mut sys::HidcfgButtonConfigRight) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysGetHidButtonConfigRight(unique_pad_id, config) };
-    crate::result::check(res)
-}
-pub fn hidsys_get_service_session() -> *mut sys::Service {
-    unsafe { sys::hidsysGetServiceSession() }
-}
-pub fn hidsys_is_any_custom_button_config_enabled(out: &mut bool) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysIsAnyCustomButtonConfigEnabled(out) };
-    crate::result::check(res)
-}
-pub fn hidsys_is_button_config_embedded_enabled(out: &mut bool) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysIsButtonConfigEmbeddedEnabled(out) };
-    crate::result::check(res)
-}
-pub fn hidsys_is_button_config_embedded_supported(out: &mut bool) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysIsButtonConfigEmbeddedSupported(out) };
-    crate::result::check(res)
-}
-pub fn hidsys_is_button_config_enabled(addr: sys::BtdrvAddress, out: &mut bool) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysIsButtonConfigEnabled(addr, out) };
-    crate::result::check(res)
-}
-pub fn hidsys_is_button_config_storage_embedded_empty(index: sys::s32, out: &mut bool) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysIsButtonConfigStorageEmbeddedEmpty(index, out) };
-    crate::result::check(res)
-}
-pub fn hidsys_is_button_config_storage_full_empty(index: sys::s32, out: &mut bool) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysIsButtonConfigStorageFullEmpty(index, out) };
-    crate::result::check(res)
-}
-pub fn hidsys_is_button_config_storage_left_empty(index: sys::s32, out: &mut bool) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysIsButtonConfigStorageLeftEmpty(index, out) };
-    crate::result::check(res)
-}
-pub fn hidsys_is_button_config_storage_right_empty(index: sys::s32, out: &mut bool) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysIsButtonConfigStorageRightEmpty(index, out) };
-    crate::result::check(res)
-}
-pub fn hidsys_is_button_config_supported(addr: sys::BtdrvAddress, out: &mut bool) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysIsButtonConfigSupported(addr, out) };
-    crate::result::check(res)
-}
-pub fn hidsys_is_custom_button_config_supported(unique_pad_id: sys::HidsysUniquePadId, out: &mut bool) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysIsCustomButtonConfigSupported(unique_pad_id, out) };
-    crate::result::check(res)
-}
-pub fn hidsys_is_default_button_config_embedded(config: &sys::HidcfgButtonConfigEmbedded, out: &mut bool) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysIsDefaultButtonConfigEmbedded(config, out) };
-    crate::result::check(res)
-}
-pub fn hidsys_is_default_button_config_full(config: &sys::HidcfgButtonConfigFull, out: &mut bool) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysIsDefaultButtonConfigFull(config, out) };
-    crate::result::check(res)
-}
-pub fn hidsys_is_default_button_config_left(config: &sys::HidcfgButtonConfigLeft, out: &mut bool) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysIsDefaultButtonConfigLeft(config, out) };
-    crate::result::check(res)
-}
-pub fn hidsys_is_default_button_config_right(config: &sys::HidcfgButtonConfigRight, out: &mut bool) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysIsDefaultButtonConfigRight(config, out) };
-    crate::result::check(res)
-}
-pub fn hidsys_is_using_custom_button_config(unique_pad_id: sys::HidsysUniquePadId, out: &mut bool) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysIsUsingCustomButtonConfig(unique_pad_id, out) };
-    crate::result::check(res)
-}
-pub fn hidsys_legacy_delete_button_config(unique_pad_id: sys::HidsysUniquePadId) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysLegacyDeleteButtonConfig(unique_pad_id) };
-    crate::result::check(res)
-}
-pub fn hidsys_legacy_get_button_config_embedded(unique_pad_id: sys::HidsysUniquePadId, config: &mut sys::HidsysButtonConfigEmbedded) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysLegacyGetButtonConfigEmbedded(unique_pad_id, config) };
-    crate::result::check(res)
-}
-pub fn hidsys_legacy_get_button_config_full(unique_pad_id: sys::HidsysUniquePadId, config: &mut sys::HidsysButtonConfigFull) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysLegacyGetButtonConfigFull(unique_pad_id, config) };
-    crate::result::check(res)
-}
-pub fn hidsys_legacy_get_button_config_left(unique_pad_id: sys::HidsysUniquePadId, config: &mut sys::HidsysButtonConfigLeft) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysLegacyGetButtonConfigLeft(unique_pad_id, config) };
-    crate::result::check(res)
-}
-pub fn hidsys_legacy_get_button_config_right(unique_pad_id: sys::HidsysUniquePadId, config: &mut sys::HidsysButtonConfigRight) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysLegacyGetButtonConfigRight(unique_pad_id, config) };
-    crate::result::check(res)
-}
-pub fn hidsys_legacy_is_button_config_enabled(unique_pad_id: sys::HidsysUniquePadId, out: &mut bool) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysLegacyIsButtonConfigEnabled(unique_pad_id, out) };
-    crate::result::check(res)
-}
-pub fn hidsys_legacy_is_button_config_supported(unique_pad_id: sys::HidsysUniquePadId, out: &mut bool) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysLegacyIsButtonConfigSupported(unique_pad_id, out) };
-    crate::result::check(res)
-}
-pub fn hidsys_legacy_set_button_config_embedded(unique_pad_id: sys::HidsysUniquePadId, config: &sys::HidsysButtonConfigEmbedded) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysLegacySetButtonConfigEmbedded(unique_pad_id, config) };
-    crate::result::check(res)
-}
-pub fn hidsys_legacy_set_button_config_enabled(unique_pad_id: sys::HidsysUniquePadId, flag: bool) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysLegacySetButtonConfigEnabled(unique_pad_id, flag) };
-    crate::result::check(res)
-}
-pub fn hidsys_legacy_set_button_config_full(unique_pad_id: sys::HidsysUniquePadId, config: &sys::HidsysButtonConfigFull) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysLegacySetButtonConfigFull(unique_pad_id, config) };
-    crate::result::check(res)
-}
-pub fn hidsys_legacy_set_button_config_left(unique_pad_id: sys::HidsysUniquePadId, config: &sys::HidsysButtonConfigLeft) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysLegacySetButtonConfigLeft(unique_pad_id, config) };
-    crate::result::check(res)
-}
-pub fn hidsys_legacy_set_button_config_right(unique_pad_id: sys::HidsysUniquePadId, config: &sys::HidsysButtonConfigRight) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysLegacySetButtonConfigRight(unique_pad_id, config) };
-    crate::result::check(res)
-}
-pub fn hidsys_set_all_custom_button_config_enabled(_applet_resource_user_id: sys::u64_, flag: bool) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysSetAllCustomButtonConfigEnabled(_applet_resource_user_id, flag) };
-    crate::result::check(res)
-}
-pub fn hidsys_set_all_default_button_config() -> crate::Result<()> {
-    let res = unsafe { sys::hidsysSetAllDefaultButtonConfig() };
-    crate::result::check(res)
-}
-pub fn hidsys_set_button_config_embedded(config: &sys::HidsysButtonConfigEmbedded) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysSetButtonConfigEmbedded(config) };
-    crate::result::check(res)
-}
-pub fn hidsys_set_button_config_embedded_enabled(flag: bool) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysSetButtonConfigEmbeddedEnabled(flag) };
-    crate::result::check(res)
-}
-pub fn hidsys_set_button_config_enabled(addr: sys::BtdrvAddress, flag: bool) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysSetButtonConfigEnabled(addr, flag) };
-    crate::result::check(res)
-}
-pub fn hidsys_set_button_config_full(addr: sys::BtdrvAddress, config: &sys::HidsysButtonConfigFull) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysSetButtonConfigFull(addr, config) };
-    crate::result::check(res)
-}
-pub fn hidsys_set_button_config_left(addr: sys::BtdrvAddress, config: &sys::HidsysButtonConfigLeft) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysSetButtonConfigLeft(addr, config) };
-    crate::result::check(res)
-}
-pub fn hidsys_set_button_config_right(addr: sys::BtdrvAddress, config: &sys::HidsysButtonConfigRight) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysSetButtonConfigRight(addr, config) };
-    crate::result::check(res)
-}
-pub fn hidsys_set_button_config_storage_embedded(index: sys::s32, config: &sys::HidcfgButtonConfigEmbedded, name: &sys::HidcfgStorageName) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysSetButtonConfigStorageEmbedded(index, config, name) };
-    crate::result::check(res)
-}
-pub fn hidsys_set_button_config_storage_embedded_deprecated(index: sys::s32, config: &sys::HidcfgButtonConfigEmbedded) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysSetButtonConfigStorageEmbeddedDeprecated(index, config) };
-    crate::result::check(res)
-}
-pub fn hidsys_set_button_config_storage_full(index: sys::s32, config: &sys::HidcfgButtonConfigFull, name: &sys::HidcfgStorageName) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysSetButtonConfigStorageFull(index, config, name) };
-    crate::result::check(res)
-}
-pub fn hidsys_set_button_config_storage_full_deprecated(index: sys::s32, config: &sys::HidcfgButtonConfigFull) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysSetButtonConfigStorageFullDeprecated(index, config) };
-    crate::result::check(res)
-}
-pub fn hidsys_set_button_config_storage_left(index: sys::s32, config: &sys::HidcfgButtonConfigLeft, name: &sys::HidcfgStorageName) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysSetButtonConfigStorageLeft(index, config, name) };
-    crate::result::check(res)
-}
-pub fn hidsys_set_button_config_storage_left_deprecated(index: sys::s32, config: &sys::HidcfgButtonConfigLeft) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysSetButtonConfigStorageLeftDeprecated(index, config) };
-    crate::result::check(res)
-}
-pub fn hidsys_set_button_config_storage_right(index: sys::s32, config: &sys::HidcfgButtonConfigRight, name: &sys::HidcfgStorageName) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysSetButtonConfigStorageRight(index, config, name) };
-    crate::result::check(res)
-}
-pub fn hidsys_set_button_config_storage_right_deprecated(index: sys::s32, config: &sys::HidcfgButtonConfigRight) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysSetButtonConfigStorageRightDeprecated(index, config) };
-    crate::result::check(res)
-}
-pub fn hidsys_set_hid_button_config_embedded(unique_pad_id: sys::HidsysUniquePadId, config: &sys::HidcfgButtonConfigEmbedded) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysSetHidButtonConfigEmbedded(unique_pad_id, config) };
-    crate::result::check(res)
-}
-pub fn hidsys_set_hid_button_config_full(unique_pad_id: sys::HidsysUniquePadId, config: &sys::HidcfgButtonConfigFull) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysSetHidButtonConfigFull(unique_pad_id, config) };
-    crate::result::check(res)
-}
-pub fn hidsys_set_hid_button_config_left(unique_pad_id: sys::HidsysUniquePadId, config: &sys::HidcfgButtonConfigLeft) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysSetHidButtonConfigLeft(unique_pad_id, config) };
-    crate::result::check(res)
-}
-pub fn hidsys_set_hid_button_config_right(unique_pad_id: sys::HidsysUniquePadId, config: &sys::HidcfgButtonConfigRight) -> crate::Result<()> {
-    let res = unsafe { sys::hidsysSetHidButtonConfigRight(unique_pad_id, config) };
-    crate::result::check(res)
+    let res =
+        unsafe { sys::hidWritePalmaWaveEntry(handle, wave_set, unknown, buffer, tmem_size, size) };
+    crate::result::check(res)
+}
+
+impl HidSys {
+    /// Gets an Event which is signaled when `HidCaptureButtonState` is updated.
+    ///
+    /// Calls `hidsysAcquireCaptureButtonEventHandle`.
+    pub fn acquire_capture_button_event_handle(
+        &self,
+        autoclear: bool,
+    ) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::hidsysAcquireCaptureButtonEventHandle(&mut out_event, autoclear) };
+        crate::result::check(res)?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(out_event) })
+    }
+
+    /// Gets an Event which is signaled when `HidHomeButtonState` is updated.
+    ///
+    /// Calls `hidsysAcquireHomeButtonEventHandle`.
+    pub fn acquire_home_button_event_handle(
+        &self,
+        autoclear: bool,
+    ) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::hidsysAcquireHomeButtonEventHandle(&mut out_event, autoclear) };
+        crate::result::check(res)?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(out_event) })
+    }
+
+    /// Acquires the joy detach on bluetooth off event handle.
+    ///
+    /// Calls `hidsysAcquireJoyDetachOnBluetoothOffEventHandle`.
+    pub fn acquire_joy_detach_on_bluetooth_off_event_handle(
+        &self,
+        autoclear: bool,
+    ) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+        let res = unsafe {
+            sys::hidsysAcquireJoyDetachOnBluetoothOffEventHandle(&mut out_event, autoclear)
+        };
+        crate::result::check(res)?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(out_event) })
+    }
+
+    /// Gets an Event which is signaled when `HidSleepButtonState` is updated.
+    ///
+    /// Calls `hidsysAcquireSleepButtonEventHandle`.
+    pub fn acquire_sleep_button_event_handle(
+        &self,
+        autoclear: bool,
+    ) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::hidsysAcquireSleepButtonEventHandle(&mut out_event, autoclear) };
+        crate::result::check(res)?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(out_event) })
+    }
+
+    /// Acquires the unique pad connection event handle.
+    ///
+    /// Calls `hidsysAcquireUniquePadConnectionEventHandle`.
+    pub fn acquire_unique_pad_connection_event_handle(&self) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::hidsysAcquireUniquePadConnectionEventHandle(&mut out_event) };
+        crate::result::check(res)?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(out_event) })
+    }
+
+    /// Deletes the button config.
+    ///
+    /// Only available on 11.0.0-17.0.1. On 10.0.0-10.2.0, use
+    /// `hidsysLegacyDeleteButtonConfig` instead.
+    ///
+    /// Calls `hidsysDeleteButtonConfig`.
+    pub fn delete_button_config(&self, addr: sys::BtdrvAddress) -> crate::Result<()> {
+        let res = unsafe { sys::hidsysDeleteButtonConfig(addr) };
+        crate::result::check(res)
+    }
+
+    /// Deletes the button config embedded.
+    ///
+    /// Only available on 11.0.0-17.0.1.
+    ///
+    /// Calls `hidsysDeleteButtonConfigEmbedded`.
+    pub fn delete_button_config_embedded(&self) -> crate::Result<()> {
+        let res = unsafe { sys::hidsysDeleteButtonConfigEmbedded() };
+        crate::result::check(res)
+    }
+
+    /// Deletes the button config storage embedded.
+    ///
+    /// Only available on 10.0.0+.
+    ///
+    /// Calls `hidsysDeleteButtonConfigStorageEmbedded`.
+    pub fn delete_button_config_storage_embedded(&self, index: sys::s32) -> crate::Result<()> {
+        let res = unsafe { sys::hidsysDeleteButtonConfigStorageEmbedded(index) };
+        crate::result::check(res)
+    }
+
+    /// Deletes the button config storage full.
+    ///
+    /// Only available on 10.0.0+.
+    ///
+    /// Calls `hidsysDeleteButtonConfigStorageFull`.
+    pub fn delete_button_config_storage_full(&self, index: sys::s32) -> crate::Result<()> {
+        let res = unsafe { sys::hidsysDeleteButtonConfigStorageFull(index) };
+        crate::result::check(res)
+    }
+
+    /// Deletes the button config storage left.
+    ///
+    /// Only available on 10.0.0+.
+    ///
+    /// Calls `hidsysDeleteButtonConfigStorageLeft`.
+    pub fn delete_button_config_storage_left(&self, index: sys::s32) -> crate::Result<()> {
+        let res = unsafe { sys::hidsysDeleteButtonConfigStorageLeft(index) };
+        crate::result::check(res)
+    }
+
+    /// Deletes the button config storage right.
+    ///
+    /// Only available on 10.0.0+.
+    ///
+    /// Calls `hidsysDeleteButtonConfigStorageRight`.
+    pub fn delete_button_config_storage_right(&self, index: sys::s32) -> crate::Result<()> {
+        let res = unsafe { sys::hidsysDeleteButtonConfigStorageRight(index) };
+        crate::result::check(res)
+    }
+
+    /// Gets the button config embedded.
+    ///
+    /// Only available on 11.0.0-17.0.1. On 10.0.0-10.2.0, use
+    /// `hidsysLegacyGetButtonConfigEmbedded` instead.
+    ///
+    /// Calls `hidsysGetButtonConfigEmbedded`.
+    pub fn button_config_embedded(&self) -> crate::Result<sys::HidsysButtonConfigEmbedded> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut config: sys::HidsysButtonConfigEmbedded = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::hidsysGetButtonConfigEmbedded(&mut config) };
+        crate::result::check(res)?;
+        Ok(config)
+    }
+
+    /// Gets the button config full.
+    ///
+    /// Only available on 11.0.0-17.0.1. On 10.0.0-10.2.0, use
+    /// `hidsysLegacyGetButtonConfigFull` instead.
+    ///
+    /// Calls `hidsysGetButtonConfigFull`.
+    pub fn button_config_full(
+        &self,
+        addr: sys::BtdrvAddress,
+    ) -> crate::Result<sys::HidsysButtonConfigFull> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut config: sys::HidsysButtonConfigFull = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::hidsysGetButtonConfigFull(addr, &mut config) };
+        crate::result::check(res)?;
+        Ok(config)
+    }
+
+    /// Gets the button config left.
+    ///
+    /// Only available on 11.0.0-17.0.1. On 10.0.0-10.2.0, use
+    /// `hidsysLegacyGetButtonConfigLeft` instead.
+    ///
+    /// Calls `hidsysGetButtonConfigLeft`.
+    pub fn button_config_left(
+        &self,
+        addr: sys::BtdrvAddress,
+    ) -> crate::Result<sys::HidsysButtonConfigLeft> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut config: sys::HidsysButtonConfigLeft = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::hidsysGetButtonConfigLeft(addr, &mut config) };
+        crate::result::check(res)?;
+        Ok(config)
+    }
+
+    /// Gets the button config right.
+    ///
+    /// Only available on 11.0.0-17.0.1. On 10.0.0-10.2.0, use
+    /// `hidsysLegacyGetButtonConfigRight` instead.
+    ///
+    /// Calls `hidsysGetButtonConfigRight`.
+    pub fn button_config_right(
+        &self,
+        addr: sys::BtdrvAddress,
+    ) -> crate::Result<sys::HidsysButtonConfigRight> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut config: sys::HidsysButtonConfigRight = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::hidsysGetButtonConfigRight(addr, &mut config) };
+        crate::result::check(res)?;
+        Ok(config)
+    }
+
+    /// Gets the button config storage embedded.
+    ///
+    /// Only available on 11.0.0+.
+    ///
+    /// Calls `hidsysGetButtonConfigStorageEmbedded`.
+    pub fn button_config_storage_embedded(
+        &self,
+        index: sys::s32,
+    ) -> crate::Result<(sys::HidcfgButtonConfigEmbedded, sys::HidcfgStorageName)> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut config: sys::HidcfgButtonConfigEmbedded = unsafe { core::mem::zeroed() };
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut name: sys::HidcfgStorageName = unsafe { core::mem::zeroed() };
+        let res =
+            unsafe { sys::hidsysGetButtonConfigStorageEmbedded(index, &mut config, &mut name) };
+        crate::result::check(res)?;
+        Ok((config, name))
+    }
+
+    /// Gets the button config storage embedded deprecated.
+    ///
+    /// Only available on 10.0.0-12.1.0.
+    ///
+    /// Calls `hidsysGetButtonConfigStorageEmbeddedDeprecated`.
+    pub fn button_config_storage_embedded_deprecated(
+        &self,
+        index: sys::s32,
+    ) -> crate::Result<sys::HidcfgButtonConfigEmbedded> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut config: sys::HidcfgButtonConfigEmbedded = unsafe { core::mem::zeroed() };
+        let res =
+            unsafe { sys::hidsysGetButtonConfigStorageEmbeddedDeprecated(index, &mut config) };
+        crate::result::check(res)?;
+        Ok(config)
+    }
+
+    /// Gets the button config storage full.
+    ///
+    /// Only available on 11.0.0+.
+    ///
+    /// Calls `hidsysGetButtonConfigStorageFull`.
+    pub fn button_config_storage_full(
+        &self,
+        index: sys::s32,
+    ) -> crate::Result<(sys::HidcfgButtonConfigFull, sys::HidcfgStorageName)> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut config: sys::HidcfgButtonConfigFull = unsafe { core::mem::zeroed() };
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut name: sys::HidcfgStorageName = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::hidsysGetButtonConfigStorageFull(index, &mut config, &mut name) };
+        crate::result::check(res)?;
+        Ok((config, name))
+    }
+
+    /// Gets the button config storage full deprecated.
+    ///
+    /// Only available on 10.0.0-12.1.0.
+    ///
+    /// Calls `hidsysGetButtonConfigStorageFullDeprecated`.
+    pub fn button_config_storage_full_deprecated(
+        &self,
+        index: sys::s32,
+    ) -> crate::Result<sys::HidcfgButtonConfigFull> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut config: sys::HidcfgButtonConfigFull = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::hidsysGetButtonConfigStorageFullDeprecated(index, &mut config) };
+        crate::result::check(res)?;
+        Ok(config)
+    }
+
+    /// Gets the button config storage left.
+    ///
+    /// Only available on 11.0.0+.
+    ///
+    /// Calls `hidsysGetButtonConfigStorageLeft`.
+    pub fn button_config_storage_left(
+        &self,
+        index: sys::s32,
+    ) -> crate::Result<(sys::HidcfgButtonConfigLeft, sys::HidcfgStorageName)> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut config: sys::HidcfgButtonConfigLeft = unsafe { core::mem::zeroed() };
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut name: sys::HidcfgStorageName = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::hidsysGetButtonConfigStorageLeft(index, &mut config, &mut name) };
+        crate::result::check(res)?;
+        Ok((config, name))
+    }
+
+    /// Gets the button config storage left deprecated.
+    ///
+    /// Only available on 10.0.0-12.1.0.
+    ///
+    /// Calls `hidsysGetButtonConfigStorageLeftDeprecated`.
+    pub fn button_config_storage_left_deprecated(
+        &self,
+        index: sys::s32,
+    ) -> crate::Result<sys::HidcfgButtonConfigLeft> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut config: sys::HidcfgButtonConfigLeft = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::hidsysGetButtonConfigStorageLeftDeprecated(index, &mut config) };
+        crate::result::check(res)?;
+        Ok(config)
+    }
+
+    /// Gets the button config storage right.
+    ///
+    /// Only available on 11.0.0+.
+    ///
+    /// Calls `hidsysGetButtonConfigStorageRight`.
+    pub fn button_config_storage_right(
+        &self,
+        index: sys::s32,
+    ) -> crate::Result<(sys::HidcfgButtonConfigRight, sys::HidcfgStorageName)> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut config: sys::HidcfgButtonConfigRight = unsafe { core::mem::zeroed() };
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut name: sys::HidcfgStorageName = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::hidsysGetButtonConfigStorageRight(index, &mut config, &mut name) };
+        crate::result::check(res)?;
+        Ok((config, name))
+    }
+
+    /// Gets the button config storage right deprecated.
+    ///
+    /// Only available on 10.0.0-12.1.0.
+    ///
+    /// Calls `hidsysGetButtonConfigStorageRightDeprecated`.
+    pub fn button_config_storage_right_deprecated(
+        &self,
+        index: sys::s32,
+    ) -> crate::Result<sys::HidcfgButtonConfigRight> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut config: sys::HidcfgButtonConfigRight = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::hidsysGetButtonConfigStorageRightDeprecated(index, &mut config) };
+        crate::result::check(res)?;
+        Ok(config)
+    }
+
+    /// Gets the hid button config embedded.
+    ///
+    /// Only available on 10.0.0+.
+    ///
+    /// Calls `hidsysGetHidButtonConfigEmbedded`.
+    pub fn hid_button_config_embedded(
+        &self,
+        unique_pad_id: sys::HidsysUniquePadId,
+    ) -> crate::Result<sys::HidcfgButtonConfigEmbedded> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut config: sys::HidcfgButtonConfigEmbedded = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::hidsysGetHidButtonConfigEmbedded(unique_pad_id, &mut config) };
+        crate::result::check(res)?;
+        Ok(config)
+    }
+
+    /// Gets the hid button config full.
+    ///
+    /// Only available on 10.0.0+.
+    ///
+    /// Calls `hidsysGetHidButtonConfigFull`.
+    pub fn hid_button_config_full(
+        &self,
+        unique_pad_id: sys::HidsysUniquePadId,
+    ) -> crate::Result<sys::HidcfgButtonConfigFull> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut config: sys::HidcfgButtonConfigFull = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::hidsysGetHidButtonConfigFull(unique_pad_id, &mut config) };
+        crate::result::check(res)?;
+        Ok(config)
+    }
+
+    /// Gets the hid button config left.
+    ///
+    /// Only available on 10.0.0+.
+    ///
+    /// Calls `hidsysGetHidButtonConfigLeft`.
+    pub fn hid_button_config_left(
+        &self,
+        unique_pad_id: sys::HidsysUniquePadId,
+    ) -> crate::Result<sys::HidcfgButtonConfigLeft> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut config: sys::HidcfgButtonConfigLeft = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::hidsysGetHidButtonConfigLeft(unique_pad_id, &mut config) };
+        crate::result::check(res)?;
+        Ok(config)
+    }
+
+    /// Gets the hid button config right.
+    ///
+    /// Only available on 10.0.0+.
+    ///
+    /// Calls `hidsysGetHidButtonConfigRight`.
+    pub fn hid_button_config_right(
+        &self,
+        unique_pad_id: sys::HidsysUniquePadId,
+    ) -> crate::Result<sys::HidcfgButtonConfigRight> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut config: sys::HidcfgButtonConfigRight = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::hidsysGetHidButtonConfigRight(unique_pad_id, &mut config) };
+        crate::result::check(res)?;
+        Ok(config)
+    }
+
+    /// Gets the Service object for the actual hidsys service session.
+    ///
+    /// Calls `hidsysGetServiceSession`.
+    pub fn service_session(&self) -> *mut sys::Service {
+        unsafe { sys::hidsysGetServiceSession() }
+    }
+
+    /// Returns whether it is any custom button config enabled.
+    ///
+    /// Only available on 10.0.0+.
+    ///
+    /// Calls `hidsysIsAnyCustomButtonConfigEnabled`.
+    pub fn is_any_custom_button_config_enabled(&self) -> crate::Result<bool> {
+        let mut out: bool = false;
+        let res = unsafe { sys::hidsysIsAnyCustomButtonConfigEnabled(&mut out) };
+        crate::result::check(res)?;
+        Ok(out)
+    }
+
+    /// Returns whether it is button config embedded enabled.
+    ///
+    /// Only available on 11.0.0-17.0.1.
+    ///
+    /// Calls `hidsysIsButtonConfigEmbeddedEnabled`.
+    pub fn is_button_config_embedded_enabled(&self) -> crate::Result<bool> {
+        let mut out: bool = false;
+        let res = unsafe { sys::hidsysIsButtonConfigEmbeddedEnabled(&mut out) };
+        crate::result::check(res)?;
+        Ok(out)
+    }
+
+    /// Returns whether it is button config embedded supported.
+    ///
+    /// Only available on 11.0.0-17.0.1.
+    ///
+    /// Calls `hidsysIsButtonConfigEmbeddedSupported`.
+    pub fn is_button_config_embedded_supported(&self) -> crate::Result<bool> {
+        let mut out: bool = false;
+        let res = unsafe { sys::hidsysIsButtonConfigEmbeddedSupported(&mut out) };
+        crate::result::check(res)?;
+        Ok(out)
+    }
+
+    /// Returns whether it is button config enabled.
+    ///
+    /// Only available on 11.0.0-17.0.1. On 10.0.0-10.2.0, use
+    /// `hidsysLegacyIsButtonConfigEnabled` instead.
+    ///
+    /// Calls `hidsysIsButtonConfigEnabled`.
+    pub fn is_button_config_enabled(&self, addr: sys::BtdrvAddress) -> crate::Result<bool> {
+        let mut out: bool = false;
+        let res = unsafe { sys::hidsysIsButtonConfigEnabled(addr, &mut out) };
+        crate::result::check(res)?;
+        Ok(out)
+    }
+
+    /// Returns whether it is button config storage embedded empty.
+    ///
+    /// Only available on 10.0.0+.
+    ///
+    /// Calls `hidsysIsButtonConfigStorageEmbeddedEmpty`.
+    pub fn is_button_config_storage_embedded_empty(&self, index: sys::s32) -> crate::Result<bool> {
+        let mut out: bool = false;
+        let res = unsafe { sys::hidsysIsButtonConfigStorageEmbeddedEmpty(index, &mut out) };
+        crate::result::check(res)?;
+        Ok(out)
+    }
+
+    /// Returns whether it is button config storage full empty.
+    ///
+    /// Only available on 10.0.0+.
+    ///
+    /// Calls `hidsysIsButtonConfigStorageFullEmpty`.
+    pub fn is_button_config_storage_full_empty(&self, index: sys::s32) -> crate::Result<bool> {
+        let mut out: bool = false;
+        let res = unsafe { sys::hidsysIsButtonConfigStorageFullEmpty(index, &mut out) };
+        crate::result::check(res)?;
+        Ok(out)
+    }
+
+    /// Returns whether it is button config storage left empty.
+    ///
+    /// Only available on 10.0.0+.
+    ///
+    /// Calls `hidsysIsButtonConfigStorageLeftEmpty`.
+    pub fn is_button_config_storage_left_empty(&self, index: sys::s32) -> crate::Result<bool> {
+        let mut out: bool = false;
+        let res = unsafe { sys::hidsysIsButtonConfigStorageLeftEmpty(index, &mut out) };
+        crate::result::check(res)?;
+        Ok(out)
+    }
+
+    /// Returns whether it is button config storage right empty.
+    ///
+    /// Only available on 10.0.0+.
+    ///
+    /// Calls `hidsysIsButtonConfigStorageRightEmpty`.
+    pub fn is_button_config_storage_right_empty(&self, index: sys::s32) -> crate::Result<bool> {
+        let mut out: bool = false;
+        let res = unsafe { sys::hidsysIsButtonConfigStorageRightEmpty(index, &mut out) };
+        crate::result::check(res)?;
+        Ok(out)
+    }
+
+    /// Returns whether it is button config supported.
+    ///
+    /// Only available on 11.0.0-17.0.1. On 10.0.0-10.2.0, use
+    /// `hidsysLegacyIsButtonConfigSupported` instead.
+    ///
+    /// Calls `hidsysIsButtonConfigSupported`.
+    pub fn is_button_config_supported(&self, addr: sys::BtdrvAddress) -> crate::Result<bool> {
+        let mut out: bool = false;
+        let res = unsafe { sys::hidsysIsButtonConfigSupported(addr, &mut out) };
+        crate::result::check(res)?;
+        Ok(out)
+    }
+
+    /// Returns whether it is custom button config supported.
+    ///
+    /// Only available on 10.0.0+.
+    ///
+    /// Calls `hidsysIsCustomButtonConfigSupported`.
+    pub fn is_custom_button_config_supported(
+        &self,
+        unique_pad_id: sys::HidsysUniquePadId,
+    ) -> crate::Result<bool> {
+        let mut out: bool = false;
+        let res = unsafe { sys::hidsysIsCustomButtonConfigSupported(unique_pad_id, &mut out) };
+        crate::result::check(res)?;
+        Ok(out)
+    }
+
+    /// Returns whether it is default button config embedded.
+    ///
+    /// Only available on 10.0.0+.
+    ///
+    /// Calls `hidsysIsDefaultButtonConfigEmbedded`.
+    pub fn is_default_button_config_embedded(
+        &self,
+        config: &sys::HidcfgButtonConfigEmbedded,
+    ) -> crate::Result<bool> {
+        let mut out: bool = false;
+        let res = unsafe { sys::hidsysIsDefaultButtonConfigEmbedded(config, &mut out) };
+        crate::result::check(res)?;
+        Ok(out)
+    }
+
+    /// Returns whether it is default button config full.
+    ///
+    /// Only available on 10.0.0+.
+    ///
+    /// Calls `hidsysIsDefaultButtonConfigFull`.
+    pub fn is_default_button_config_full(
+        &self,
+        config: &sys::HidcfgButtonConfigFull,
+    ) -> crate::Result<bool> {
+        let mut out: bool = false;
+        let res = unsafe { sys::hidsysIsDefaultButtonConfigFull(config, &mut out) };
+        crate::result::check(res)?;
+        Ok(out)
+    }
+
+    /// Returns whether it is default button config left.
+    ///
+    /// Only available on 10.0.0+.
+    ///
+    /// Calls `hidsysIsDefaultButtonConfigLeft`.
+    pub fn is_default_button_config_left(
+        &self,
+        config: &sys::HidcfgButtonConfigLeft,
+    ) -> crate::Result<bool> {
+        let mut out: bool = false;
+        let res = unsafe { sys::hidsysIsDefaultButtonConfigLeft(config, &mut out) };
+        crate::result::check(res)?;
+        Ok(out)
+    }
+
+    /// Returns whether it is default button config right.
+    ///
+    /// Only available on 10.0.0+.
+    ///
+    /// Calls `hidsysIsDefaultButtonConfigRight`.
+    pub fn is_default_button_config_right(
+        &self,
+        config: &sys::HidcfgButtonConfigRight,
+    ) -> crate::Result<bool> {
+        let mut out: bool = false;
+        let res = unsafe { sys::hidsysIsDefaultButtonConfigRight(config, &mut out) };
+        crate::result::check(res)?;
+        Ok(out)
+    }
+
+    /// Returns whether it is using custom button config.
+    ///
+    /// Only available on 10.0.0+.
+    ///
+    /// Calls `hidsysIsUsingCustomButtonConfig`.
+    pub fn is_using_custom_button_config(
+        &self,
+        unique_pad_id: sys::HidsysUniquePadId,
+    ) -> crate::Result<bool> {
+        let mut out: bool = false;
+        let res = unsafe { sys::hidsysIsUsingCustomButtonConfig(unique_pad_id, &mut out) };
+        crate::result::check(res)?;
+        Ok(out)
+    }
+
+    /// Legacy DeleteButtonConfig.
+    ///
+    /// Only available on 10.0.0-10.2.0. On 11.0.0-17.0.1, use `hidsysDeleteButtonConfig`
+    /// instead.
+    ///
+    /// Calls `hidsysLegacyDeleteButtonConfig`.
+    pub fn legacy_delete_button_config(
+        &self,
+        unique_pad_id: sys::HidsysUniquePadId,
+    ) -> crate::Result<()> {
+        let res = unsafe { sys::hidsysLegacyDeleteButtonConfig(unique_pad_id) };
+        crate::result::check(res)
+    }
+
+    /// Legacy GetButtonConfigEmbedded.
+    ///
+    /// Only available on 10.0.0-10.2.0. On 11.0.0-17.0.1, use `hidsysGetButtonConfigEmbedded`
+    /// instead.
+    ///
+    /// Calls `hidsysLegacyGetButtonConfigEmbedded`.
+    pub fn legacy_button_config_embedded(
+        &self,
+        unique_pad_id: sys::HidsysUniquePadId,
+    ) -> crate::Result<sys::HidsysButtonConfigEmbedded> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut config: sys::HidsysButtonConfigEmbedded = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::hidsysLegacyGetButtonConfigEmbedded(unique_pad_id, &mut config) };
+        crate::result::check(res)?;
+        Ok(config)
+    }
+
+    /// Legacy GetButtonConfigFull.
+    ///
+    /// Only available on 10.0.0-10.2.0. On 11.0.0-17.0.1, use `hidsysGetButtonConfigFull`
+    /// instead.
+    ///
+    /// Calls `hidsysLegacyGetButtonConfigFull`.
+    pub fn legacy_button_config_full(
+        &self,
+        unique_pad_id: sys::HidsysUniquePadId,
+    ) -> crate::Result<sys::HidsysButtonConfigFull> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut config: sys::HidsysButtonConfigFull = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::hidsysLegacyGetButtonConfigFull(unique_pad_id, &mut config) };
+        crate::result::check(res)?;
+        Ok(config)
+    }
+
+    /// Legacy GetButtonConfigLeft.
+    ///
+    /// Only available on 10.0.0-10.2.0. On 11.0.0-17.0.1, use `hidsysGetButtonConfigLeft`
+    /// instead.
+    ///
+    /// Calls `hidsysLegacyGetButtonConfigLeft`.
+    pub fn legacy_button_config_left(
+        &self,
+        unique_pad_id: sys::HidsysUniquePadId,
+    ) -> crate::Result<sys::HidsysButtonConfigLeft> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut config: sys::HidsysButtonConfigLeft = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::hidsysLegacyGetButtonConfigLeft(unique_pad_id, &mut config) };
+        crate::result::check(res)?;
+        Ok(config)
+    }
+
+    /// Legacy GetButtonConfigRight.
+    ///
+    /// Only available on 10.0.0-10.2.0. On 11.0.0-17.0.1, use `hidsysGetButtonConfigRight`
+    /// instead.
+    ///
+    /// Calls `hidsysLegacyGetButtonConfigRight`.
+    pub fn legacy_button_config_right(
+        &self,
+        unique_pad_id: sys::HidsysUniquePadId,
+    ) -> crate::Result<sys::HidsysButtonConfigRight> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut config: sys::HidsysButtonConfigRight = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::hidsysLegacyGetButtonConfigRight(unique_pad_id, &mut config) };
+        crate::result::check(res)?;
+        Ok(config)
+    }
+
+    /// Legacy IsButtonConfigEnabled.
+    ///
+    /// Only available on 10.0.0-10.2.0. On 11.0.0-17.0.1, use `hidsysIsButtonConfigEnabled`
+    /// instead.
+    ///
+    /// Calls `hidsysLegacyIsButtonConfigEnabled`.
+    pub fn legacy_is_button_config_enabled(
+        &self,
+        unique_pad_id: sys::HidsysUniquePadId,
+    ) -> crate::Result<bool> {
+        let mut out: bool = false;
+        let res = unsafe { sys::hidsysLegacyIsButtonConfigEnabled(unique_pad_id, &mut out) };
+        crate::result::check(res)?;
+        Ok(out)
+    }
+
+    /// Legacy IsButtonConfigSupported.
+    ///
+    /// Only available on 10.0.0-10.2.0. On 11.0.0-17.0.1, use `hidsysIsButtonConfigSupported`
+    /// instead.
+    ///
+    /// Calls `hidsysLegacyIsButtonConfigSupported`.
+    pub fn legacy_is_button_config_supported(
+        &self,
+        unique_pad_id: sys::HidsysUniquePadId,
+    ) -> crate::Result<bool> {
+        let mut out: bool = false;
+        let res = unsafe { sys::hidsysLegacyIsButtonConfigSupported(unique_pad_id, &mut out) };
+        crate::result::check(res)?;
+        Ok(out)
+    }
+
+    /// Legacy `SetButtonConfigEmbedded`.
+    ///
+    /// Only available on 10.0.0-10.2.0. On 11.0.0-17.0.1, use `hidsysSetButtonConfigEmbedded`
+    /// instead.
+    ///
+    /// Calls `hidsysLegacySetButtonConfigEmbedded`.
+    pub fn legacy_set_button_config_embedded(
+        &self,
+        unique_pad_id: sys::HidsysUniquePadId,
+        config: &sys::HidsysButtonConfigEmbedded,
+    ) -> crate::Result<()> {
+        let res = unsafe { sys::hidsysLegacySetButtonConfigEmbedded(unique_pad_id, config) };
+        crate::result::check(res)
+    }
+
+    /// Legacy `SetButtonConfigEnabled`.
+    ///
+    /// Only available on 10.0.0-10.2.0. On 11.0.0-17.0.1, use `hidsysSetButtonConfigEnabled`
+    /// instead.
+    ///
+    /// Calls `hidsysLegacySetButtonConfigEnabled`.
+    pub fn legacy_set_button_config_enabled(
+        &self,
+        unique_pad_id: sys::HidsysUniquePadId,
+        flag: bool,
+    ) -> crate::Result<()> {
+        let res = unsafe { sys::hidsysLegacySetButtonConfigEnabled(unique_pad_id, flag) };
+        crate::result::check(res)
+    }
+
+    /// Legacy `SetButtonConfigFull`.
+    ///
+    /// Only available on 10.0.0-10.2.0. On 11.0.0-17.0.1, use `hidsysSetButtonConfigFull`
+    /// instead.
+    ///
+    /// Calls `hidsysLegacySetButtonConfigFull`.
+    pub fn legacy_set_button_config_full(
+        &self,
+        unique_pad_id: sys::HidsysUniquePadId,
+        config: &sys::HidsysButtonConfigFull,
+    ) -> crate::Result<()> {
+        let res = unsafe { sys::hidsysLegacySetButtonConfigFull(unique_pad_id, config) };
+        crate::result::check(res)
+    }
+
+    /// Legacy `SetButtonConfigLeft`.
+    ///
+    /// Only available on 10.0.0-10.2.0. On 11.0.0-17.0.1, use `hidsysSetButtonConfigLeft`
+    /// instead.
+    ///
+    /// Calls `hidsysLegacySetButtonConfigLeft`.
+    pub fn legacy_set_button_config_left(
+        &self,
+        unique_pad_id: sys::HidsysUniquePadId,
+        config: &sys::HidsysButtonConfigLeft,
+    ) -> crate::Result<()> {
+        let res = unsafe { sys::hidsysLegacySetButtonConfigLeft(unique_pad_id, config) };
+        crate::result::check(res)
+    }
+
+    /// Legacy `SetButtonConfigRight`.
+    ///
+    /// Only available on 10.0.0-10.2.0. On 11.0.0-17.0.1, use `hidsysSetButtonConfigRight`
+    /// instead.
+    ///
+    /// Calls `hidsysLegacySetButtonConfigRight`.
+    pub fn legacy_set_button_config_right(
+        &self,
+        unique_pad_id: sys::HidsysUniquePadId,
+        config: &sys::HidsysButtonConfigRight,
+    ) -> crate::Result<()> {
+        let res = unsafe { sys::hidsysLegacySetButtonConfigRight(unique_pad_id, config) };
+        crate::result::check(res)
+    }
+
+    /// `SetAllCustomButtonConfigEnabled`.
+    ///
+    /// Only available on 10.0.0+.
+    ///
+    /// Calls `hidsysSetAllCustomButtonConfigEnabled`.
+    pub fn set_all_custom_button_config_enabled(
+        &self,
+        applet_resource_user_id: sys::u64_,
+        flag: bool,
+    ) -> crate::Result<()> {
+        let res =
+            unsafe { sys::hidsysSetAllCustomButtonConfigEnabled(applet_resource_user_id, flag) };
+        crate::result::check(res)
+    }
+
+    /// `SetAllDefaultButtonConfig`.
+    ///
+    /// Only available on 10.0.0+.
+    ///
+    /// Calls `hidsysSetAllDefaultButtonConfig`.
+    pub fn set_all_default_button_config(&self) -> crate::Result<()> {
+        let res = unsafe { sys::hidsysSetAllDefaultButtonConfig() };
+        crate::result::check(res)
+    }
+
+    /// `SetButtonConfigEmbedded`.
+    ///
+    /// Only available on 11.0.0-17.0.1. On 10.0.0-10.2.0, use
+    /// `hidsysLegacySetButtonConfigEmbedded` instead.
+    ///
+    /// Calls `hidsysSetButtonConfigEmbedded`.
+    pub fn set_button_config_embedded(
+        &self,
+        config: &sys::HidsysButtonConfigEmbedded,
+    ) -> crate::Result<()> {
+        let res = unsafe { sys::hidsysSetButtonConfigEmbedded(config) };
+        crate::result::check(res)
+    }
+
+    /// `SetButtonConfigEmbeddedEnabled`.
+    ///
+    /// Only available on 11.0.0-17.0.1.
+    ///
+    /// Calls `hidsysSetButtonConfigEmbeddedEnabled`.
+    pub fn set_button_config_embedded_enabled(&self, flag: bool) -> crate::Result<()> {
+        let res = unsafe { sys::hidsysSetButtonConfigEmbeddedEnabled(flag) };
+        crate::result::check(res)
+    }
+
+    /// `SetButtonConfigEnabled`.
+    ///
+    /// Only available on 11.0.0-17.0.1. On 10.0.0-10.2.0, use
+    /// `hidsysLegacySetButtonConfigEnabled` instead.
+    ///
+    /// Calls `hidsysSetButtonConfigEnabled`.
+    pub fn set_button_config_enabled(
+        &self,
+        addr: sys::BtdrvAddress,
+        flag: bool,
+    ) -> crate::Result<()> {
+        let res = unsafe { sys::hidsysSetButtonConfigEnabled(addr, flag) };
+        crate::result::check(res)
+    }
+
+    /// `SetButtonConfigFull`.
+    ///
+    /// Only available on 11.0.0-17.0.1. On 10.0.0-10.2.0, use
+    /// `hidsysLegacySetButtonConfigFull` instead.
+    ///
+    /// Calls `hidsysSetButtonConfigFull`.
+    pub fn set_button_config_full(
+        &self,
+        addr: sys::BtdrvAddress,
+        config: &sys::HidsysButtonConfigFull,
+    ) -> crate::Result<()> {
+        let res = unsafe { sys::hidsysSetButtonConfigFull(addr, config) };
+        crate::result::check(res)
+    }
+
+    /// `SetButtonConfigLeft`.
+    ///
+    /// Only available on 11.0.0-17.0.1. On 10.0.0-10.2.0, use
+    /// `hidsysLegacySetButtonConfigLeft` instead.
+    ///
+    /// Calls `hidsysSetButtonConfigLeft`.
+    pub fn set_button_config_left(
+        &self,
+        addr: sys::BtdrvAddress,
+        config: &sys::HidsysButtonConfigLeft,
+    ) -> crate::Result<()> {
+        let res = unsafe { sys::hidsysSetButtonConfigLeft(addr, config) };
+        crate::result::check(res)
+    }
+
+    /// `SetButtonConfigRight`.
+    ///
+    /// Only available on 11.0.0-17.0.1. On 10.0.0-10.2.0, use
+    /// `hidsysLegacySetButtonConfigRight` instead.
+    ///
+    /// Calls `hidsysSetButtonConfigRight`.
+    pub fn set_button_config_right(
+        &self,
+        addr: sys::BtdrvAddress,
+        config: &sys::HidsysButtonConfigRight,
+    ) -> crate::Result<()> {
+        let res = unsafe { sys::hidsysSetButtonConfigRight(addr, config) };
+        crate::result::check(res)
+    }
+
+    /// `SetButtonConfigStorageEmbedded`.
+    ///
+    /// Only available on 11.0.0+.
+    ///
+    /// Calls `hidsysSetButtonConfigStorageEmbedded`.
+    pub fn set_button_config_storage_embedded(
+        &self,
+        index: sys::s32,
+        config: &sys::HidcfgButtonConfigEmbedded,
+        name: &sys::HidcfgStorageName,
+    ) -> crate::Result<()> {
+        let res = unsafe { sys::hidsysSetButtonConfigStorageEmbedded(index, config, name) };
+        crate::result::check(res)
+    }
+
+    /// `SetButtonConfigStorageEmbeddedDeprecated`.
+    ///
+    /// Only available on 10.0.0-12.1.0.
+    ///
+    /// Calls `hidsysSetButtonConfigStorageEmbeddedDeprecated`.
+    pub fn set_button_config_storage_embedded_deprecated(
+        &self,
+        index: sys::s32,
+        config: &sys::HidcfgButtonConfigEmbedded,
+    ) -> crate::Result<()> {
+        let res = unsafe { sys::hidsysSetButtonConfigStorageEmbeddedDeprecated(index, config) };
+        crate::result::check(res)
+    }
+
+    /// `SetButtonConfigStorageFull`.
+    ///
+    /// Only available on 11.0.0+.
+    ///
+    /// Calls `hidsysSetButtonConfigStorageFull`.
+    pub fn set_button_config_storage_full(
+        &self,
+        index: sys::s32,
+        config: &sys::HidcfgButtonConfigFull,
+        name: &sys::HidcfgStorageName,
+    ) -> crate::Result<()> {
+        let res = unsafe { sys::hidsysSetButtonConfigStorageFull(index, config, name) };
+        crate::result::check(res)
+    }
+
+    /// `SetButtonConfigStorageFullDeprecated`.
+    ///
+    /// Only available on 10.0.0-12.1.0.
+    ///
+    /// Calls `hidsysSetButtonConfigStorageFullDeprecated`.
+    pub fn set_button_config_storage_full_deprecated(
+        &self,
+        index: sys::s32,
+        config: &sys::HidcfgButtonConfigFull,
+    ) -> crate::Result<()> {
+        let res = unsafe { sys::hidsysSetButtonConfigStorageFullDeprecated(index, config) };
+        crate::result::check(res)
+    }
+
+    /// `SetButtonConfigStorageLeft`.
+    ///
+    /// Only available on 11.0.0+.
+    ///
+    /// Calls `hidsysSetButtonConfigStorageLeft`.
+    pub fn set_button_config_storage_left(
+        &self,
+        index: sys::s32,
+        config: &sys::HidcfgButtonConfigLeft,
+        name: &sys::HidcfgStorageName,
+    ) -> crate::Result<()> {
+        let res = unsafe { sys::hidsysSetButtonConfigStorageLeft(index, config, name) };
+        crate::result::check(res)
+    }
+
+    /// `SetButtonConfigStorageLeftDeprecated`.
+    ///
+    /// Only available on 10.0.0-12.1.0.
+    ///
+    /// Calls `hidsysSetButtonConfigStorageLeftDeprecated`.
+    pub fn set_button_config_storage_left_deprecated(
+        &self,
+        index: sys::s32,
+        config: &sys::HidcfgButtonConfigLeft,
+    ) -> crate::Result<()> {
+        let res = unsafe { sys::hidsysSetButtonConfigStorageLeftDeprecated(index, config) };
+        crate::result::check(res)
+    }
+
+    /// `SetButtonConfigStorageRight`.
+    ///
+    /// Only available on 11.0.0+.
+    ///
+    /// Calls `hidsysSetButtonConfigStorageRight`.
+    pub fn set_button_config_storage_right(
+        &self,
+        index: sys::s32,
+        config: &sys::HidcfgButtonConfigRight,
+        name: &sys::HidcfgStorageName,
+    ) -> crate::Result<()> {
+        let res = unsafe { sys::hidsysSetButtonConfigStorageRight(index, config, name) };
+        crate::result::check(res)
+    }
+
+    /// `SetButtonConfigStorageRightDeprecated`.
+    ///
+    /// Only available on 10.0.0-12.1.0.
+    ///
+    /// Calls `hidsysSetButtonConfigStorageRightDeprecated`.
+    pub fn set_button_config_storage_right_deprecated(
+        &self,
+        index: sys::s32,
+        config: &sys::HidcfgButtonConfigRight,
+    ) -> crate::Result<()> {
+        let res = unsafe { sys::hidsysSetButtonConfigStorageRightDeprecated(index, config) };
+        crate::result::check(res)
+    }
+
+    /// `SetHidButtonConfigEmbedded`.
+    ///
+    /// Only available on 10.0.0+.
+    ///
+    /// Calls `hidsysSetHidButtonConfigEmbedded`.
+    pub fn set_hid_button_config_embedded(
+        &self,
+        unique_pad_id: sys::HidsysUniquePadId,
+        config: &sys::HidcfgButtonConfigEmbedded,
+    ) -> crate::Result<()> {
+        let res = unsafe { sys::hidsysSetHidButtonConfigEmbedded(unique_pad_id, config) };
+        crate::result::check(res)
+    }
+
+    /// `SetHidButtonConfigFull`.
+    ///
+    /// Only available on 10.0.0+.
+    ///
+    /// Calls `hidsysSetHidButtonConfigFull`.
+    pub fn set_hid_button_config_full(
+        &self,
+        unique_pad_id: sys::HidsysUniquePadId,
+        config: &sys::HidcfgButtonConfigFull,
+    ) -> crate::Result<()> {
+        let res = unsafe { sys::hidsysSetHidButtonConfigFull(unique_pad_id, config) };
+        crate::result::check(res)
+    }
+
+    /// `SetHidButtonConfigLeft`.
+    ///
+    /// Only available on 10.0.0+.
+    ///
+    /// Calls `hidsysSetHidButtonConfigLeft`.
+    pub fn set_hid_button_config_left(
+        &self,
+        unique_pad_id: sys::HidsysUniquePadId,
+        config: &sys::HidcfgButtonConfigLeft,
+    ) -> crate::Result<()> {
+        let res = unsafe { sys::hidsysSetHidButtonConfigLeft(unique_pad_id, config) };
+        crate::result::check(res)
+    }
+
+    /// `SetHidButtonConfigRight`.
+    ///
+    /// Only available on 10.0.0+.
+    ///
+    /// Calls `hidsysSetHidButtonConfigRight`.
+    pub fn set_hid_button_config_right(
+        &self,
+        unique_pad_id: sys::HidsysUniquePadId,
+        config: &sys::HidcfgButtonConfigRight,
+    ) -> crate::Result<()> {
+        let res = unsafe { sys::hidsysSetHidButtonConfigRight(unique_pad_id, config) };
+        crate::result::check(res)
+    }
 }

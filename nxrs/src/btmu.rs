@@ -1,7 +1,8 @@
 //! Bluetooth manager user service wrappers from `switch/services/btmu.h`.
 //!
-//! [`Btmu`] is an exclusive guard for the global `btmu` service. Event output
-//! methods are not wrapped because an event handle needs its own owner.
+//! [`Btmu`] is an exclusive guard for the global `btmu` service.
+//! Events that the service hands out are returned as owned
+//! [`Event`](crate::sync::Event) values.
 //!
 //! # Examples
 //!
@@ -14,8 +15,8 @@
 //! # Ok::<(), nxrs::Error>(())
 //! ```
 
-use core::mem;
 use crate::guard::Guard;
+use core::mem;
 use nxrs_sys as sys;
 
 static OPEN: Guard = Guard::new();
@@ -30,8 +31,7 @@ impl Btmu {
     ///
     /// Returns `None` when another [`Btmu`] guard is already alive.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !OPEN.acquire()
-        {
+        if !OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `btmu` guard.
@@ -48,11 +48,8 @@ impl Btmu {
         &self,
         parameter_id: u16,
     ) -> crate::Result<sys::BtdrvBleAdvertisePacketParameter> {
-        let mut out: sys::BtdrvBleAdvertisePacketParameter =
-            unsafe { mem::zeroed() };
-        let res = unsafe {
-            sys::btmuGetBleScanFilterParameter(parameter_id, &mut out)
-        };
+        let mut out: sys::BtdrvBleAdvertisePacketParameter = unsafe { mem::zeroed() };
+        let res = unsafe { sys::btmuGetBleScanFilterParameter(parameter_id, &mut out) };
         crate::result::check(res)?;
         Ok(out)
     }
@@ -63,9 +60,7 @@ impl Btmu {
         parameter_id: u16,
     ) -> crate::Result<sys::BtdrvGattAttributeUuid> {
         let mut out: sys::BtdrvGattAttributeUuid = unsafe { mem::zeroed() };
-        let res = unsafe {
-            sys::btmuGetBleScanFilterParameter2(parameter_id, &mut out)
-        };
+        let res = unsafe { sys::btmuGetBleScanFilterParameter2(parameter_id, &mut out) };
         crate::result::check(res)?;
         Ok(out)
     }
@@ -94,7 +89,6 @@ impl Btmu {
     ) -> crate::Result<u8> {
         let count = results.len().min(u8::MAX as usize) as u8;
         let mut total: u8 = 0;
-        // writable, and the guard is open.
         let res = unsafe {
             sys::btmuGetBleScanResultsForGeneral(results.as_mut_ptr(), count, &mut total)
         };
@@ -141,13 +135,8 @@ impl Btmu {
     ) -> crate::Result<u8> {
         let count = results.len().min(u8::MAX as usize) as u8;
         let mut total: u8 = 0;
-        // writable, and the guard is open.
         let res = unsafe {
-            sys::btmuGetBleScanResultsForSmartDevice(
-                results.as_mut_ptr(),
-                count,
-                &mut total,
-            )
+            sys::btmuGetBleScanResultsForSmartDevice(results.as_mut_ptr(), count, &mut total)
         };
         crate::result::check(res)?;
         Ok(total)
@@ -174,10 +163,7 @@ impl Btmu {
     ) -> crate::Result<u8> {
         let count = info.len().min(u8::MAX as usize) as u8;
         let mut total: u8 = 0;
-        // writable, and the guard is open.
-        let res = unsafe {
-            sys::btmuBleGetConnectionState(info.as_mut_ptr(), count, &mut total)
-        };
+        let res = unsafe { sys::btmuBleGetConnectionState(info.as_mut_ptr(), count, &mut total) };
         crate::result::check(res)?;
         Ok(total)
     }
@@ -188,9 +174,7 @@ impl Btmu {
         connection_handle: u32,
         param: sys::BtdrvBleAdvertisePacketParameter,
     ) -> crate::Result<()> {
-        let res = unsafe {
-            sys::btmuBlePairDevice(connection_handle, param)
-        };
+        let res = unsafe { sys::btmuBlePairDevice(connection_handle, param) };
         crate::result::check(res)
     }
 
@@ -200,9 +184,7 @@ impl Btmu {
         connection_handle: u32,
         param: sys::BtdrvBleAdvertisePacketParameter,
     ) -> crate::Result<()> {
-        let res = unsafe {
-            sys::btmuBleUnPairDevice(connection_handle, param)
-        };
+        let res = unsafe { sys::btmuBleUnPairDevice(connection_handle, param) };
         crate::result::check(res)
     }
 
@@ -226,10 +208,8 @@ impl Btmu {
     ) -> crate::Result<u8> {
         let count = addrs.len().min(u8::MAX as usize) as u8;
         let mut total: u8 = 0;
-        // writable, and the guard is open.
-        let res = unsafe {
-            sys::btmuBleGetPairedDevices(param, addrs.as_mut_ptr(), count, &mut total)
-        };
+        let res =
+            unsafe { sys::btmuBleGetPairedDevices(param, addrs.as_mut_ptr(), count, &mut total) };
         crate::result::check(res)?;
         Ok(total)
     }
@@ -244,14 +224,8 @@ impl Btmu {
     ) -> crate::Result<u8> {
         let count = services.len().min(u8::MAX as usize) as u8;
         let mut total: u8 = 0;
-        // writable, and the guard is open.
         let res = unsafe {
-            sys::btmuGetGattServices(
-                connection_handle,
-                services.as_mut_ptr(),
-                count,
-                &mut total,
-            )
+            sys::btmuGetGattServices(connection_handle, services.as_mut_ptr(), count, &mut total)
         };
         crate::result::check(res)?;
         Ok(total)
@@ -267,10 +241,8 @@ impl Btmu {
     ) -> crate::Result<(sys::BtmGattService, bool)> {
         let mut service: sys::BtmGattService = unsafe { mem::zeroed() };
         let mut flag = false;
-        // and the guard is open.
-        let res = unsafe {
-            sys::btmuGetGattService(connection_handle, uuid, &mut service, &mut flag)
-        };
+        let res =
+            unsafe { sys::btmuGetGattService(connection_handle, uuid, &mut service, &mut flag) };
         crate::result::check(res)?;
         Ok((service, flag))
     }
@@ -286,7 +258,6 @@ impl Btmu {
     ) -> crate::Result<u8> {
         let count = services.len().min(u8::MAX as usize) as u8;
         let mut out: u8 = 0;
-        // writable, and the guard is open.
         let res = unsafe {
             sys::btmuGetGattIncludedServices(
                 connection_handle,
@@ -333,7 +304,6 @@ impl Btmu {
     ) -> crate::Result<u8> {
         let count = characteristics.len().min(u8::MAX as usize) as u8;
         let mut total: u8 = 0;
-        // `total` is writable, and the guard is open.
         let res = unsafe {
             sys::btmuGetGattCharacteristics(
                 connection_handle,
@@ -358,7 +328,6 @@ impl Btmu {
     ) -> crate::Result<u8> {
         let count = descriptors.len().min(u8::MAX as usize) as u8;
         let mut total: u8 = 0;
-        // writable, and the guard is open.
         let res = unsafe {
             sys::btmuGetGattDescriptors(
                 connection_handle,
@@ -387,19 +356,13 @@ impl Btmu {
     }
 
     /// Registers a BLE GATT data path.
-    pub fn register_ble_gatt_data_path(
-        &self,
-        path: &sys::BtmBleDataPath,
-    ) -> crate::Result<()> {
+    pub fn register_ble_gatt_data_path(&self, path: &sys::BtmBleDataPath) -> crate::Result<()> {
         let res = unsafe { sys::btmuRegisterBleGattDataPath(path) };
         crate::result::check(res)
     }
 
     /// Unregisters a BLE GATT data path.
-    pub fn unregister_ble_gatt_data_path(
-        &self,
-        path: &sys::BtmBleDataPath,
-    ) -> crate::Result<()> {
+    pub fn unregister_ble_gatt_data_path(&self, path: &sys::BtmBleDataPath) -> crate::Result<()> {
         let res = unsafe { sys::btmuUnregisterBleGattDataPath(path) };
         crate::result::check(res)
     }
@@ -414,30 +377,84 @@ impl Drop for Btmu {
         OPEN.release();
     }
 }
-pub fn btmu_acquire_ble_connection_event(out_event: &mut sys::Event) -> crate::Result<()> {
-    let res = unsafe { sys::btmuAcquireBleConnectionEvent(out_event) };
-    crate::result::check(res)
+
+/// Gets the Service object for the actual btm:u service session. This object must be closed
+/// by the user once finished using cmds with this.
+///
+/// Calls `btmuGetServiceSession`.
+pub fn open_service_session() -> crate::Result<sys::Service> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut raw: sys::Service = unsafe { core::mem::zeroed() };
+    let res = unsafe { sys::btmuGetServiceSession(&mut raw) };
+    crate::result::check(res)?;
+    Ok(raw)
 }
-pub fn btmu_acquire_ble_mtu_config_event(out_event: &mut sys::Event) -> crate::Result<()> {
-    let res = unsafe { sys::btmuAcquireBleMtuConfigEvent(out_event) };
-    crate::result::check(res)
-}
-pub fn btmu_acquire_ble_pairing_event(out_event: &mut sys::Event) -> crate::Result<()> {
-    let res = unsafe { sys::btmuAcquireBlePairingEvent(out_event) };
-    crate::result::check(res)
-}
-pub fn btmu_acquire_ble_scan_event(out_event: &mut sys::Event) -> crate::Result<()> {
-    let res = unsafe { sys::btmuAcquireBleScanEvent(out_event) };
-    crate::result::check(res)
-}
-pub fn btmu_acquire_ble_service_discovery_event(out_event: &mut sys::Event) -> crate::Result<()> {
-    let res = unsafe { sys::btmuAcquireBleServiceDiscoveryEvent(out_event) };
-    crate::result::check(res)
-}
-pub fn btmu_get_service_session(srv_out: &mut sys::Service) -> crate::Result<()> {
-    let res = unsafe { sys::btmuGetServiceSession(srv_out) };
-    crate::result::check(res)
-}
-pub fn btmu_get_service_session_i_btm_user_core() -> *mut sys::Service {
-    unsafe { sys::btmuGetServiceSession_IBtmUserCore() }
+
+impl Btmu {
+    /// Acquires the ble connection event.
+    ///
+    /// Calls `btmuAcquireBleConnectionEvent`.
+    pub fn acquire_ble_connection_event(&self) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::btmuAcquireBleConnectionEvent(&mut out_event) };
+        crate::result::check(res)?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(out_event) })
+    }
+
+    /// Acquires the ble mtu config event.
+    ///
+    /// Calls `btmuAcquireBleMtuConfigEvent`.
+    pub fn acquire_ble_mtu_config_event(&self) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::btmuAcquireBleMtuConfigEvent(&mut out_event) };
+        crate::result::check(res)?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(out_event) })
+    }
+
+    /// Acquires the ble pairing event.
+    ///
+    /// Calls `btmuAcquireBlePairingEvent`.
+    pub fn acquire_ble_pairing_event(&self) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::btmuAcquireBlePairingEvent(&mut out_event) };
+        crate::result::check(res)?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(out_event) })
+    }
+
+    /// Acquires the ble scan event.
+    ///
+    /// Calls `btmuAcquireBleScanEvent`.
+    pub fn acquire_ble_scan_event(&self) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::btmuAcquireBleScanEvent(&mut out_event) };
+        crate::result::check(res)?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(out_event) })
+    }
+
+    /// Acquires the ble service discovery event.
+    ///
+    /// Calls `btmuAcquireBleServiceDiscoveryEvent`.
+    pub fn acquire_ble_service_discovery_event(&self) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::btmuAcquireBleServiceDiscoveryEvent(&mut out_event) };
+        crate::result::check(res)?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(out_event) })
+    }
+
+    /// Gets the Service object for IBtmUserCore.
+    ///
+    /// Calls `btmuGetServiceSession_IBtmUserCore`.
+    pub fn service_session_i_btm_user_core(&self) -> *mut sys::Service {
+        unsafe { sys::btmuGetServiceSession_IBtmUserCore() }
+    }
 }

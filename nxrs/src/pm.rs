@@ -16,8 +16,8 @@
 //! # Ok::<(), nxrs::Error>(())
 //! ```
 
-use core::mem;
 use crate::guard::Guard;
+use core::mem;
 use nxrs_sys as sys;
 
 static PMDMNT_OPEN: Guard = Guard::new();
@@ -35,8 +35,7 @@ impl PmDmnt {
     ///
     /// Returns `None` when another [`PmDmnt`] guard is already alive.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !PMDMNT_OPEN.acquire()
-        {
+        if !PMDMNT_OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `pm:dmnt` guard.
@@ -54,9 +53,8 @@ impl PmDmnt {
     /// entries written, at most `out.len()`.
     pub fn jit_debug_process_id_list(&self, out: &mut [u64]) -> crate::Result<usize> {
         let mut count: u32 = 0;
-        let res = unsafe {
-            sys::pmdmntGetJitDebugProcessIdList(&mut count, out.as_mut_ptr(), out.len())
-        };
+        let res =
+            unsafe { sys::pmdmntGetJitDebugProcessIdList(&mut count, out.as_mut_ptr(), out.len()) };
         crate::result::check(res)?;
         Ok((count as usize).min(out.len()))
     }
@@ -118,8 +116,7 @@ impl PmInfo {
     ///
     /// Returns `None` when another [`PmInfo`] guard is already alive.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !PMINFO_OPEN.acquire()
-        {
+        if !PMINFO_OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `pm:info` guard.
@@ -178,8 +175,7 @@ impl PmShell {
     ///
     /// Returns `None` when another [`PmShell`] guard is already alive.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !PMSHELL_OPEN.acquire()
-        {
+        if !PMSHELL_OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `pm:shell` guard.
@@ -284,8 +280,7 @@ impl PmBm {
     ///
     /// Returns `None` when another [`PmBm`] guard is already alive.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !PMBM_OPEN.acquire()
-        {
+        if !PMBM_OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `pm:bm` guard.
@@ -349,27 +344,58 @@ impl PmShell {
         location: &sys::NcmProgramLocation,
     ) -> crate::Result<u64> {
         let mut pid: u64 = 0;
-        let res = unsafe {
-            sys::pmshellLaunchProgram(launch_flags, location, &mut pid)
-        };
+        let res = unsafe { sys::pmshellLaunchProgram(launch_flags, location, &mut pid) };
         crate::result::check(res)?;
         Ok(pid)
     }
 }
 
-/// Returns the raw `pm:bm` service session.
-pub fn pmbm_service_session() -> *mut sys::Service {
-    unsafe { sys::pmbmGetServiceSession() }
+impl PmBm {
+    /// Returns the raw `pm:bm` service session.
+    pub fn service_session(&self) -> *mut sys::Service {
+        unsafe { sys::pmbmGetServiceSession() }
+    }
 }
-pub fn pmdmnt_hook_to_create_application_process(out: &mut sys::Event) -> crate::Result<()> {
-    let res = unsafe { sys::pmdmntHookToCreateApplicationProcess(out) };
-    crate::result::check(res)
+
+impl PmDmnt {
+    /// Returns an event that is signaled when the next application process is created.
+    ///
+    /// Calls `pmdmntHookToCreateApplicationProcess`.
+    pub fn hook_to_create_application_process(&self) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out: sys::Event = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::pmdmntHookToCreateApplicationProcess(&mut out) };
+        crate::result::check(res)?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(out) })
+    }
+
+    /// Returns an event that is signaled when the process with this program ID is created.
+    ///
+    /// Calls `pmdmntHookToCreateProcess`.
+    pub fn hook_to_create_process(
+        &self,
+        program_id: sys::u64_,
+    ) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out: sys::Event = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::pmdmntHookToCreateProcess(&mut out, program_id) };
+        crate::result::check(res)?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(out) })
+    }
 }
-pub fn pmdmnt_hook_to_create_process(out: &mut sys::Event, program_id: sys::u64_) -> crate::Result<()> {
-    let res = unsafe { sys::pmdmntHookToCreateProcess(out, program_id) };
-    crate::result::check(res)
-}
-pub fn pmshell_get_process_event_handle(out: &mut sys::Event) -> crate::Result<()> {
-    let res = unsafe { sys::pmshellGetProcessEventHandle(out) };
-    crate::result::check(res)
+
+impl PmShell {
+    /// Gets the process event handle.
+    ///
+    /// Calls `pmshellGetProcessEventHandle`.
+    pub fn process_event_handle(&self) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out: sys::Event = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::pmshellGetProcessEventHandle(&mut out) };
+        crate::result::check(res)?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(out) })
+    }
 }

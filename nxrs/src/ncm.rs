@@ -16,10 +16,10 @@
 //! # Ok::<(), nxrs::Error>(())
 //! ```
 
+use crate::guard::Guard;
 use core::ffi::CStr;
 use core::marker::PhantomData;
 use core::mem;
-use crate::guard::Guard;
 use nxrs_sys as sys;
 
 static OPEN: Guard = Guard::new();
@@ -34,8 +34,7 @@ impl Ncm {
     ///
     /// Returns `None` when another [`Ncm`] guard is already alive.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !OPEN.acquire()
-        {
+        if !OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `ncm` guard.
@@ -54,10 +53,7 @@ impl Ncm {
     }
 
     /// Creates the content meta database for `storage_id`.
-    pub fn create_content_meta_database(
-        &self,
-        storage_id: sys::NcmStorageId,
-    ) -> crate::Result<()> {
+    pub fn create_content_meta_database(&self, storage_id: sys::NcmStorageId) -> crate::Result<()> {
         let res = unsafe { sys::ncmCreateContentMetaDatabase(storage_id) };
         crate::result::check(res)
     }
@@ -69,10 +65,7 @@ impl Ncm {
     }
 
     /// Verifies the content meta database for `storage_id`.
-    pub fn verify_content_meta_database(
-        &self,
-        storage_id: sys::NcmStorageId,
-    ) -> crate::Result<()> {
+    pub fn verify_content_meta_database(&self, storage_id: sys::NcmStorageId) -> crate::Result<()> {
         let res = unsafe { sys::ncmVerifyContentMetaDatabase(storage_id) };
         crate::result::check(res)
     }
@@ -133,19 +126,13 @@ impl Ncm {
     }
 
     /// Activates the content storage for `storage_id`.
-    pub fn activate_content_storage(
-        &self,
-        storage_id: sys::NcmStorageId,
-    ) -> crate::Result<()> {
+    pub fn activate_content_storage(&self, storage_id: sys::NcmStorageId) -> crate::Result<()> {
         let res = unsafe { sys::ncmActivateContentStorage(storage_id) };
         crate::result::check(res)
     }
 
     /// Inactivates the content storage for `storage_id`.
-    pub fn inactivate_content_storage(
-        &self,
-        storage_id: sys::NcmStorageId,
-    ) -> crate::Result<()> {
+    pub fn inactivate_content_storage(&self, storage_id: sys::NcmStorageId) -> crate::Result<()> {
         let res = unsafe { sys::ncmInactivateContentStorage(storage_id) };
         crate::result::check(res)
     }
@@ -217,12 +204,7 @@ impl ContentStorage<'_> {
         size: i64,
     ) -> crate::Result<()> {
         let res = unsafe {
-            sys::ncmContentStorageCreatePlaceHolder(
-                &mut self.raw,
-                content_id,
-                placeholder_id,
-                size,
-            )
+            sys::ncmContentStorageCreatePlaceHolder(&mut self.raw, content_id, placeholder_id, size)
         };
         crate::result::check(res)
     }
@@ -232,10 +214,7 @@ impl ContentStorage<'_> {
         &mut self,
         placeholder_id: &sys::NcmPlaceHolderId,
     ) -> crate::Result<()> {
-        // open.
-        let res = unsafe {
-            sys::ncmContentStorageDeletePlaceHolder(&mut self.raw, placeholder_id)
-        };
+        let res = unsafe { sys::ncmContentStorageDeletePlaceHolder(&mut self.raw, placeholder_id) };
         crate::result::check(res)
     }
 
@@ -245,13 +224,8 @@ impl ContentStorage<'_> {
         placeholder_id: &sys::NcmPlaceHolderId,
     ) -> crate::Result<bool> {
         let mut out = false;
-        // content storage is open.
         let res = unsafe {
-            sys::ncmContentStorageHasPlaceHolder(
-                &mut self.raw,
-                &mut out,
-                placeholder_id,
-            )
+            sys::ncmContentStorageHasPlaceHolder(&mut self.raw, &mut out, placeholder_id)
         };
         crate::result::check(res)?;
         Ok(out)
@@ -264,7 +238,6 @@ impl ContentStorage<'_> {
         offset: u64,
         data: &[u8],
     ) -> crate::Result<()> {
-        // length, and the content storage is open.
         let res = unsafe {
             sys::ncmContentStorageWritePlaceHolder(
                 &mut self.raw,
@@ -283,9 +256,8 @@ impl ContentStorage<'_> {
         content_id: &sys::NcmContentId,
         placeholder_id: &sys::NcmPlaceHolderId,
     ) -> crate::Result<()> {
-        let res = unsafe {
-            sys::ncmContentStorageRegister(&mut self.raw, content_id, placeholder_id)
-        };
+        let res =
+            unsafe { sys::ncmContentStorageRegister(&mut self.raw, content_id, placeholder_id) };
         crate::result::check(res)
     }
 
@@ -298,10 +270,7 @@ impl ContentStorage<'_> {
     /// Returns whether `content_id` exists.
     pub fn has(&mut self, content_id: &sys::NcmContentId) -> crate::Result<bool> {
         let mut out = false;
-        // content storage is open.
-        let res = unsafe {
-            sys::ncmContentStorageHas(&mut self.raw, &mut out, content_id)
-        };
+        let res = unsafe { sys::ncmContentStorageHas(&mut self.raw, &mut out, content_id) };
         crate::result::check(res)?;
         Ok(out)
     }
@@ -312,7 +281,6 @@ impl ContentStorage<'_> {
         out_path: &mut [u8],
         content_id: &sys::NcmContentId,
     ) -> crate::Result<()> {
-        // readable, and the content storage is open.
         let res = unsafe {
             sys::ncmContentStorageGetPath(
                 &mut self.raw,
@@ -330,7 +298,6 @@ impl ContentStorage<'_> {
         out_path: &mut [u8],
         placeholder_id: &sys::NcmPlaceHolderId,
     ) -> crate::Result<()> {
-        // readable, and the content storage is open.
         let res = unsafe {
             sys::ncmContentStorageGetPlaceHolderPath(
                 &mut self.raw,
@@ -357,7 +324,6 @@ impl ContentStorage<'_> {
     ) -> crate::Result<usize> {
         let count = out_ids.len().min(i32::MAX as usize) as sys::s32;
         let mut out_count: sys::s32 = 0;
-        // writable, and the content storage is open.
         let res = unsafe {
             sys::ncmContentStorageListPlaceHolder(
                 &mut self.raw,
@@ -373,9 +339,7 @@ impl ContentStorage<'_> {
     /// Gets the content count.
     pub fn content_count(&mut self) -> crate::Result<i32> {
         let mut count: sys::s32 = 0;
-        let res = unsafe {
-            sys::ncmContentStorageGetContentCount(&mut self.raw, &mut count)
-        };
+        let res = unsafe { sys::ncmContentStorageGetContentCount(&mut self.raw, &mut count) };
         crate::result::check(res)?;
         Ok(count)
     }
@@ -390,7 +354,6 @@ impl ContentStorage<'_> {
     ) -> crate::Result<usize> {
         let count = out_ids.len().min(i32::MAX as usize) as sys::s32;
         let mut out_count: sys::s32 = 0;
-        // writable, and the content storage is open.
         let res = unsafe {
             sys::ncmContentStorageListContentId(
                 &mut self.raw,
@@ -405,18 +368,10 @@ impl ContentStorage<'_> {
     }
 
     /// Gets the size of `content_id`.
-    pub fn size_from_content_id(
-        &mut self,
-        content_id: &sys::NcmContentId,
-    ) -> crate::Result<i64> {
+    pub fn size_from_content_id(&mut self, content_id: &sys::NcmContentId) -> crate::Result<i64> {
         let mut size: i64 = 0;
-        // content storage is open.
         let res = unsafe {
-            sys::ncmContentStorageGetSizeFromContentId(
-                &mut self.raw,
-                &mut size,
-                content_id,
-            )
+            sys::ncmContentStorageGetSizeFromContentId(&mut self.raw, &mut size, content_id)
         };
         crate::result::check(res)?;
         Ok(size)
@@ -452,7 +407,6 @@ impl ContentStorage<'_> {
         placeholder_id: &sys::NcmPlaceHolderId,
         size: i64,
     ) -> crate::Result<()> {
-        // open.
         let res = unsafe {
             sys::ncmContentStorageSetPlaceHolderSize(&mut self.raw, placeholder_id, size)
         };
@@ -466,7 +420,6 @@ impl ContentStorage<'_> {
         content_id: &sys::NcmContentId,
         offset: i64,
     ) -> crate::Result<()> {
-        // readable, and the content storage is open.
         let res = unsafe {
             sys::ncmContentStorageReadContentIdFile(
                 &mut self.raw,
@@ -486,7 +439,6 @@ impl ContentStorage<'_> {
         attr: sys::FsContentAttributes,
     ) -> crate::Result<sys::NcmRightsId> {
         let mut rights: sys::NcmRightsId = unsafe { mem::zeroed() };
-        // the content storage is open.
         let res = unsafe {
             sys::ncmContentStorageGetRightsIdFromPlaceHolderId(
                 &mut self.raw,
@@ -506,7 +458,6 @@ impl ContentStorage<'_> {
         attr: sys::FsContentAttributes,
     ) -> crate::Result<sys::NcmRightsId> {
         let mut rights: sys::NcmRightsId = unsafe { mem::zeroed() };
-        // content storage is open.
         let res = unsafe {
             sys::ncmContentStorageGetRightsIdFromContentId(
                 &mut self.raw,
@@ -526,7 +477,6 @@ impl ContentStorage<'_> {
         offset: i64,
         data: &[u8],
     ) -> crate::Result<()> {
-        // length, and the content storage is open.
         let res = unsafe {
             sys::ncmContentStorageWriteContentForDebug(
                 &mut self.raw,
@@ -542,9 +492,7 @@ impl ContentStorage<'_> {
     /// Gets the free space size.
     pub fn free_space_size(&mut self) -> crate::Result<i64> {
         let mut size: i64 = 0;
-        let res = unsafe {
-            sys::ncmContentStorageGetFreeSpaceSize(&mut self.raw, &mut size)
-        };
+        let res = unsafe { sys::ncmContentStorageGetFreeSpaceSize(&mut self.raw, &mut size) };
         crate::result::check(res)?;
         Ok(size)
     }
@@ -552,9 +500,7 @@ impl ContentStorage<'_> {
     /// Gets the total space size.
     pub fn total_space_size(&mut self) -> crate::Result<i64> {
         let mut size: i64 = 0;
-        let res = unsafe {
-            sys::ncmContentStorageGetTotalSpaceSize(&mut self.raw, &mut size)
-        };
+        let res = unsafe { sys::ncmContentStorageGetTotalSpaceSize(&mut self.raw, &mut size) };
         crate::result::check(res)?;
         Ok(size)
     }
@@ -571,13 +517,8 @@ impl ContentStorage<'_> {
         placeholder_id: &sys::NcmPlaceHolderId,
     ) -> crate::Result<i64> {
         let mut size: i64 = 0;
-        // content storage is open.
         let res = unsafe {
-            sys::ncmContentStorageGetSizeFromPlaceHolderId(
-                &mut self.raw,
-                &mut size,
-                placeholder_id,
-            )
+            sys::ncmContentStorageGetSizeFromPlaceHolderId(&mut self.raw, &mut size, placeholder_id)
         };
         crate::result::check(res)?;
         Ok(size)
@@ -585,9 +526,7 @@ impl ContentStorage<'_> {
 
     /// Repairs invalid file attributes.
     pub fn repair_invalid_file_attribute(&mut self) -> crate::Result<()> {
-        let res = unsafe {
-            sys::ncmContentStorageRepairInvalidFileAttribute(&mut self.raw)
-        };
+        let res = unsafe { sys::ncmContentStorageRepairInvalidFileAttribute(&mut self.raw) };
         crate::result::check(res)
     }
 
@@ -599,7 +538,6 @@ impl ContentStorage<'_> {
         attr: sys::FsContentAttributes,
     ) -> crate::Result<sys::NcmRightsId> {
         let mut rights: sys::NcmRightsId = unsafe { mem::zeroed() };
-        // content storage is open.
         let res = unsafe {
             sys::ncmContentStorageGetRightsIdFromPlaceHolderIdWithCache(
                 &mut self.raw,
@@ -619,10 +557,8 @@ impl ContentStorage<'_> {
         content_id: &sys::NcmContentId,
         path: &CStr,
     ) -> crate::Result<()> {
-        // the content storage is open.
-        let res = unsafe {
-            sys::ncmContentStorageRegisterPath(&mut self.raw, content_id, path.as_ptr())
-        };
+        let res =
+            unsafe { sys::ncmContentStorageRegisterPath(&mut self.raw, content_id, path.as_ptr()) };
         crate::result::check(res)
     }
 
@@ -639,7 +575,6 @@ impl ContentStorage<'_> {
         attr: sys::FsContentAttributes,
     ) -> crate::Result<u64> {
         let mut out: u64 = 0;
-        // content storage is open.
         let res = unsafe {
             sys::ncmContentStorageGetProgramId(&mut self.raw, &mut out, content_id, attr)
         };
@@ -664,12 +599,7 @@ pub struct ContentMetaDatabase<'a> {
 
 impl ContentMetaDatabase<'_> {
     /// Sets an entry for `key`.
-    pub fn set(
-        &mut self,
-        key: &sys::NcmContentMetaKey,
-        data: &[u8],
-    ) -> crate::Result<()> {
-        // the database is open.
+    pub fn set(&mut self, key: &sys::NcmContentMetaKey, data: &[u8]) -> crate::Result<()> {
         let res = unsafe {
             sys::ncmContentMetaDatabaseSet(
                 &mut self.raw,
@@ -684,13 +614,8 @@ impl ContentMetaDatabase<'_> {
     /// Gets an entry for `key` into `out_data`.
     ///
     /// Returns the output size.
-    pub fn get(
-        &mut self,
-        key: &sys::NcmContentMetaKey,
-        out_data: &mut [u8],
-    ) -> crate::Result<u64> {
+    pub fn get(&mut self, key: &sys::NcmContentMetaKey, out_data: &mut [u8]) -> crate::Result<u64> {
         let mut out_size: u64 = 0;
-        // `out_size` is writable, and the database is open.
         let res = unsafe {
             sys::ncmContentMetaDatabaseGet(
                 &mut self.raw,
@@ -717,7 +642,6 @@ impl ContentMetaDatabase<'_> {
         content_type: sys::NcmContentType,
     ) -> crate::Result<sys::NcmContentId> {
         let mut out: sys::NcmContentId = unsafe { mem::zeroed() };
-        // open.
         let res = unsafe {
             sys::ncmContentMetaDatabaseGetContentIdByType(
                 &mut self.raw,
@@ -741,7 +665,6 @@ impl ContentMetaDatabase<'_> {
     ) -> crate::Result<usize> {
         let count = out_info.len().min(i32::MAX as usize) as sys::s32;
         let mut written: sys::s32 = 0;
-        // writable, `key` is readable, and the database is open.
         let res = unsafe {
             sys::ncmContentMetaDatabaseListContentInfo(
                 &mut self.raw,
@@ -771,7 +694,6 @@ impl ContentMetaDatabase<'_> {
         let count = out_keys.len().min(i32::MAX as usize) as sys::s32;
         let mut total: sys::s32 = 0;
         let mut written: sys::s32 = 0;
-        // are writable, and the database is open.
         let res = unsafe {
             sys::ncmContentMetaDatabaseList(
                 &mut self.raw,
@@ -791,10 +713,7 @@ impl ContentMetaDatabase<'_> {
     }
 
     /// Gets the latest content meta key for `id`.
-    pub fn latest_content_meta_key(
-        &mut self,
-        id: u64,
-    ) -> crate::Result<sys::NcmContentMetaKey> {
+    pub fn latest_content_meta_key(&mut self, id: u64) -> crate::Result<sys::NcmContentMetaKey> {
         let mut key: sys::NcmContentMetaKey = unsafe { mem::zeroed() };
         let res = unsafe {
             sys::ncmContentMetaDatabaseGetLatestContentMetaKey(&mut self.raw, &mut key, id)
@@ -814,7 +733,6 @@ impl ContentMetaDatabase<'_> {
         let count = out_keys.len().min(i32::MAX as usize) as sys::s32;
         let mut total: sys::s32 = 0;
         let mut written: sys::s32 = 0;
-        // are writable, and the database is open.
         let res = unsafe {
             sys::ncmContentMetaDatabaseListApplication(
                 &mut self.raw,
@@ -832,7 +750,6 @@ impl ContentMetaDatabase<'_> {
     /// Returns whether `key` exists.
     pub fn has(&mut self, key: &sys::NcmContentMetaKey) -> crate::Result<bool> {
         let mut out = false;
-        // open.
         let res = unsafe { sys::ncmContentMetaDatabaseHas(&mut self.raw, &mut out, key) };
         crate::result::check(res)?;
         Ok(out)
@@ -842,7 +759,6 @@ impl ContentMetaDatabase<'_> {
     pub fn has_all(&mut self, keys: &[sys::NcmContentMetaKey]) -> crate::Result<bool> {
         let mut out = false;
         let count = keys.len().min(i32::MAX as usize) as sys::s32;
-        // and the database is open.
         let res = unsafe {
             sys::ncmContentMetaDatabaseHasAll(&mut self.raw, &mut out, keys.as_ptr(), count)
         };
@@ -853,39 +769,24 @@ impl ContentMetaDatabase<'_> {
     /// Gets the size for `key`.
     pub fn size(&mut self, key: &sys::NcmContentMetaKey) -> crate::Result<u64> {
         let mut out: u64 = 0;
-        // open.
-        let res = unsafe {
-            sys::ncmContentMetaDatabaseGetSize(&mut self.raw, &mut out, key)
-        };
+        let res = unsafe { sys::ncmContentMetaDatabaseGetSize(&mut self.raw, &mut out, key) };
         crate::result::check(res)?;
         Ok(out)
     }
 
     /// Gets the required system version for `key`.
-    pub fn required_system_version(
-        &mut self,
-        key: &sys::NcmContentMetaKey,
-    ) -> crate::Result<u32> {
+    pub fn required_system_version(&mut self, key: &sys::NcmContentMetaKey) -> crate::Result<u32> {
         let mut version: u32 = 0;
-        // is open.
         let res = unsafe {
-            sys::ncmContentMetaDatabaseGetRequiredSystemVersion(
-                &mut self.raw,
-                &mut version,
-                key,
-            )
+            sys::ncmContentMetaDatabaseGetRequiredSystemVersion(&mut self.raw, &mut version, key)
         };
         crate::result::check(res)?;
         Ok(version)
     }
 
     /// Gets the patch content meta id for `key`.
-    pub fn patch_content_meta_id(
-        &mut self,
-        key: &sys::NcmContentMetaKey,
-    ) -> crate::Result<u64> {
+    pub fn patch_content_meta_id(&mut self, key: &sys::NcmContentMetaKey) -> crate::Result<u64> {
         let mut id: u64 = 0;
-        // open.
         let res = unsafe {
             sys::ncmContentMetaDatabaseGetPatchContentMetaId(&mut self.raw, &mut id, key)
         };
@@ -907,7 +808,6 @@ impl ContentMetaDatabase<'_> {
     ) -> crate::Result<bool> {
         let mut out = false;
         let count = content_ids.len().min(i32::MAX as usize) as sys::s32;
-        // entries, and the database is open.
         let res = unsafe {
             sys::ncmContentMetaDatabaseLookupOrphanContent(
                 &mut self.raw,
@@ -934,14 +834,8 @@ impl ContentMetaDatabase<'_> {
         content_id: &sys::NcmContentId,
     ) -> crate::Result<bool> {
         let mut out = false;
-        // database is open.
         let res = unsafe {
-            sys::ncmContentMetaDatabaseHasContent(
-                &mut self.raw,
-                &mut out,
-                key,
-                content_id,
-            )
+            sys::ncmContentMetaDatabaseHasContent(&mut self.raw, &mut out, key, content_id)
         };
         crate::result::check(res)?;
         Ok(out)
@@ -958,7 +852,6 @@ impl ContentMetaDatabase<'_> {
     ) -> crate::Result<usize> {
         let count = out_meta_info.len().min(i32::MAX as usize) as sys::s32;
         let mut written: sys::s32 = 0;
-        // writable, `key` is readable, and the database is open.
         let res = unsafe {
             sys::ncmContentMetaDatabaseListContentMetaInfo(
                 &mut self.raw,
@@ -976,10 +869,7 @@ impl ContentMetaDatabase<'_> {
     /// Gets the attributes for `key`.
     pub fn attributes(&mut self, key: &sys::NcmContentMetaKey) -> crate::Result<u8> {
         let mut out: u8 = 0;
-        // open.
-        let res = unsafe {
-            sys::ncmContentMetaDatabaseGetAttributes(&mut self.raw, key, &mut out)
-        };
+        let res = unsafe { sys::ncmContentMetaDatabaseGetAttributes(&mut self.raw, key, &mut out) };
         crate::result::check(res)?;
         Ok(out)
     }
@@ -990,7 +880,6 @@ impl ContentMetaDatabase<'_> {
         key: &sys::NcmContentMetaKey,
     ) -> crate::Result<u32> {
         let mut version: u32 = 0;
-        // is open.
         let res = unsafe {
             sys::ncmContentMetaDatabaseGetRequiredApplicationVersion(
                 &mut self.raw,
@@ -1010,7 +899,6 @@ impl ContentMetaDatabase<'_> {
         id_offset: u8,
     ) -> crate::Result<sys::NcmContentId> {
         let mut out: sys::NcmContentId = unsafe { mem::zeroed() };
-        // open.
         let res = unsafe {
             sys::ncmContentMetaDatabaseGetContentIdByTypeAndIdOffset(
                 &mut self.raw,
@@ -1027,10 +915,7 @@ impl ContentMetaDatabase<'_> {
     /// Gets the platform for `key`.
     pub fn platform(&mut self, key: &sys::NcmContentMetaKey) -> crate::Result<u8> {
         let mut out: u8 = 0;
-        // open.
-        let res = unsafe {
-            sys::ncmContentMetaDatabaseGetPlatform(&mut self.raw, &mut out, key)
-        };
+        let res = unsafe { sys::ncmContentMetaDatabaseGetPlatform(&mut self.raw, &mut out, key) };
         crate::result::check(res)?;
         Ok(out)
     }
@@ -1043,6 +928,12 @@ impl Drop for ContentMetaDatabase<'_> {
         }
     }
 }
-pub fn ncm_get_service_session() -> *mut sys::Service {
-    unsafe { sys::ncmGetServiceSession() }
+
+impl Ncm {
+    /// Gets the Service object for the actual ncm service session.
+    ///
+    /// Calls `ncmGetServiceSession`.
+    pub fn service_session(&self) -> *mut sys::Service {
+        unsafe { sys::ncmGetServiceSession() }
+    }
 }

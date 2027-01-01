@@ -15,8 +15,8 @@
 //! # Ok::<(), nxrs::Error>(())
 //! ```
 
-use core::mem;
 use crate::guard::Guard;
+use core::mem;
 use nxrs_sys as sys;
 
 static CAPSA_OPEN: Guard = Guard::new();
@@ -83,8 +83,7 @@ impl Capsa {
     ///
     /// Returns `None` when another [`Capsa`] guard is already alive.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !CAPSA_OPEN.acquire()
-        {
+        if !CAPSA_OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `caps:a` guard.
@@ -113,7 +112,6 @@ impl Capsa {
         entries: &mut [sys::CapsAlbumEntry],
     ) -> crate::Result<u64> {
         let mut out: u64 = 0;
-        // and the `caps:a` guard is open.
         let res = unsafe {
             sys::capsaGetAlbumFileList(
                 storage,
@@ -135,7 +133,6 @@ impl Capsa {
         filebuf: &mut [u8],
     ) -> crate::Result<u64> {
         let mut out_size: u64 = 0;
-        // length, `out_size` is writable, and the guard is open.
         let res = unsafe {
             sys::capsaLoadAlbumFile(
                 file_id,
@@ -165,10 +162,7 @@ impl Capsa {
     }
 
     /// Returns whether `storage` is mounted.
-    pub fn is_album_mounted(
-        &self,
-        storage: sys::CapsAlbumStorage,
-    ) -> crate::Result<bool> {
+    pub fn is_album_mounted(&self, storage: sys::CapsAlbumStorage) -> crate::Result<bool> {
         let mut mounted = false;
         let res = unsafe { sys::capsaIsAlbumMounted(storage, &mut mounted) };
         crate::result::check(res)?;
@@ -189,7 +183,6 @@ impl Capsa {
     /// Gets the size of an album file.
     pub fn album_file_size(&self, file_id: &sys::CapsAlbumFileId) -> crate::Result<u64> {
         let mut size: u64 = 0;
-        // is open.
         let res = unsafe { sys::capsaGetAlbumFileSize(file_id, &mut size) };
         crate::result::check(res)?;
         Ok(size)
@@ -204,7 +197,6 @@ impl Capsa {
         image: &mut [u8],
     ) -> crate::Result<u64> {
         let mut out_size: u64 = 0;
-        // `out_size` is writable, and the guard is open.
         let res = unsafe {
             sys::capsaLoadAlbumFileThumbnail(
                 file_id,
@@ -228,7 +220,6 @@ impl Capsa {
     ) -> crate::Result<(u64, u64)> {
         let mut width: u64 = 0;
         let mut height: u64 = 0;
-        // their lengths, and the guard is open.
         let res = unsafe {
             sys::capsaLoadAlbumScreenShotImage(
                 &mut width,
@@ -255,7 +246,6 @@ impl Capsa {
     ) -> crate::Result<(u64, u64)> {
         let mut width: u64 = 0;
         let mut height: u64 = 0;
-        // their lengths, and the guard is open.
         let res = unsafe {
             sys::capsaLoadAlbumScreenShotThumbnailImage(
                 &mut width,
@@ -278,7 +268,6 @@ impl Capsa {
         application_id: u64,
     ) -> crate::Result<sys::CapsAlbumEntry> {
         let mut entry: sys::CapsAlbumEntry = unsafe { mem::zeroed() };
-        // the guard is open.
         let res = unsafe {
             sys::capsaGetAlbumEntryFromApplicationAlbumEntry(
                 &mut entry,
@@ -302,7 +291,6 @@ impl Capsa {
     ) -> crate::Result<(u64, u64)> {
         let mut width: u64 = 0;
         let mut height: u64 = 0;
-        // their lengths, and the guard is open.
         let res = unsafe {
             sys::capsaLoadAlbumScreenShotImageEx(
                 &mut width,
@@ -331,7 +319,6 @@ impl Capsa {
     ) -> crate::Result<(u64, u64)> {
         let mut width: u64 = 0;
         let mut height: u64 = 0;
-        // their lengths, and the guard is open.
         let res = unsafe {
             sys::capsaLoadAlbumScreenShotThumbnailImageEx(
                 &mut width,
@@ -361,7 +348,6 @@ impl Capsa {
         let mut width: u64 = 0;
         let mut height: u64 = 0;
         let mut attr: sys::CapsScreenShotAttribute = unsafe { mem::zeroed() };
-        // writable, and the guard is open.
         let res = unsafe {
             sys::capsaLoadAlbumScreenShotImageEx0(
                 &mut width,
@@ -416,9 +402,7 @@ impl Capsa {
         let mut success = false;
         let mut min: u64 = 0;
         let mut max: u64 = 0;
-        let res = unsafe {
-            sys::capsaGetMinMaxAppletId(&mut success, &mut min, &mut max)
-        };
+        let res = unsafe { sys::capsaGetMinMaxAppletId(&mut success, &mut min, &mut max) };
         crate::result::check(res)?;
         Ok((success, min, max))
     }
@@ -445,7 +429,6 @@ impl Capsa {
         entries: &mut [sys::CapsAlbumEntry],
     ) -> crate::Result<u64> {
         let mut out: u64 = 0;
-        // and the guard is open.
         let res = unsafe {
             sys::capsaGetAlbumFileListEx0(
                 storage,
@@ -518,11 +501,7 @@ impl Capsa {
     ) -> crate::Result<u64> {
         let mut out: u64 = 0;
         let res = unsafe {
-            sys::capsaGetRequiredStorageSpaceSizeToCopyAll(
-                dst_storage,
-                src_storage,
-                &mut out,
-            )
+            sys::capsaGetRequiredStorageSpaceSizeToCopyAll(dst_storage, src_storage, &mut out)
         };
         crate::result::check(res)?;
         Ok(out)
@@ -541,7 +520,6 @@ impl Capsa {
         let mut width: u64 = 0;
         let mut height: u64 = 0;
         let mut attr: sys::CapsScreenShotAttribute = unsafe { mem::zeroed() };
-        // writable, and the guard is open.
         let res = unsafe {
             sys::capsLoadAlbumScreenShotThumbnailImageEx0(
                 &mut width,
@@ -567,9 +545,7 @@ impl Capsa {
         image: &mut [u8],
         workbuf: &mut [u8],
     ) -> crate::Result<sys::CapsLoadAlbumScreenShotImageOutput> {
-        let mut out: sys::CapsLoadAlbumScreenShotImageOutput =
-            unsafe { mem::zeroed() };
-        // writable, and the guard is open.
+        let mut out: sys::CapsLoadAlbumScreenShotImageOutput = unsafe { mem::zeroed() };
         let res = unsafe {
             sys::capsaLoadAlbumScreenShotImageEx1(
                 file_id,
@@ -594,9 +570,7 @@ impl Capsa {
         image: &mut [u8],
         workbuf: &mut [u8],
     ) -> crate::Result<sys::CapsLoadAlbumScreenShotImageOutput> {
-        let mut out: sys::CapsLoadAlbumScreenShotImageOutput =
-            unsafe { mem::zeroed() };
-        // writable, and the guard is open.
+        let mut out: sys::CapsLoadAlbumScreenShotImageOutput = unsafe { mem::zeroed() };
         let res = unsafe {
             sys::capsaLoadAlbumScreenShotThumbnailImageEx1(
                 file_id,
@@ -619,10 +593,7 @@ impl Capsa {
     }
 
     /// Resets the album mount status.
-    pub fn reset_album_mount_status(
-        &self,
-        storage: sys::CapsAlbumStorage,
-    ) -> crate::Result<()> {
+    pub fn reset_album_mount_status(&self, storage: sys::CapsAlbumStorage) -> crate::Result<()> {
         let res = unsafe { sys::capsaResetAlbumMountStatus(storage) };
         crate::result::check(res)
     }
@@ -663,12 +634,8 @@ impl Capsa {
         application_entry: &sys::CapsApplicationAlbumEntry,
     ) -> crate::Result<sys::CapsAlbumEntry> {
         let mut entry: sys::CapsAlbumEntry = unsafe { mem::zeroed() };
-        // the guard is open.
         let res = unsafe {
-            sys::capsaGetAlbumEntryFromApplicationAlbumEntryAruid(
-                &mut entry,
-                application_entry,
-            )
+            sys::capsaGetAlbumEntryFromApplicationAlbumEntryAruid(&mut entry, application_entry)
         };
         crate::result::check(res)?;
         Ok(entry)
@@ -677,7 +644,6 @@ impl Capsa {
     /// Opens an album movie stream.
     pub fn open_album_movie_stream(&self, file_id: &sys::CapsAlbumFileId) -> crate::Result<u64> {
         let mut stream: u64 = 0;
-        // is open.
         let res = unsafe { sys::capsaOpenAlbumMovieStream(&mut stream, file_id) };
         crate::result::check(res)?;
         Ok(stream)
@@ -707,7 +673,6 @@ impl Capsa {
         buffer: &mut [u8],
     ) -> crate::Result<u64> {
         let mut actual: u64 = 0;
-        // and the guard is open.
         let res = unsafe {
             sys::capsaReadMovieDataFromAlbumMovieReadStream(
                 stream,
@@ -728,14 +693,9 @@ impl Capsa {
     }
 
     /// Gets the image data size of an album movie read stream.
-    pub fn album_movie_read_stream_image_data_size(
-        &self,
-        stream: u64,
-    ) -> crate::Result<u64> {
+    pub fn album_movie_read_stream_image_data_size(&self, stream: u64) -> crate::Result<u64> {
         let mut size: u64 = 0;
-        let res = unsafe {
-            sys::capsaGetAlbumMovieReadStreamImageDataSize(stream, &mut size)
-        };
+        let res = unsafe { sys::capsaGetAlbumMovieReadStreamImageDataSize(stream, &mut size) };
         crate::result::check(res)?;
         Ok(size)
     }
@@ -750,7 +710,6 @@ impl Capsa {
         buffer: &mut [u8],
     ) -> crate::Result<u64> {
         let mut actual: u64 = 0;
-        // and the guard is open.
         let res = unsafe {
             sys::capsaReadImageDataFromAlbumMovieReadStream(
                 stream,
@@ -770,9 +729,7 @@ impl Capsa {
         stream: u64,
     ) -> crate::Result<sys::CapsScreenShotAttribute> {
         let mut attr: sys::CapsScreenShotAttribute = unsafe { mem::zeroed() };
-        let res = unsafe {
-            sys::capsaReadFileAttributeFromAlbumMovieReadStream(stream, &mut attr)
-        };
+        let res = unsafe { sys::capsaReadFileAttributeFromAlbumMovieReadStream(stream, &mut attr) };
         crate::result::check(res)?;
         Ok(attr)
     }
@@ -798,8 +755,7 @@ impl Capsc {
     ///
     /// Returns `None` when another [`Capsc`] guard is already alive.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !CAPSC_OPEN.acquire()
-        {
+        if !CAPSC_OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `caps:c` guard.
@@ -835,9 +791,7 @@ impl Capsc {
         aruid: u64,
         application_id: &sys::CapsApplicationId,
     ) -> crate::Result<()> {
-        let res = unsafe {
-            sys::capscRegisterAppletResourceUserId(aruid, application_id)
-        };
+        let res = unsafe { sys::capscRegisterAppletResourceUserId(aruid, application_id) };
         crate::result::check(res)
     }
 
@@ -847,17 +801,12 @@ impl Capsc {
         aruid: u64,
         application_id: &sys::CapsApplicationId,
     ) -> crate::Result<()> {
-        let res = unsafe {
-            sys::capscUnregisterAppletResourceUserId(aruid, application_id)
-        };
+        let res = unsafe { sys::capscUnregisterAppletResourceUserId(aruid, application_id) };
         crate::result::check(res)
     }
 
     /// Gets the application id for `aruid`.
-    pub fn application_id_from_aruid(
-        &self,
-        aruid: u64,
-    ) -> crate::Result<sys::CapsApplicationId> {
+    pub fn application_id_from_aruid(&self, aruid: u64) -> crate::Result<sys::CapsApplicationId> {
         let mut app_id: sys::CapsApplicationId = unsafe { mem::zeroed() };
         let res = unsafe { sys::capscGetApplicationIdFromAruid(&mut app_id, aruid) };
         crate::result::check(res)?;
@@ -877,10 +826,8 @@ impl Capsc {
         contents: sys::CapsAlbumFileContents,
     ) -> crate::Result<sys::CapsAlbumFileId> {
         let mut file_id: sys::CapsAlbumFileId = unsafe { mem::zeroed() };
-        // the guard is open.
-        let res = unsafe {
-            sys::capscGenerateCurrentAlbumFileId(application_id, contents, &mut file_id)
-        };
+        let res =
+            unsafe { sys::capscGenerateCurrentAlbumFileId(application_id, contents, &mut file_id) };
         crate::result::check(res)?;
         Ok(file_id)
     }
@@ -892,7 +839,6 @@ impl Capsc {
         application_id: u64,
     ) -> crate::Result<sys::CapsApplicationAlbumEntry> {
         let mut app_entry: sys::CapsApplicationAlbumEntry = unsafe { mem::zeroed() };
-        // guard is open.
         let res = unsafe {
             sys::capscGenerateApplicationAlbumEntry(&mut app_entry, entry, application_id)
         };
@@ -906,13 +852,8 @@ impl Capsc {
         file_id: &sys::CapsAlbumFileId,
         buffer: &[u8],
     ) -> crate::Result<()> {
-        // and the guard is open.
         let res = unsafe {
-            sys::capscSaveAlbumScreenShotFile(
-                file_id,
-                buffer.as_ptr().cast(),
-                buffer.len() as u64,
-            )
+            sys::capscSaveAlbumScreenShotFile(file_id, buffer.as_ptr().cast(), buffer.len() as u64)
         };
         crate::result::check(res)
     }
@@ -926,7 +867,6 @@ impl Capsc {
         makernote_size: u64,
         buffer: &[u8],
     ) -> crate::Result<()> {
-        // and the guard is open.
         let res = unsafe {
             sys::capscSaveAlbumScreenShotFileEx(
                 file_id,
@@ -946,7 +886,6 @@ impl Capsc {
         file_id: &sys::CapsAlbumFileId,
         image: &[u8],
     ) -> crate::Result<()> {
-        // and the guard is open.
         let res = unsafe {
             sys::capscSetOverlayScreenShotThumbnailData(
                 file_id,
@@ -963,7 +902,6 @@ impl Capsc {
         file_id: &sys::CapsAlbumFileId,
         image: &[u8],
     ) -> crate::Result<()> {
-        // and the guard is open.
         let res = unsafe {
             sys::capscSetOverlayMovieThumbnailData(
                 file_id,
@@ -980,7 +918,6 @@ impl Capsc {
         file_id: &sys::CapsAlbumFileId,
     ) -> crate::Result<u64> {
         let mut stream: u64 = 0;
-        // is open.
         let res = unsafe { sys::capscOpenAlbumMovieReadStream(&mut stream, file_id) };
         crate::result::check(res)?;
         Ok(stream)
@@ -1010,7 +947,6 @@ impl Capsc {
         buffer: &mut [u8],
     ) -> crate::Result<u64> {
         let mut actual: u64 = 0;
-        // and the guard is open.
         let res = unsafe {
             sys::capscReadMovieDataFromAlbumMovieReadStream(
                 stream,
@@ -1031,14 +967,9 @@ impl Capsc {
     }
 
     /// Gets the image data size of an album movie read stream.
-    pub fn album_movie_read_stream_image_data_size(
-        &self,
-        stream: u64,
-    ) -> crate::Result<u64> {
+    pub fn album_movie_read_stream_image_data_size(&self, stream: u64) -> crate::Result<u64> {
         let mut size: u64 = 0;
-        let res = unsafe {
-            sys::capscGetAlbumMovieReadStreamImageDataSize(stream, &mut size)
-        };
+        let res = unsafe { sys::capscGetAlbumMovieReadStreamImageDataSize(stream, &mut size) };
         crate::result::check(res)?;
         Ok(size)
     }
@@ -1053,7 +984,6 @@ impl Capsc {
         buffer: &mut [u8],
     ) -> crate::Result<u64> {
         let mut actual: u64 = 0;
-        // and the guard is open.
         let res = unsafe {
             sys::capscReadImageDataFromAlbumMovieReadStream(
                 stream,
@@ -1073,9 +1003,7 @@ impl Capsc {
         stream: u64,
     ) -> crate::Result<sys::CapsScreenShotAttribute> {
         let mut attr: sys::CapsScreenShotAttribute = unsafe { mem::zeroed() };
-        let res = unsafe {
-            sys::capscReadFileAttributeFromAlbumMovieReadStream(stream, &mut attr)
-        };
+        let res = unsafe { sys::capscReadFileAttributeFromAlbumMovieReadStream(stream, &mut attr) };
         crate::result::check(res)?;
         Ok(attr)
     }
@@ -1086,7 +1014,6 @@ impl Capsc {
         file_id: &sys::CapsAlbumFileId,
     ) -> crate::Result<u64> {
         let mut stream: u64 = 0;
-        // is open.
         let res = unsafe { sys::capscOpenAlbumMovieWriteStream(&mut stream, file_id) };
         crate::result::check(res)?;
         Ok(stream)
@@ -1112,10 +1039,7 @@ impl Capsc {
 
     /// Discards an album movie write stream without deleting the temporary
     /// file.
-    pub fn discard_album_movie_write_stream_no_delete(
-        &self,
-        stream: u64,
-    ) -> crate::Result<()> {
+    pub fn discard_album_movie_write_stream_no_delete(&self, stream: u64) -> crate::Result<()> {
         let res = unsafe { sys::capscDiscardAlbumMovieWriteStreamNoDelete(stream) };
         crate::result::check(res)
     }
@@ -1126,9 +1050,7 @@ impl Capsc {
         stream: u64,
     ) -> crate::Result<sys::CapsAlbumEntry> {
         let mut entry: sys::CapsAlbumEntry = unsafe { mem::zeroed() };
-        let res = unsafe {
-            sys::capscCommitAlbumMovieWriteStreamEx(stream, &mut entry)
-        };
+        let res = unsafe { sys::capscCommitAlbumMovieWriteStreamEx(stream, &mut entry) };
         crate::result::check(res)?;
         Ok(entry)
     }
@@ -1167,7 +1089,6 @@ impl Capsc {
         buffer: &mut [u8],
     ) -> crate::Result<u64> {
         let mut actual: u64 = 0;
-        // and the guard is open.
         let res = unsafe {
             sys::capscReadDataFromAlbumMovieWriteStream(
                 stream,
@@ -1226,9 +1147,7 @@ impl Capsc {
     /// Gets the data size of an album movie write stream.
     pub fn album_movie_write_stream_data_size(&self, stream: u64) -> crate::Result<u64> {
         let mut size: u64 = 0;
-        let res = unsafe {
-            sys::capscGetAlbumMovieWriteStreamDataSize(stream, &mut size)
-        };
+        let res = unsafe { sys::capscGetAlbumMovieWriteStreamDataSize(stream, &mut size) };
         crate::result::check(res)?;
         Ok(size)
     }
@@ -1239,9 +1158,7 @@ impl Capsc {
         stream: u64,
         size: u64,
     ) -> crate::Result<()> {
-        let res = unsafe {
-            sys::capscSetAlbumMovieWriteStreamDataSize(stream, size)
-        };
+        let res = unsafe { sys::capscSetAlbumMovieWriteStreamDataSize(stream, size) };
         crate::result::check(res)
     }
 }
@@ -1266,8 +1183,7 @@ impl Capsdc {
     ///
     /// Returns `None` when another [`Capsdc`] guard is already alive.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !CAPSDC_OPEN.acquire()
-        {
+        if !CAPSDC_OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `caps:dc` guard.
@@ -1288,7 +1204,6 @@ impl Capsdc {
         jpeg: &[u8],
         out_image: &mut [u8],
     ) -> crate::Result<()> {
-        // length, and the guard is open.
         let res = unsafe {
             sys::capsdcDecodeJpeg(
                 width,
@@ -1315,7 +1230,6 @@ impl Capsdc {
         out_jpeg: &mut [u8],
     ) -> crate::Result<u64> {
         let mut result_size: u64 = 0;
-        // length, `result_size` is writable, and the guard is open.
         let res = unsafe {
             sys::capsdcShrinkJpeg(
                 width,
@@ -1345,7 +1259,6 @@ impl Capsdc {
         out_jpeg: &mut [u8],
     ) -> crate::Result<u64> {
         let mut result_size: u64 = 0;
-        // length, `result_size` is writable, and the guard is open.
         let res = unsafe {
             sys::capsdcShrinkJpegEx(
                 scaled_width,
@@ -1384,8 +1297,7 @@ impl Capssc {
     ///
     /// Returns `None` when another [`Capssc`] guard is already alive.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !CAPSSC_OPEN.acquire()
-        {
+        if !CAPSSC_OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `caps:sc` guard.
@@ -1462,7 +1374,6 @@ impl Capssc {
         offset: u64,
     ) -> crate::Result<u64> {
         let mut bytes_read: u64 = 0;
-        // and the guard is open.
         let res = unsafe {
             sys::capsscReadRawScreenShotReadStream(
                 &mut bytes_read,
@@ -1485,7 +1396,6 @@ impl Capssc {
         timeout: i64,
     ) -> crate::Result<u64> {
         let mut jpeg_size: u64 = 0;
-        // writable, and the guard is open.
         let res = unsafe {
             sys::capsscCaptureJpegScreenShot(
                 &mut jpeg_size,
@@ -1520,8 +1430,7 @@ impl Capssu {
     ///
     /// Returns `None` when another [`Capssu`] guard is already alive.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !CAPSSU_OPEN.acquire()
-        {
+        if !CAPSSU_OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `caps:su` guard.
@@ -1541,7 +1450,6 @@ impl Capssu {
         orientation: sys::AlbumImageOrientation,
     ) -> crate::Result<sys::CapsApplicationAlbumEntry> {
         let mut out: sys::CapsApplicationAlbumEntry = unsafe { mem::zeroed() };
-        // and the guard is open.
         let res = unsafe {
             sys::capssuSaveScreenShot(
                 buffer.as_ptr().cast(),
@@ -1568,7 +1476,6 @@ impl Capssu {
             Some(data) => (data.as_ptr().cast(), data.len()),
             None => (core::ptr::null(), 0),
         };
-        // `len`, `out` is writable, and the guard is open.
         let res = unsafe {
             sys::capssuSaveScreenShotWithUserData(
                 buffer.as_ptr().cast(),
@@ -1599,7 +1506,6 @@ impl Capssu {
         } else {
             uids.as_ptr()
         };
-        // `count` entries, `out` is writable, and the guard is open.
         let res = unsafe {
             sys::capssuSaveScreenShotWithUserIds(
                 buffer.as_ptr().cast(),
@@ -1623,7 +1529,6 @@ impl Capssu {
         reportoption: sys::AlbumReportOption,
     ) -> crate::Result<sys::CapsApplicationAlbumEntry> {
         let mut out: sys::CapsApplicationAlbumEntry = unsafe { mem::zeroed() };
-        // the guard is open.
         let res = unsafe {
             sys::capssuSaveScreenShotEx0(
                 buffer.as_ptr().cast(),
@@ -1708,8 +1613,7 @@ impl Capsu {
     ///
     /// Returns `None` when another [`Capsu`] guard is already alive.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !CAPSU_OPEN.acquire()
-        {
+        if !CAPSU_OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `caps:u` guard.
@@ -1735,7 +1639,6 @@ impl Capsu {
         let mut total: sys::s32 = 0;
         let start = start_datetime.map_or(core::ptr::null(), |v| v as *const _);
         let end = end_datetime.map_or(core::ptr::null(), |v| v as *const _);
-        // are readable when set, `total` is writable, and the guard is open.
         let res = unsafe {
             sys::capsuGetAlbumFileListDeprecated1(
                 entries.as_mut_ptr(),
@@ -1765,7 +1668,6 @@ impl Capsu {
         let mut total: sys::s32 = 0;
         let start = start_datetime.map_or(core::ptr::null(), |v| v as *const _);
         let end = end_datetime.map_or(core::ptr::null(), |v| v as *const _);
-        // are readable when set, `total` is writable, and the guard is open.
         let res = unsafe {
             sys::capsuGetAlbumFileListDeprecated2(
                 entries.as_mut_ptr(),
@@ -1795,7 +1697,6 @@ impl Capsu {
         let mut total: sys::s32 = 0;
         let start = start_datetime.map_or(core::ptr::null(), |v| v as *const _);
         let end = end_datetime.map_or(core::ptr::null(), |v| v as *const _);
-        // are readable when set, `total` is writable, and the guard is open.
         let res = unsafe {
             sys::capsuGetAlbumFileList3(
                 entries.as_mut_ptr(),
@@ -1825,7 +1726,6 @@ impl Capsu {
         let mut total: sys::s32 = 0;
         let start = start_datetime.map_or(core::ptr::null(), |v| v as *const _);
         let end = end_datetime.map_or(core::ptr::null(), |v| v as *const _);
-        // are readable when set, `total` is writable, and the guard is open.
         let res = unsafe {
             sys::capsuGetAlbumFileList4(
                 entries.as_mut_ptr(),
@@ -1857,7 +1757,6 @@ impl Capsu {
         entry: &sys::CapsApplicationAlbumFileEntry,
     ) -> crate::Result<u64> {
         let mut size: u64 = 0;
-        // open.
         let res = unsafe { sys::capsuGetAlbumFileSize(entry, &mut size) };
         crate::result::check(res)?;
         Ok(size)
@@ -1876,10 +1775,8 @@ impl Capsu {
     ) -> crate::Result<(i32, i32, sys::CapsScreenShotAttributeForApplication, u32)> {
         let mut width: sys::s32 = 0;
         let mut height: sys::s32 = 0;
-        let mut attr: sys::CapsScreenShotAttributeForApplication =
-            unsafe { mem::zeroed() };
+        let mut attr: sys::CapsScreenShotAttributeForApplication = unsafe { mem::zeroed() };
         let mut userdata_size: u32 = 0;
-        // writable for their lengths, and the guard is open.
         let res = unsafe {
             sys::capsuLoadAlbumScreenShotImage(
                 &mut width,
@@ -1913,10 +1810,8 @@ impl Capsu {
     ) -> crate::Result<(i32, i32, sys::CapsScreenShotAttributeForApplication, u32)> {
         let mut width: sys::s32 = 0;
         let mut height: sys::s32 = 0;
-        let mut attr: sys::CapsScreenShotAttributeForApplication =
-            unsafe { mem::zeroed() };
+        let mut attr: sys::CapsScreenShotAttributeForApplication = unsafe { mem::zeroed() };
         let mut userdata_size: u32 = 0;
-        // writable for their lengths, and the guard is open.
         let res = unsafe {
             sys::capsuLoadAlbumScreenShotThumbnailImage(
                 &mut width,
@@ -1938,12 +1833,14 @@ impl Capsu {
     }
 
     /// Prechecks whether contents can be created.
+    ///
+    /// libnx does not know what `unknown` means.
     pub fn precheck_to_create_contents(
         &self,
         content_type: sys::CapsContentType,
-        unk: u64,
+        unknown: u64,
     ) -> crate::Result<()> {
-        let res = unsafe { sys::capsuPrecheckToCreateContents(content_type, unk) };
+        let res = unsafe { sys::capsuPrecheckToCreateContents(content_type, unknown) };
         crate::result::check(res)
     }
 
@@ -1953,7 +1850,6 @@ impl Capsu {
         entry: &sys::CapsApplicationAlbumFileEntry,
     ) -> crate::Result<u64> {
         let mut stream: u64 = 0;
-        // is open.
         let res = unsafe { sys::capsuOpenAlbumMovieStream(&mut stream, entry) };
         crate::result::check(res)?;
         Ok(stream)
@@ -1983,7 +1879,6 @@ impl Capsu {
         buffer: &mut [u8],
     ) -> crate::Result<u64> {
         let mut actual: u64 = 0;
-        // and the guard is open.
         let res = unsafe {
             sys::capsuReadAlbumMovieStream(
                 stream,

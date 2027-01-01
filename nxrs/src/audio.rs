@@ -3,6 +3,10 @@
 //! [`AudioOut`] is an exclusive guard for the global libnx audio output
 //! session. It initializes `audout` on creation and exits it in `Drop`.
 //!
+//! This is the simple way to play sound: one buffer at a time. Use
+//! [`crate::audout`] to queue buffers yourself. Both use the same session, so
+//! only one of them can be open.
+//!
 //! # Examples
 //!
 //! ```rust,ignore
@@ -16,11 +20,9 @@
 //! # Ok::<(), nxrs::Error>(())
 //! ```
 
+use crate::audout::OPEN;
 use core::mem;
-use crate::guard::Guard;
 use nxrs_sys as sys;
-
-static OPEN: Guard = Guard::new();
 
 /// PCM sample format.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -92,10 +94,10 @@ pub struct AudioOut {
 impl AudioOut {
     /// Initializes libnx audio output and returns a guard.
     ///
-    /// Returns `None` when another [`AudioOut`] guard is already alive.
+    /// Returns `None` when another [`AudioOut`] or an
+    /// [`Audout`](crate::audout::Audout) is already open.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !OPEN.acquire()
-        {
+        if !OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only audio output guard.
@@ -170,14 +172,12 @@ impl AudioOut {
 
     /// Starts audio playback.
     pub fn start(&self) -> crate::Result<()> {
-        // pointers.
         let res = unsafe { sys::audoutStartAudioOut() };
         crate::result::check(res)
     }
 
     /// Stops audio playback.
     pub fn stop(&self) -> crate::Result<()> {
-        // pointers.
         let res = unsafe { sys::audoutStopAudioOut() };
         crate::result::check(res)
     }
@@ -231,26 +231,22 @@ impl AudioOut {
 
     /// Returns the configured sample rate.
     pub fn sample_rate(&self) -> u32 {
-        // cached state.
         unsafe { sys::audoutGetSampleRate() }
     }
 
     /// Returns the configured channel count.
     pub fn channel_count(&self) -> u32 {
-        // cached state.
         unsafe { sys::audoutGetChannelCount() }
     }
 
     /// Returns the configured PCM format.
     pub fn pcm_format(&self) -> PcmFormat {
-        // cached state.
         let raw = unsafe { sys::audoutGetPcmFormat() };
         PcmFormat::from_raw(raw)
     }
 
     /// Returns the cached device state.
     pub fn device_state(&self) -> AudioOutState {
-        // cached state.
         let raw = unsafe { sys::audoutGetDeviceState() };
         AudioOutState::from_raw(raw)
     }

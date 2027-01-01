@@ -15,9 +15,9 @@
 //! # Ok::<(), nxrs::Error>(())
 //! ```
 
+use crate::guard::Guard;
 use core::marker::PhantomData;
 use core::mem;
-use crate::guard::Guard;
 use nxrs_sys as sys;
 
 static OPEN: Guard = Guard::new();
@@ -32,8 +32,7 @@ impl Pscm {
     ///
     /// Returns `None` when another [`Pscm`] guard is already alive.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !OPEN.acquire()
-        {
+        if !OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `psc:m` guard.
@@ -53,7 +52,6 @@ impl Pscm {
         autoclear: bool,
     ) -> crate::Result<PmModule<'_>> {
         let mut raw: sys::PscPmModule = unsafe { mem::zeroed() };
-        // length, and the `psc:m` guard is open.
         let res = unsafe {
             sys::pscmGetPmModule(
                 &mut raw,
@@ -92,9 +90,7 @@ impl PmModule<'_> {
     pub fn get_request(&mut self) -> crate::Result<(sys::PscPmState, u32)> {
         let mut state: sys::PscPmState = unsafe { mem::zeroed() };
         let mut flags: u32 = 0;
-        let res = unsafe {
-            sys::pscPmModuleGetRequest(&mut self.raw, &mut state, &mut flags)
-        };
+        let res = unsafe { sys::pscPmModuleGetRequest(&mut self.raw, &mut state, &mut flags) };
         crate::result::check(res)?;
         Ok((state, flags))
     }
@@ -122,6 +118,12 @@ impl Drop for PmModule<'_> {
         }
     }
 }
-pub fn pscm_get_service_session() -> *mut sys::Service {
-    unsafe { sys::pscmGetServiceSession() }
+
+impl Pscm {
+    /// Gets the Service object for the actual psc:m service session.
+    ///
+    /// Calls `pscmGetServiceSession`.
+    pub fn service_session(&self) -> *mut sys::Service {
+        unsafe { sys::pscmGetServiceSession() }
+    }
 }

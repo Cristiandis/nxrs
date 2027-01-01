@@ -13,8 +13,8 @@
 //! # Ok::<(), nxrs::Error>(())
 //! ```
 
-use core::mem;
 use crate::guard::Guard;
+use core::mem;
 use nxrs_sys as sys;
 
 static OPEN: Guard = Guard::new();
@@ -30,8 +30,7 @@ impl Bluetooth {
     ///
     /// Returns `None` when another [`Bluetooth`] guard is already alive.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !OPEN.acquire()
-        {
+        if !OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only Bluetooth guard.
@@ -58,9 +57,7 @@ impl Bluetooth {
         buffer: &mut [u8],
         type_: &mut sys::BtdrvBleEventType,
     ) -> crate::Result<()> {
-        let res = unsafe {
-            sys::btGetLeEventInfo(buffer.as_mut_ptr().cast(), buffer.len(), type_)
-        };
+        let res = unsafe { sys::btGetLeEventInfo(buffer.as_mut_ptr().cast(), buffer.len(), type_) };
         crate::result::check(res)
     }
 
@@ -73,12 +70,7 @@ impl Bluetooth {
         char_id: &sys::BtdrvGattId,
     ) -> crate::Result<()> {
         let res = unsafe {
-            sys::btLeClientDeregisterNotification(
-                connection_handle,
-                is_primary,
-                serv_id,
-                char_id,
-            )
+            sys::btLeClientDeregisterNotification(connection_handle, is_primary, serv_id, char_id)
         };
         crate::result::check(res)
     }
@@ -136,12 +128,7 @@ impl Bluetooth {
         char_id: &sys::BtdrvGattId,
     ) -> crate::Result<()> {
         let res = unsafe {
-            sys::btLeClientRegisterNotification(
-                connection_handle,
-                is_primary,
-                serv_id,
-                char_id,
-            )
+            sys::btLeClientRegisterNotification(connection_handle, is_primary, serv_id, char_id)
         };
         crate::result::check(res)
     }
@@ -157,7 +144,6 @@ impl Bluetooth {
         auth_req: u8,
         with_response: bool,
     ) -> crate::Result<()> {
-        // valid.
         let res = unsafe {
             sys::btLeClientWriteCharacteristic(
                 connection_handle,
@@ -184,7 +170,6 @@ impl Bluetooth {
         buffer: &[u8],
         auth_req: u8,
     ) -> crate::Result<()> {
-        // valid.
         let res = unsafe {
             sys::btLeClientWriteDescriptor(
                 connection_handle,
@@ -263,8 +248,7 @@ impl Btm {
     ///
     /// Returns `None` when another [`Btm`] guard is already alive.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !BTM_OPEN.acquire()
-        {
+        if !BTM_OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only BTM guard.
@@ -324,9 +308,8 @@ impl Btm {
         out: &mut [sys::BtmConnectedDeviceV13],
     ) -> crate::Result<usize> {
         let mut total: sys::s32 = 0;
-        let res = unsafe {
-            sys::btmGetDeviceCondition(profile, out.as_mut_ptr(), out.len(), &mut total)
-        };
+        let res =
+            unsafe { sys::btmGetDeviceCondition(profile, out.as_mut_ptr(), out.len(), &mut total) };
         crate::result::check(res)?;
         Ok(total.max(0) as usize)
     }
@@ -377,9 +360,8 @@ impl Btm {
         out: &mut [sys::BtmDeviceInfoV13],
     ) -> crate::Result<usize> {
         let mut total: sys::s32 = 0;
-        let res = unsafe {
-            sys::btmGetDeviceInfo(profile, out.as_mut_ptr(), out.len(), &mut total)
-        };
+        let res =
+            unsafe { sys::btmGetDeviceInfo(profile, out.as_mut_ptr(), out.len(), &mut total) };
         crate::result::check(res)?;
         Ok(total.max(0) as usize)
     }
@@ -403,8 +385,10 @@ impl Btm {
     }
 
     /// Sends an LLR notify for `addr`.
-    pub fn llr_notify(&self, addr: sys::BtdrvAddress, unk: i32) -> crate::Result<()> {
-        let res = unsafe { sys::btmLlrNotify(addr, unk as sys::s32) };
+    ///
+    /// libnx does not know what `unknown` means.
+    pub fn llr_notify(&self, addr: sys::BtdrvAddress, unknown: i32) -> crate::Result<()> {
+        let res = unsafe { sys::btmLlrNotify(addr, unknown as sys::s32) };
         crate::result::check(res)
     }
 
@@ -432,7 +416,6 @@ impl Btm {
         addr: sys::BtdrvAddress,
         list: &sys::BtmZeroRetransmissionList,
     ) -> crate::Result<()> {
-        // open.
         let res = unsafe { sys::btmHidSetRetransmissionMode(addr, list) };
         crate::result::check(res)
     }
@@ -452,11 +435,7 @@ impl Btm {
     }
 
     /// Protects or unprotects the device info for `addr`.
-    pub fn protect_device_info(
-        &self,
-        addr: sys::BtdrvAddress,
-        flag: bool,
-    ) -> crate::Result<()> {
+    pub fn protect_device_info(&self, addr: sys::BtdrvAddress, flag: bool) -> crate::Result<()> {
         let res = unsafe { sys::btmProtectDeviceInfo(addr, flag) };
         crate::result::check(res)
     }
@@ -486,10 +465,8 @@ impl Btm {
     ) -> crate::Result<usize> {
         let count = out.len().min(10) as u8;
         let mut total: u8 = 0;
-        // writable.
-        let res = unsafe {
-            sys::btmGetBleScanResultsForGeneral(out.as_mut_ptr(), count, &mut total)
-        };
+        let res =
+            unsafe { sys::btmGetBleScanResultsForGeneral(out.as_mut_ptr(), count, &mut total) };
         crate::result::check(res)?;
         Ok(total as usize)
     }
@@ -534,10 +511,8 @@ impl Btm {
     ) -> crate::Result<usize> {
         let count = out.len().min(10) as u8;
         let mut total: u8 = 0;
-        // writable.
-        let res = unsafe {
-            sys::btmGetBleScanResultsForSmartDevice(out.as_mut_ptr(), count, &mut total)
-        };
+        let res =
+            unsafe { sys::btmGetBleScanResultsForSmartDevice(out.as_mut_ptr(), count, &mut total) };
         crate::result::check(res)?;
         Ok(total as usize)
     }
@@ -572,18 +547,13 @@ impl Btm {
     ) -> crate::Result<usize> {
         let count = out.len().min(u8::MAX as usize) as u8;
         let mut total: u8 = 0;
-        // writable.
-        let res = unsafe {
-            sys::btmBleGetConnectionState(out.as_mut_ptr(), count, &mut total)
-        };
+        let res = unsafe { sys::btmBleGetConnectionState(out.as_mut_ptr(), count, &mut total) };
         crate::result::check(res)?;
         Ok(total as usize)
     }
 
     /// Returns the BLE GATT client condition list.
-    pub fn ble_gatt_client_condition_list(
-        &self,
-    ) -> crate::Result<sys::BtmGattClientConditionList> {
+    pub fn ble_gatt_client_condition_list(&self) -> crate::Result<sys::BtmGattClientConditionList> {
         let mut out: sys::BtmGattClientConditionList = unsafe { mem::zeroed() };
         let res = unsafe { sys::btmBleGetGattClientConditionList(&mut out) };
         crate::result::check(res)?;
@@ -631,10 +601,8 @@ impl Btm {
     ) -> crate::Result<usize> {
         let count = out.len().min(10) as u8;
         let mut total: u8 = 0;
-        // writable.
-        let res = unsafe {
-            sys::btmBleGetPairedAddresses(param, out.as_mut_ptr(), count, &mut total)
-        };
+        let res =
+            unsafe { sys::btmBleGetPairedAddresses(param, out.as_mut_ptr(), count, &mut total) };
         crate::result::check(res)?;
         Ok(total as usize)
     }
@@ -650,7 +618,6 @@ impl Btm {
     ) -> crate::Result<usize> {
         let count = out.len().min(100) as u8;
         let mut total: u8 = 0;
-        // writable.
         let res = unsafe {
             sys::btmGetGattServices(connection_handle, out.as_mut_ptr(), count, &mut total)
         };
@@ -666,9 +633,8 @@ impl Btm {
     ) -> crate::Result<Option<sys::BtmGattService>> {
         let mut service: sys::BtmGattService = unsafe { mem::zeroed() };
         let mut found = false;
-        let res = unsafe {
-            sys::btmGetGattService(connection_handle, uuid, &mut service, &mut found)
-        };
+        let res =
+            unsafe { sys::btmGetGattService(connection_handle, uuid, &mut service, &mut found) };
         crate::result::check(res)?;
         Ok(if found { Some(service) } else { None })
     }
@@ -685,7 +651,6 @@ impl Btm {
     ) -> crate::Result<usize> {
         let count = out.len().min(100) as u8;
         let mut total: u8 = 0;
-        // writable.
         let res = unsafe {
             sys::btmGetGattIncludedServices(
                 connection_handle,
@@ -731,7 +696,6 @@ impl Btm {
     ) -> crate::Result<usize> {
         let count = out.len().min(100) as u8;
         let mut total: u8 = 0;
-        // writable.
         let res = unsafe {
             sys::btmGetGattCharacteristics(
                 connection_handle,
@@ -757,7 +721,6 @@ impl Btm {
     ) -> crate::Result<usize> {
         let count = out.len().min(100) as u8;
         let mut total: u8 = 0;
-        // writable.
         let res = unsafe {
             sys::btmGetGattDescriptors(
                 connection_handle,
@@ -792,23 +755,20 @@ impl Btm {
     }
 
     /// Unregisters a BLE GATT data path.
-    pub fn unregister_ble_gatt_data_path(
-        &self,
-        path: &sys::BtmBleDataPath,
-    ) -> crate::Result<()> {
+    pub fn unregister_ble_gatt_data_path(&self, path: &sys::BtmBleDataPath) -> crate::Result<()> {
         let res = unsafe { sys::btmUnregisterBleGattDataPath(path) };
         crate::result::check(res)
     }
 
     /// Registers an applet resource user id.
+    ///
+    /// libnx does not know what `unknown` means.
     pub fn register_applet_resource_user_id(
         &self,
         applet_resource_user_id: u64,
-        unk: u32,
+        unknown: u32,
     ) -> crate::Result<()> {
-        let res = unsafe {
-            sys::btmRegisterAppletResourceUserId(applet_resource_user_id, unk)
-        };
+        let res = unsafe { sys::btmRegisterAppletResourceUserId(applet_resource_user_id, unknown) };
         crate::result::check(res)
     }
 
@@ -822,10 +782,7 @@ impl Btm {
     }
 
     /// Sets the applet resource user id.
-    pub fn set_applet_resource_user_id(
-        &self,
-        applet_resource_user_id: u64,
-    ) -> crate::Result<()> {
+    pub fn set_applet_resource_user_id(&self, applet_resource_user_id: u64) -> crate::Result<()> {
         let res = unsafe { sys::btmSetAppletResourceUserId(applet_resource_user_id) };
         crate::result::check(res)
     }

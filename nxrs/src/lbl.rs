@@ -28,8 +28,7 @@ impl Lbl {
     ///
     /// Returns `None` when another [`Lbl`] guard is already alive.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !OPEN.acquire()
-        {
+        if !OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `lbl` guard.
@@ -76,9 +75,7 @@ impl Lbl {
     /// Gets the brightness setting applied to the backlight.
     pub fn brightness_setting_applied_to_backlight(&self) -> crate::Result<f32> {
         let mut out: f32 = 0.0;
-        let res = unsafe {
-            sys::lblGetBrightnessSettingAppliedToBacklight(&mut out)
-        };
+        let res = unsafe { sys::lblGetBrightnessSettingAppliedToBacklight(&mut out) };
         crate::result::check(res)?;
         Ok(out)
     }
@@ -155,9 +152,7 @@ impl Lbl {
     pub fn ambient_light_sensor_value(&self) -> crate::Result<(bool, f32)> {
         let mut over_limit = false;
         let mut lux: f32 = 0.0;
-        let res = unsafe {
-            sys::lblGetAmbientLightSensorValue(&mut over_limit, &mut lux)
-        };
+        let res = unsafe { sys::lblGetAmbientLightSensorValue(&mut over_limit, &mut lux) };
         crate::result::check(res)?;
         Ok((over_limit, lux))
     }
@@ -171,22 +166,15 @@ impl Lbl {
     }
 
     /// Sets the current brightness setting for VR mode.
-    pub fn set_current_brightness_setting_for_vr_mode(
-        &self,
-        brightness: f32,
-    ) -> crate::Result<()> {
-        let res = unsafe {
-            sys::lblSetCurrentBrightnessSettingForVrMode(brightness)
-        };
+    pub fn set_current_brightness_setting_for_vr_mode(&self, brightness: f32) -> crate::Result<()> {
+        let res = unsafe { sys::lblSetCurrentBrightnessSettingForVrMode(brightness) };
         crate::result::check(res)
     }
 
     /// Gets the current brightness setting for VR mode.
     pub fn current_brightness_setting_for_vr_mode(&self) -> crate::Result<f32> {
         let mut out: f32 = 0.0;
-        let res = unsafe {
-            sys::lblGetCurrentBrightnessSettingForVrMode(&mut out)
-        };
+        let res = unsafe { sys::lblGetCurrentBrightnessSettingForVrMode(&mut out) };
         crate::result::check(res)?;
         Ok(out)
     }
@@ -221,6 +209,12 @@ impl Drop for Lbl {
         OPEN.release();
     }
 }
-pub fn lbl_get_service_session() -> *mut sys::Service {
-    unsafe { sys::lblGetServiceSession() }
+
+impl Lbl {
+    /// Gets the Service object for the actual lbl service session.
+    ///
+    /// Calls `lblGetServiceSession`.
+    pub fn service_session(&self) -> *mut sys::Service {
+        unsafe { sys::lblGetServiceSession() }
+    }
 }

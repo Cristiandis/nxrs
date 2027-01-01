@@ -1,39 +1,55 @@
 //! Horizon-style UI for Nintendo Switch homebrew.
 //!
-//! The UI is a list of tabs in a sidebar. Each tab holds a vertical list of
-//! [`Item`] cells such as buttons, toggles, sliders, selectors, and text
-//! inputs. [`Ui`] handles focus, scrolling, touch input, dropdowns, and
-//! dialogs, can show pictures ([`Image`]), and sends change events to the callback passed to [`run`] or
-//! [`run_deko3d`].
+//! A [`Ui`] is a list of [`Tab`]s, and each tab is a list of [`Item`]s such as
+//! buttons, toggles and sliders. You describe the window, and the library
+//! draws it, handles the controller and touch screen, and tells you what the
+//! user did with an [`Event`].
 //!
-//! [`run`] draws through a CPU framebuffer. [`run_deko3d`] draws with the GPU
-//! and is the better choice for apps that already use deko3d. Neither can
-//! share the screen with [`nxrs::console::Console`], because both use the
-//! default window.
+//! ```rust,no_run
+//! use nxrs_gui::{Dialog, Error, Event, Item, Tab, Ui};
 //!
-//! ```rust,ignore
-//! use nxrs_gui::{Event, Item, Style, Tab, Ui};
+//! // Every item that does something has a number, so that you can tell which
+//! // one was used.
+//! const GREET: u32 = 1;
+//! const VOLUME: u32 = 2;
 //!
-//! let mut ui = Ui::new(
-//!     "My App",
-//!     vec![Tab {
-//!         title: "Main".into(),
-//!         separated: false,
-//!         items: vec![Item::Button {
-//!             id: 1,
-//!             text: "Press me".into(),
-//!             style: Style::Primary,
-//!         }],
-//!     }],
-//! );
-//!
-//! nxrs_gui::run_deko3d(&mut ui, |_ui, event| {
-//!     if let Event::Click(id) = event {
-//!         // Handle the click.
-//!     }
-//! })?;
+//! fn run() -> Result<(), Error> {
+//!     let mut ui = Ui::new(
+//!         "My app",
+//!         vec![Tab::new(
+//!             "Main",
+//!             vec![
+//!                 Item::header("Hello"),
+//!                 Item::primary_button(GREET, "Press me"),
+//!                 Item::slider(VOLUME, "Volume", 50),
+//!             ],
+//!         )],
+//!     );
+//!     nxrs_gui::run(&mut ui, |ui, event| match event {
+//!         Event::Click(GREET) => ui.show_dialog(Dialog::message(0, "Hi there!")),
+//!         Event::Slide(VOLUME, value) => { /* set the volume */ }
+//!         _ => {}
+//!     })
+//! }
 //! ```
+//!
+//! # More
+//!
+//! - Change the UI at any time: find an item with [`Ui::item_mut`], or use
+//!   [`Ui::set_text`] and [`Ui::set_value`]. You can also edit [`Ui::tabs`].
+//! - To do something every frame, implement [`App`] and call [`run_app`].
+//! - To change colors, set [`Ui::theme`]. To translate the built-in words, set
+//!   [`Ui::labels`].
+//! - To draw your own items, implement [`Widget`].
+//! - To leave the UI from code, call [`Ui::quit`].
+//!
+//! # Choosing a renderer
+//!
+//! [`run`] draws with the CPU and `run_deko3d` with the GPU. The screen has
+//! one owner at a time, so drop a [`Console`](nxrs::console::Console) before
+//! you start the UI.
 #![no_std]
+#![warn(missing_docs)]
 
 extern crate alloc;
 
@@ -43,24 +59,25 @@ pub mod canvas;
 pub mod deko;
 pub mod frame;
 pub mod image;
+mod layout;
 #[cfg(feature = "vulkan")]
 pub mod mesh;
-#[cfg(feature = "vulkan")]
-pub mod vk;
-mod layout;
 pub mod theme;
 pub mod views;
+#[cfg(feature = "vulkan")]
+pub mod vk;
 
-pub use app::{Error, run};
 #[cfg(feature = "deko3d")]
 pub use app::run_deko3d;
+pub use app::{App, Backend, Error, run, run_app, system_theme};
 pub use canvas::{Canvas, DrawTarget, Rect, Text};
 #[cfg(feature = "deko3d")]
 pub use deko::DekoRenderer;
-pub use frame::{Dialog, Key, Tab, Ui};
+pub use frame::{Dialog, Key, Labels, Tab, Ui};
 pub use image::Image;
 #[cfg(feature = "vulkan")]
 pub use mesh::Mesh;
+pub use theme::{DARK, LIGHT, Theme};
+pub use views::{Event, InputKind, Item, Style, Widget};
 #[cfg(feature = "vulkan")]
 pub use vk::{VkRenderer, VkTarget};
-pub use views::{Event, InputKind, Item, Style};

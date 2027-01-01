@@ -60,8 +60,7 @@ impl Psm {
     ///
     /// Returns `None` when another [`Psm`] guard is already alive.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !OPEN.acquire()
-        {
+        if !OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only PSM guard and PSM is not open.
@@ -207,30 +206,114 @@ impl Drop for Psm {
         OPEN.release();
     }
 }
-pub fn psm_bind_state_change_event(s: &mut sys::PsmSession, _charger_type: bool, _power_supply: bool, _battery_voltage: bool) -> crate::Result<()> {
-    let res = unsafe { sys::psmBindStateChangeEvent(s, _charger_type, _power_supply, _battery_voltage) };
-    crate::result::check(res)
+
+impl Psm {
+    /// Gets the battery charge calibrated event.
+    ///
+    /// Only available on 3.0.0+.
+    ///
+    /// Calls `psmGetBatteryChargeCalibratedEvent`.
+    pub fn battery_charge_calibrated_event(
+        &self,
+        autoclear: bool,
+    ) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::psmGetBatteryChargeCalibratedEvent(&mut out_event, autoclear) };
+        crate::result::check(res)?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(out_event) })
+    }
+
+    /// Gets the battery charge info event.
+    ///
+    /// Calls `psmGetBatteryChargeInfoEvent`.
+    pub fn battery_charge_info_event(&self, autoclear: bool) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::psmGetBatteryChargeInfoEvent(&mut out_event, autoclear) };
+        crate::result::check(res)?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(out_event) })
+    }
+
+    /// Gets the battery charge info fields.
+    ///
+    /// Calls `psmGetBatteryChargeInfoFields`.
+    pub fn battery_charge_info_fields(&self) -> crate::Result<sys::PsmBatteryChargeInfoFields> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out_fields: sys::PsmBatteryChargeInfoFields = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::psmGetBatteryChargeInfoFields(&mut out_fields) };
+        crate::result::check(res)?;
+        Ok(out_fields)
+    }
+
+    /// Gets the Service object for the actual psm service session.
+    ///
+    /// Calls `psmGetServiceSession`.
+    pub fn service_session(&self) -> *mut sys::Service {
+        unsafe { sys::psmGetServiceSession() }
+    }
 }
-pub fn psm_get_battery_charge_calibrated_event(out_event: &mut sys::Event, autoclear: bool) -> crate::Result<()> {
-    let res = unsafe { sys::psmGetBatteryChargeCalibratedEvent(out_event, autoclear) };
-    crate::result::check(res)
+
+/// Which battery changes signal a [`StateChangeEvent`].
+///
+/// A change of the battery percentage never signals it.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub struct StateChanges {
+    /// A charger was plugged in, unplugged or changed.
+    pub charger_type: bool,
+    /// The power supply state changed.
+    pub power_supply: bool,
+    /// The battery voltage state changed.
+    pub battery_voltage: bool,
 }
-pub fn psm_get_battery_charge_info_event(out_event: &mut sys::Event, autoclear: bool) -> crate::Result<()> {
-    let res = unsafe { sys::psmGetBatteryChargeInfoEvent(out_event, autoclear) };
-    crate::result::check(res)
+
+/// An event for battery and charger changes.
+///
+/// Dropping it calls `psmUnbindStateChangeEvent`.
+pub struct StateChangeEvent<'a> {
+    raw: sys::PsmSession,
+    _guard: core::marker::PhantomData<&'a Psm>,
 }
-pub fn psm_get_battery_charge_info_fields(out_fields: &mut sys::PsmBatteryChargeInfoFields) -> crate::Result<()> {
-    let res = unsafe { sys::psmGetBatteryChargeInfoFields(out_fields) };
-    crate::result::check(res)
+
+impl Psm {
+    /// Creates an event that signals the given `changes`.
+    ///
+    /// Calls `psmBindStateChangeEvent`.
+    pub fn state_change_event(&self, changes: StateChanges) -> crate::Result<StateChangeEvent<'_>> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut raw: sys::PsmSession = unsafe { core::mem::zeroed() };
+        // SAFETY: `raw` is writable and the psm service is open.
+        let res = unsafe {
+            sys::psmBindStateChangeEvent(
+                &mut raw,
+                changes.charger_type,
+                changes.power_supply,
+                changes.battery_voltage,
+            )
+        };
+        crate::result::check(res)?;
+        Ok(StateChangeEvent {
+            raw,
+            _guard: core::marker::PhantomData,
+        })
+    }
 }
-pub fn psm_get_service_session() -> *mut sys::Service {
-    unsafe { sys::psmGetServiceSession() }
+
+impl StateChangeEvent<'_> {
+    /// Waits up to `timeout` nanoseconds for a change. `u64::MAX` waits forever.
+    ///
+    /// Calls `psmWaitStateChangeEvent`.
+    pub fn wait(&mut self, timeout: u64) -> crate::Result<()> {
+        // SAFETY: `raw` is a bound session.
+        crate::result::check(unsafe { sys::psmWaitStateChangeEvent(&mut self.raw, timeout) })
+    }
 }
-pub fn psm_unbind_state_change_event(s: &mut sys::PsmSession) -> crate::Result<()> {
-    let res = unsafe { sys::psmUnbindStateChangeEvent(s) };
-    crate::result::check(res)
-}
-pub fn psm_wait_state_change_event(s: &mut sys::PsmSession, timeout: sys::u64_) -> crate::Result<()> {
-    let res = unsafe { sys::psmWaitStateChangeEvent(s, timeout) };
-    crate::result::check(res)
+
+impl Drop for StateChangeEvent<'_> {
+    fn drop(&mut self) {
+        // SAFETY: this value owns the bound session.
+        unsafe { sys::psmUnbindStateChangeEvent(&mut self.raw) };
+    }
 }

@@ -375,7 +375,6 @@ impl Pad {
     /// pad.update();
     /// ```
     pub fn update(&mut self) {
-        // valid for writes by `padUpdate`.
         unsafe {
             sys::padUpdate(&mut self.state);
         }
@@ -396,8 +395,6 @@ impl Pad {
     /// let a_is_held = held.contains(Buttons::A);
     /// ```
     pub fn buttons(&self) -> Buttons {
-        // wrapper calls libnx's `padGetButtons`,
-        // which only reads the struct.
         let bits = unsafe { sys::nxrs_pad_get_buttons(&self.state) };
         Buttons(bits as u64)
     }
@@ -419,8 +416,6 @@ impl Pad {
     /// }
     /// ```
     pub fn buttons_down(&self) -> Buttons {
-        // wrapper calls libnx's `padGetButtonsDown`,
-        // which only reads the struct.
         let bits = unsafe { sys::nxrs_pad_get_buttons_down(&self.state) };
         Buttons(bits as u64)
     }
@@ -442,8 +437,6 @@ impl Pad {
     /// }
     /// ```
     pub fn buttons_up(&self) -> Buttons {
-        // wrapper calls libnx's `padGetButtonsUp`,
-        // which only reads the struct.
         let bits = unsafe { sys::nxrs_pad_get_buttons_up(&self.state) };
         Buttons(bits as u64)
     }
@@ -524,8 +517,6 @@ impl Pad {
     /// let right = pad.stick(StickIndex::Right);
     /// ```
     pub fn stick(&self, stick: StickIndex) -> Stick {
-        // wrapper calls `padGetStickPos` only for index 0 or 1, which are the
-        // two valid stick indices and match the two entries in `sticks`.
         let raw = unsafe { sys::nxrs_pad_get_stick_pos(&self.state, stick.raw_index()) };
         Stick {
             x: raw.x as i32,
@@ -550,8 +541,6 @@ impl Pad {
     /// }
     /// ```
     pub fn is_connected(&self) -> bool {
-        // wrapper calls libnx's `padIsConnected`,
-        // which only reads the struct.
         unsafe { sys::nxrs_pad_is_connected(&self.state) }
     }
 
@@ -573,8 +562,6 @@ impl Pad {
     /// }
     /// ```
     pub fn is_handheld(&self) -> bool {
-        // wrapper calls libnx's `padIsHandheld`,
-        // which only reads the struct.
         unsafe { sys::nxrs_pad_is_handheld(&self.state) }
     }
 
@@ -597,9 +584,6 @@ impl Pad {
     /// let handheld_active = pad.is_npad_active(0x20);
     /// ```
     pub fn is_npad_active(&self, id: u32) -> bool {
-        // passed as the `HidNpadIdType` C unsigned integer type. The wrapper
-        // calls libnx's `padIsNpadActive`, which
-        // only reads the struct.
         unsafe { sys::nxrs_pad_is_npad_active(&self.state, id as sys::HidNpadIdType) }
     }
 
@@ -619,8 +603,6 @@ impl Pad {
     /// let styles = pad.style_set();
     /// ```
     pub fn style_set(&self) -> u32 {
-        // wrapper calls libnx's `padGetStyleSet`,
-        // which only reads the struct.
         unsafe { sys::nxrs_pad_get_style_set(&self.state) }
     }
 
@@ -628,7 +610,6 @@ impl Pad {
     ///
     /// The bits match `HidNpadAttribute` from libnx.
     pub fn attributes(&self) -> u32 {
-        // inline function only reads it.
         unsafe { sys::nxrs_inline_padGetAttributes(&self.state) }
     }
 
@@ -637,7 +618,6 @@ impl Pad {
     /// Calls libnx's `padGetGcTriggerPos`. Call
     /// [`update`](Pad::update) first.
     pub fn gc_trigger(&self, index: u32) -> u32 {
-        // inline function only reads it.
         unsafe { sys::nxrs_inline_padGetGcTriggerPos(&self.state, index) }
     }
 }

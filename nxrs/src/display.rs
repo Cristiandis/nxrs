@@ -5,6 +5,10 @@
 //! that window during process startup and shutdown, so this module does not
 //! own the window.
 //!
+//! Only one thing can draw to the window at a time: a [`Framebuffer`], a
+//! [`Console`](crate::console::Console), a deko3d swapchain, or your own code
+//! through [`DefaultWindow`].
+//!
 //! # Examples
 //!
 //! ```rust,ignore
@@ -17,6 +21,7 @@
 //! # Ok::<(), nxrs::Error>(())
 //! ```
 
+use crate::guard::Guard;
 use core::mem;
 use nxrs_sys as sys;
 
@@ -47,6 +52,30 @@ impl PixelFormat {
     }
 }
 
+static WINDOW: Guard = Guard::new();
+
+/// The right to draw to the default window.
+///
+/// The screen has one window and each way of drawing needs it for itself.
+/// [`Framebuffer`] and [`Console`](crate::console::Console) claim it for you.
+/// Claim it yourself only to queue your own graphic buffers.
+pub struct DefaultWindow {
+    _private: (),
+}
+
+impl DefaultWindow {
+    /// Claims the window. Returns `None` while something else uses it.
+    pub fn claim() -> Option<Self> {
+        WINDOW.acquire().then_some(Self { _private: () })
+    }
+}
+
+impl Drop for DefaultWindow {
+    fn drop(&mut self) {
+        WINDOW.release();
+    }
+}
+
 /// Returns `true` when the default window is a valid libnx window.
 pub fn default_window_is_valid() -> bool {
     // SAFETY: `nwindowIsValid` only checks the pointer value.
@@ -66,7 +95,7 @@ pub fn set_default_dimensions(width: u32, height: u32) -> crate::Result<()> {
 pub fn default_window_dimensions() -> crate::Result<(u32, u32)> {
     let mut width = 0;
     let mut height = 0;
-    // pointers are writable.
+    // SAFETY: both outputs are writable.
     let res = unsafe {
         let win = sys::nwindowGetDefault();
         sys::nwindowGetDimensions(win, &mut width, &mut height)
@@ -110,12 +139,19 @@ pub struct Framebuffer {
     raw: sys::Framebuffer,
     width: u32,
     height: u32,
+    // Dropped after `Drop` has closed the framebuffer.
+    _window: DefaultWindow,
 }
 
 impl Framebuffer {
     /// Creates a framebuffer on the default window.
     ///
     /// `num_buffers` must be 1, 2, or 3. Calls `framebufferCreate`.
+    ///
+    /// # Errors
+    ///
+    /// Returns libnx's `AlreadyInitialized` error while something else uses
+    /// the window. See [`DefaultWindow`].
     ///
     /// # Panics
     ///
@@ -130,8 +166,10 @@ impl Framebuffer {
             (1..=3).contains(&num_buffers),
             "framebuffer needs 1, 2, or 3 buffers"
         );
+        let window = DefaultWindow::claim().ok_or(crate::Error::ALREADY_INITIALIZED)?;
+        // SAFETY: zero is a valid value for this plain struct.
         let mut raw: sys::Framebuffer = unsafe { mem::zeroed() };
-        // is writable.
+        // SAFETY: `raw` is writable and the default window always exists.
         let res = unsafe {
             sys::framebufferCreate(
                 &mut raw,
@@ -147,6 +185,7 @@ impl Framebuffer {
             raw,
             width,
             height,
+            _window: window,
         })
     }
 
@@ -253,76 +292,78 @@ pub fn default_window_is_consumer_running_behind() -> bool {
     unsafe { sys::nxrs_inline_nwindowIsConsumerRunningBehind(sys::nwindowGetDefault()) }
 }
 
-/// Registers a graphic buffer in `slot` on the default window.
-///
-/// Calls `nwindowConfigureBuffer`. All buffers registered with the
-/// window must have the same dimensions, format, and usage.
-pub fn configure_default_buffer(
-    slot: i32,
-    buf: &mut sys::NvGraphicBuffer,
-) -> crate::Result<()> {
-    // writable libnx graphic buffer.
-    let res = unsafe {
-        sys::nwindowConfigureBuffer(sys::nwindowGetDefault(), slot as sys::s32, buf)
-    };
-    crate::result::check(res)
-}
+impl DefaultWindow {
+    /// Registers a graphic buffer in `slot` on the window.
+    ///
+    /// Calls `nwindowConfigureBuffer`. All buffers registered with the
+    /// window must have the same dimensions, format, and usage.
+    pub fn configure_buffer(
+        &mut self,
+        slot: i32,
+        buf: &mut sys::NvGraphicBuffer,
+    ) -> crate::Result<()> {
+        // SAFETY: the window exists and `buf` is a live graphic buffer.
+        let res =
+            unsafe { sys::nwindowConfigureBuffer(sys::nwindowGetDefault(), slot as sys::s32, buf) };
+        crate::result::check(res)
+    }
 
-/// Dequeues a buffer from the default window and returns its slot.
-///
-/// Calls `nwindowDequeueBuffer`. When `fence` is `None`, libnx waits on
-/// the fence before returning, which requires `nvFenceInit` to have been
-/// called.
-pub fn dequeue_default_buffer(
-    fence: Option<&mut sys::NvMultiFence>,
-) -> crate::Result<i32> {
-    let mut slot: sys::s32 = 0;
-    let fence_ptr = match fence {
-        Some(f) => f as *mut sys::NvMultiFence,
-        None => core::ptr::null_mut(),
-    };
-    // writable, and `fence_ptr` is either null or a valid fence.
-    let res = unsafe {
-        sys::nwindowDequeueBuffer(sys::nwindowGetDefault(), &mut slot, fence_ptr)
-    };
-    crate::result::check(res)?;
-    Ok(slot as i32)
-}
+    /// Dequeues a buffer from the default window and returns its slot.
+    ///
+    /// Calls `nwindowDequeueBuffer`. When `fence` is `None`, libnx waits on
+    /// the fence before returning, which requires `nvFenceInit` to have been
+    /// called.
+    pub fn dequeue_buffer(&mut self, fence: Option<&mut sys::NvMultiFence>) -> crate::Result<i32> {
+        let mut slot: sys::s32 = 0;
+        let fence_ptr = match fence {
+            Some(f) => f as *mut sys::NvMultiFence,
+            None => core::ptr::null_mut(),
+        };
+        // SAFETY: `slot` is writable and `fence_ptr` is null or a valid fence.
+        let res =
+            unsafe { sys::nwindowDequeueBuffer(sys::nwindowGetDefault(), &mut slot, fence_ptr) };
+        crate::result::check(res)?;
+        Ok(slot as i32)
+    }
 
-/// Cancels a dequeued buffer on the default window.
-pub fn cancel_default_buffer(
-    slot: i32,
-    fence: Option<&sys::NvMultiFence>,
-) -> crate::Result<()> {
-    let fence_ptr = match fence {
-        Some(f) => f as *const sys::NvMultiFence,
-        None => core::ptr::null(),
-    };
-    // is either null or a valid fence.
-    let res = unsafe {
-        sys::nwindowCancelBuffer(sys::nwindowGetDefault(), slot as sys::s32, fence_ptr)
-    };
-    crate::result::check(res)
-}
+    /// Cancels a dequeued buffer on the window.
+    pub fn cancel_buffer(
+        &mut self,
+        slot: i32,
+        fence: Option<&sys::NvMultiFence>,
+    ) -> crate::Result<()> {
+        let fence_ptr = match fence {
+            Some(f) => f as *const sys::NvMultiFence,
+            None => core::ptr::null(),
+        };
+        // SAFETY: `fence_ptr` is null or a valid fence.
+        let res = unsafe {
+            sys::nwindowCancelBuffer(sys::nwindowGetDefault(), slot as sys::s32, fence_ptr)
+        };
+        crate::result::check(res)
+    }
 
-/// Queues a dequeued buffer on the default window for presentation.
-pub fn queue_default_buffer(
-    slot: i32,
-    fence: Option<&sys::NvMultiFence>,
-) -> crate::Result<()> {
-    let fence_ptr = match fence {
-        Some(f) => f as *const sys::NvMultiFence,
-        None => core::ptr::null(),
-    };
-    // is either null or a valid fence.
-    let res = unsafe {
-        sys::nwindowQueueBuffer(sys::nwindowGetDefault(), slot as sys::s32, fence_ptr)
-    };
-    crate::result::check(res)
-}
+    /// Queues a dequeued buffer on the window for presentation.
+    pub fn queue_buffer(
+        &mut self,
+        slot: i32,
+        fence: Option<&sys::NvMultiFence>,
+    ) -> crate::Result<()> {
+        let fence_ptr = match fence {
+            Some(f) => f as *const sys::NvMultiFence,
+            None => core::ptr::null(),
+        };
+        // SAFETY: `fence_ptr` is null or a valid fence.
+        let res = unsafe {
+            sys::nwindowQueueBuffer(sys::nwindowGetDefault(), slot as sys::s32, fence_ptr)
+        };
+        crate::result::check(res)
+    }
 
-/// Releases all buffers registered with the default window.
-pub fn release_default_buffers() -> crate::Result<()> {
-    let res = unsafe { sys::nwindowReleaseBuffers(sys::nwindowGetDefault()) };
-    crate::result::check(res)
+    /// Releases all buffers registered with the window.
+    pub fn release_buffers(&mut self) -> crate::Result<()> {
+        // SAFETY: the window exists, and no framebuffer uses it.
+        let res = unsafe { sys::nwindowReleaseBuffers(sys::nwindowGetDefault()) };
+        crate::result::check(res)
+    }
 }

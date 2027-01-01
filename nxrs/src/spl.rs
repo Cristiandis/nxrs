@@ -32,8 +32,7 @@ impl Spl {
     ///
     /// Returns `None` when another [`Spl`] guard is already alive.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !SPL_OPEN.acquire()
-        {
+        if !SPL_OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `spl:` guard.
@@ -108,8 +107,7 @@ impl SplCrypto {
     ///
     /// Returns `None` when another [`SplCrypto`] guard is already alive.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !SPL_CRYPTO_OPEN.acquire()
-        {
+        if !SPL_CRYPTO_OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `spl:mig` guard.
@@ -201,7 +199,6 @@ impl SplCrypto {
 
     /// Encrypts or decrypts `src` into `dst` with AES-CTR.
     ///
-    ///
     /// # Panics
     ///
     /// Panics if `dst` is shorter than `src`.
@@ -213,7 +210,6 @@ impl SplCrypto {
         ctr: &[u8; 16],
     ) -> crate::Result<()> {
         assert!(dst.len() >= src.len(), "output buffer is too small");
-        // bytes.
         let res = unsafe {
             sys::splCryptoCryptAesCtr(
                 src.as_ptr().cast(),
@@ -293,8 +289,7 @@ pub struct SplEs {
 impl SplEs {
     /// Initializes `spl:es` and returns a guard.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !SPL_ES_OPEN.acquire()
-        {
+        if !SPL_ES_OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `spl:es` guard.
@@ -313,9 +308,7 @@ impl SplEs {
 
     /// Loads an e-license key.
     pub fn load_elicense_key(&self, sealed_key: &[u8; 16], keyslot: u32) -> crate::Result<()> {
-        let res = unsafe {
-            sys::splEsLoadElicenseKey(sealed_key.as_ptr().cast(), keyslot)
-        };
+        let res = unsafe { sys::splEsLoadElicenseKey(sealed_key.as_ptr().cast(), keyslot) };
         crate::result::check(res)
     }
 
@@ -454,8 +447,7 @@ pub struct SplFs {
 impl SplFs {
     /// Initializes `spl:fs` and returns a guard.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !SPL_FS_OPEN.acquire()
-        {
+        if !SPL_FS_OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `spl:fs` guard.
@@ -520,9 +512,7 @@ impl SplFs {
 
     /// Loads a title key.
     pub fn load_titlekey(&self, sealed_titlekey: &[u8; 16], keyslot: u32) -> crate::Result<()> {
-        let res = unsafe {
-            sys::splFsLoadTitlekey(sealed_titlekey.as_ptr().cast(), keyslot)
-        };
+        let res = unsafe { sys::splFsLoadTitlekey(sealed_titlekey.as_ptr().cast(), keyslot) };
         crate::result::check(res)
     }
 
@@ -562,8 +552,7 @@ pub struct SplManu {
 impl SplManu {
     /// Initializes `spl:manu` and returns a guard.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !SPL_MANU_OPEN.acquire()
-        {
+        if !SPL_MANU_OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `spl:manu` guard.
@@ -626,8 +615,7 @@ pub struct SplSsl {
 impl SplSsl {
     /// Initializes `spl:ssl` and returns a guard.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !SPL_SSL_OPEN.acquire()
-        {
+        if !SPL_SSL_OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `spl:ssl` guard.
@@ -757,7 +745,17 @@ pub fn manu_encrypt_rsa_key_for_import(
     };
     crate::result::check(res)
 }
-pub fn spl_crypto_get_security_engine_event(out_event: &mut sys::Event) -> crate::Result<()> {
-    let res = unsafe { sys::splCryptoGetSecurityEngineEvent(out_event) };
-    crate::result::check(res)
+
+impl Spl {
+    /// Returns an event that is signaled by the security engine.
+    ///
+    /// Calls `splCryptoGetSecurityEngineEvent`.
+    pub fn crypto_get_security_engine_event(&self) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::splCryptoGetSecurityEngineEvent(&mut out_event) };
+        crate::result::check(res)?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(out_event) })
+    }
 }

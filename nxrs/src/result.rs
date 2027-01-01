@@ -47,6 +47,10 @@ use core::fmt;
 pub struct Error(u32);
 
 impl Error {
+    /// libnx's error for something that is already in use.
+    pub(crate) const ALREADY_INITIALIZED: Self =
+        Self(345 | (nxrs_sys::LibnxError_AlreadyInitialized as u32) << 9);
+
     /// Creates an error from a raw libnx result code.
     ///
     /// Returns `None` when `code` is `0`, because `0` means success.

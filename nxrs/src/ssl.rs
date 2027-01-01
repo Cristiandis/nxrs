@@ -5,8 +5,8 @@
 //! close them in `Drop`. A connection borrows its context, and a context
 //! borrows the service guard.
 //!
-//! Event output methods are not wrapped because an event handle needs its
-//! own owner.
+//! Events that the service hands out are returned as owned
+//! [`Event`](crate::sync::Event) values.
 //!
 //! # Examples
 //!
@@ -20,10 +20,10 @@
 //! # Ok::<(), nxrs::Error>(())
 //! ```
 
+use crate::guard::Guard;
 use core::ffi::{CStr, c_char, c_int, c_void};
 use core::marker::PhantomData;
 use core::mem;
-use crate::guard::Guard;
 use nxrs_sys as sys;
 
 static OPEN: Guard = Guard::new();
@@ -39,8 +39,7 @@ impl Ssl {
     /// `num_sessions` must be in the range 1 to 4. A default value of 3
     /// works. Returns `None` when another [`Ssl`] guard is already alive.
     pub fn open(num_sessions: u32) -> crate::Result<Option<Self>> {
-        if !OPEN.acquire()
-        {
+        if !OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `ssl` guard.
@@ -63,7 +62,6 @@ impl Ssl {
     /// Gets the buffer size needed for the requested built in certificates.
     pub fn certificate_buf_size(&self, ca_cert_ids: &[u32]) -> crate::Result<u32> {
         let mut out: u32 = 0;
-        // writable, and the guard is open.
         let res = unsafe {
             sys::sslGetCertificateBufSize(
                 ca_cert_ids.as_ptr() as *mut u32,
@@ -78,11 +76,7 @@ impl Ssl {
     /// Gets built in certificates into `buffer`.
     ///
     /// `ca_cert_ids` receives the certificate ids. Returns the total count.
-    pub fn certificates(
-        &self,
-        buffer: &mut [u8],
-        ca_cert_ids: &mut [u32],
-    ) -> crate::Result<u32> {
+    pub fn certificates(&self, buffer: &mut [u8], ca_cert_ids: &mut [u32]) -> crate::Result<u32> {
         let mut total: u32 = 0;
         // SAFETY: `buffer` and `ca_cert_ids` are writable for their lengths,
         // `total` is writable, and the guard is open.
@@ -106,7 +100,6 @@ impl Ssl {
         option_type: sys::SslFlushSessionCacheOptionType,
     ) -> crate::Result<u32> {
         let mut out: u32 = 0;
-        // guard is open.
         let res = unsafe {
             sys::sslFlushSessionCache(
                 host.as_ptr(),
@@ -125,9 +118,8 @@ impl Ssl {
         buffer: &[u8],
         option_type: sys::SslDebugOptionType,
     ) -> crate::Result<()> {
-        let res = unsafe {
-            sys::sslSetDebugOption(buffer.as_ptr().cast(), buffer.len(), option_type)
-        };
+        let res =
+            unsafe { sys::sslSetDebugOption(buffer.as_ptr().cast(), buffer.len(), option_type) };
         crate::result::check(res)
     }
 
@@ -138,11 +130,7 @@ impl Ssl {
         option_type: sys::SslDebugOptionType,
     ) -> crate::Result<()> {
         let res = unsafe {
-            sys::sslGetDebugOption(
-                buffer.as_mut_ptr().cast(),
-                buffer.len(),
-                option_type,
-            )
+            sys::sslGetDebugOption(buffer.as_mut_ptr().cast(), buffer.len(), option_type)
         };
         crate::result::check(res)
     }
@@ -200,11 +188,7 @@ pub struct Context<'a> {
 
 impl Context<'_> {
     /// Sets an option on the context.
-    pub fn set_option(
-        &mut self,
-        option: sys::SslContextOption,
-        value: i32,
-    ) -> crate::Result<()> {
+    pub fn set_option(&mut self, option: sys::SslContextOption, value: i32) -> crate::Result<()> {
         // SAFETY: the context session is open.
         let res = unsafe { sys::sslContextSetOption(&mut self.raw, option, value) };
         crate::result::check(res)
@@ -221,9 +205,7 @@ impl Context<'_> {
     /// Gets the number of connections in this context.
     pub fn connection_count(&mut self) -> crate::Result<u32> {
         let mut out: u32 = 0;
-        let res = unsafe {
-            sys::sslContextGetConnectionCount(&mut self.raw, &mut out)
-        };
+        let res = unsafe { sys::sslContextGetConnectionCount(&mut self.raw, &mut out) };
         crate::result::check(res)?;
         Ok(out)
     }
@@ -242,9 +224,7 @@ impl Context<'_> {
     /// Creates a connection for the system context.
     pub fn create_connection_for_system(&mut self) -> crate::Result<Connection<'_>> {
         let mut raw: sys::SslConnection = unsafe { mem::zeroed() };
-        let res = unsafe {
-            sys::sslContextCreateConnectionForSystem(&mut self.raw, &mut raw)
-        };
+        let res = unsafe { sys::sslContextCreateConnectionForSystem(&mut self.raw, &mut raw) };
         crate::result::check(res)?;
         Ok(Connection {
             raw,
@@ -261,7 +241,6 @@ impl Context<'_> {
         format: sys::SslCertificateFormat,
     ) -> crate::Result<u64> {
         let mut id: u64 = 0;
-        // the context session is open.
         let res = unsafe {
             sys::sslContextImportServerPki(
                 &mut self.raw,
@@ -288,7 +267,6 @@ impl Context<'_> {
             Some(pw) => (pw.as_ptr(), pw.to_bytes().len() as u32),
             None => (core::ptr::null(), 0),
         };
-        // `pw_size`, `id` is writable, and the context session is open.
         let res = unsafe {
             sys::sslContextImportClientPki(
                 &mut self.raw,
@@ -318,9 +296,8 @@ impl Context<'_> {
         internal_pki: sys::SslInternalPki,
     ) -> crate::Result<u64> {
         let mut id: u64 = 0;
-        let res = unsafe {
-            sys::sslContextRegisterInternalPki(&mut self.raw, internal_pki, &mut id)
-        };
+        let res =
+            unsafe { sys::sslContextRegisterInternalPki(&mut self.raw, internal_pki, &mut id) };
         crate::result::check(res)?;
         Ok(id)
     }
@@ -328,11 +305,7 @@ impl Context<'_> {
     /// Adds a policy OID to the context.
     pub fn add_policy_oid(&mut self, oid: &CStr) -> crate::Result<()> {
         let res = unsafe {
-            sys::sslContextAddPolicyOid(
-                &mut self.raw,
-                oid.as_ptr(),
-                oid.to_bytes().len() as u32,
-            )
+            sys::sslContextAddPolicyOid(&mut self.raw, oid.as_ptr(), oid.to_bytes().len() as u32)
         };
         crate::result::check(res)
     }
@@ -342,7 +315,6 @@ impl Context<'_> {
     /// Returns the imported CRL id.
     pub fn import_crl(&mut self, buffer: &[u8]) -> crate::Result<u64> {
         let mut id: u64 = 0;
-        // the context session is open.
         let res = unsafe {
             sys::sslContextImportCrl(
                 &mut self.raw,
@@ -385,17 +357,17 @@ impl Context<'_> {
     /// Generates a private key and certificate.
     ///
     /// Returns the certificate size and key size.
+    ///
+    /// libnx says that `unknown` must be 1.
     pub fn generate_private_key_and_cert(
         &mut self,
         cert: &mut [u8],
         key: &mut [u8],
-        val: u32,
+        unknown: u32,
         params: &sys::SslKeyAndCertParams,
     ) -> crate::Result<(u32, u32)> {
         let mut cert_size: u32 = 0;
         let mut key_size: u32 = 0;
-        // readable, both size outputs are writable, and the context session
-        // is open.
         let res = unsafe {
             sys::sslContextGeneratePrivateKeyAndCert(
                 &mut self.raw,
@@ -403,7 +375,7 @@ impl Context<'_> {
                 cert.len() as u32,
                 key.as_mut_ptr().cast(),
                 key.len() as u32,
-                val,
+                unknown,
                 params,
                 &mut cert_size,
                 &mut key_size,
@@ -435,9 +407,7 @@ impl Connection<'_> {
     /// Returns the output socket descriptor from libnx.
     pub fn set_socket_descriptor(&mut self, sockfd: c_int) -> crate::Result<c_int> {
         let mut out: c_int = 0;
-        let res = unsafe {
-            sys::sslConnectionSetSocketDescriptor(&mut self.raw, sockfd, &mut out)
-        };
+        let res = unsafe { sys::sslConnectionSetSocketDescriptor(&mut self.raw, sockfd, &mut out) };
         crate::result::check(res)?;
         Ok(out)
     }
@@ -456,9 +426,7 @@ impl Connection<'_> {
 
     /// Sets the certificate verify option.
     pub fn set_verify_option(&mut self, verify_option: u32) -> crate::Result<()> {
-        let res = unsafe {
-            sys::sslConnectionSetVerifyOption(&mut self.raw, verify_option)
-        };
+        let res = unsafe { sys::sslConnectionSetVerifyOption(&mut self.raw, verify_option) };
         crate::result::check(res)
     }
 
@@ -471,9 +439,7 @@ impl Connection<'_> {
     /// Gets the socket descriptor.
     pub fn socket_descriptor(&mut self) -> crate::Result<c_int> {
         let mut out: c_int = 0;
-        let res = unsafe {
-            sys::sslConnectionGetSocketDescriptor(&mut self.raw, &mut out)
-        };
+        let res = unsafe { sys::sslConnectionGetSocketDescriptor(&mut self.raw, &mut out) };
         crate::result::check(res)?;
         Ok(out)
     }
@@ -483,7 +449,6 @@ impl Connection<'_> {
     /// Returns the output size.
     pub fn host_name(&mut self, buffer: &mut [c_char]) -> crate::Result<u32> {
         let mut out: u32 = 0;
-        // and the connection is open.
         let res = unsafe {
             sys::sslConnectionGetHostName(
                 &mut self.raw,
@@ -499,9 +464,7 @@ impl Connection<'_> {
     /// Gets the certificate verify option.
     pub fn verify_option(&mut self) -> crate::Result<u32> {
         let mut out: u32 = 0;
-        let res = unsafe {
-            sys::sslConnectionGetVerifyOption(&mut self.raw, &mut out)
-        };
+        let res = unsafe { sys::sslConnectionGetVerifyOption(&mut self.raw, &mut out) };
         crate::result::check(res)?;
         Ok(out)
     }
@@ -520,7 +483,6 @@ impl Connection<'_> {
     pub fn do_handshake(&mut self, server_certbuf: &mut [u8]) -> crate::Result<(u32, u32)> {
         let mut out_size: u32 = 0;
         let mut total_certs: u32 = 0;
-        // are writable, and the connection is open.
         let res = unsafe {
             sys::sslConnectionDoHandshake(
                 &mut self.raw,
@@ -539,7 +501,6 @@ impl Connection<'_> {
     /// Returns the number of bytes read.
     pub fn read(&mut self, buffer: &mut [u8]) -> crate::Result<u32> {
         let mut out_size: u32 = 0;
-        // writable, and the connection is open.
         let res = unsafe {
             sys::sslConnectionRead(
                 &mut self.raw,
@@ -557,7 +518,6 @@ impl Connection<'_> {
     /// Returns the number of bytes written.
     pub fn write(&mut self, buffer: &[u8]) -> crate::Result<u32> {
         let mut out_size: u32 = 0;
-        // writable, and the connection is open.
         let res = unsafe {
             sys::sslConnectionWrite(
                 &mut self.raw,
@@ -583,7 +543,6 @@ impl Connection<'_> {
     /// Returns the number of bytes copied.
     pub fn peek(&mut self, buffer: &mut [u8]) -> crate::Result<u32> {
         let mut out_size: u32 = 0;
-        // writable, and the connection is open.
         let res = unsafe {
             sys::sslConnectionPeek(
                 &mut self.raw,
@@ -601,9 +560,7 @@ impl Connection<'_> {
     /// Returns the output poll event.
     pub fn poll(&mut self, in_pollevent: u32, timeout: u32) -> crate::Result<u32> {
         let mut out: u32 = 0;
-        let res = unsafe {
-            sys::sslConnectionPoll(&mut self.raw, in_pollevent, &mut out, timeout)
-        };
+        let res = unsafe { sys::sslConnectionPoll(&mut self.raw, in_pollevent, &mut out, timeout) };
         crate::result::check(res)?;
         Ok(out)
     }
@@ -619,30 +576,22 @@ impl Connection<'_> {
     /// Gets the needed server certificate buffer size.
     pub fn needed_server_cert_buffer_size(&mut self) -> crate::Result<u32> {
         let mut out: u32 = 0;
-        let res = unsafe {
-            sys::sslConnectionGetNeededServerCertBufferSize(&mut self.raw, &mut out)
-        };
+        let res =
+            unsafe { sys::sslConnectionGetNeededServerCertBufferSize(&mut self.raw, &mut out) };
         crate::result::check(res)?;
         Ok(out)
     }
 
     /// Sets the session cache mode.
-    pub fn set_session_cache_mode(
-        &mut self,
-        mode: sys::SslSessionCacheMode,
-    ) -> crate::Result<()> {
-        let res = unsafe {
-            sys::sslConnectionSetSessionCacheMode(&mut self.raw, mode)
-        };
+    pub fn set_session_cache_mode(&mut self, mode: sys::SslSessionCacheMode) -> crate::Result<()> {
+        let res = unsafe { sys::sslConnectionSetSessionCacheMode(&mut self.raw, mode) };
         crate::result::check(res)
     }
 
     /// Gets the session cache mode.
     pub fn session_cache_mode(&mut self) -> crate::Result<sys::SslSessionCacheMode> {
         let mut out: sys::SslSessionCacheMode = 0;
-        let res = unsafe {
-            sys::sslConnectionGetSessionCacheMode(&mut self.raw, &mut out)
-        };
+        let res = unsafe { sys::sslConnectionGetSessionCacheMode(&mut self.raw, &mut out) };
         crate::result::check(res)?;
         Ok(out)
     }
@@ -654,40 +603,29 @@ impl Connection<'_> {
     }
 
     /// Sets the renegotiation mode.
-    pub fn set_renegotiation_mode(
-        &mut self,
-        mode: sys::SslRenegotiationMode,
-    ) -> crate::Result<()> {
-        let res = unsafe {
-            sys::sslConnectionSetRenegotiationMode(&mut self.raw, mode)
-        };
+    pub fn set_renegotiation_mode(&mut self, mode: sys::SslRenegotiationMode) -> crate::Result<()> {
+        let res = unsafe { sys::sslConnectionSetRenegotiationMode(&mut self.raw, mode) };
         crate::result::check(res)
     }
 
     /// Gets the renegotiation mode.
     pub fn renegotiation_mode(&mut self) -> crate::Result<sys::SslRenegotiationMode> {
         let mut out: sys::SslRenegotiationMode = 0;
-        let res = unsafe {
-            sys::sslConnectionGetRenegotiationMode(&mut self.raw, &mut out)
-        };
+        let res = unsafe { sys::sslConnectionGetRenegotiationMode(&mut self.raw, &mut out) };
         crate::result::check(res)?;
         Ok(out)
     }
 
     /// Sets a connection option flag.
     pub fn set_option(&mut self, option: sys::SslOptionType, flag: bool) -> crate::Result<()> {
-        let res = unsafe {
-            sys::sslConnectionSetOption(&mut self.raw, option, flag)
-        };
+        let res = unsafe { sys::sslConnectionSetOption(&mut self.raw, option, flag) };
         crate::result::check(res)
     }
 
     /// Gets a connection option flag.
     pub fn option(&mut self, option: sys::SslOptionType) -> crate::Result<bool> {
         let mut out = false;
-        let res = unsafe {
-            sys::sslConnectionGetOption(&mut self.raw, option, &mut out)
-        };
+        let res = unsafe { sys::sslConnectionGetOption(&mut self.raw, option, &mut out) };
         crate::result::check(res)?;
         Ok(out)
     }
@@ -695,13 +633,9 @@ impl Connection<'_> {
     /// Gets certificate verify errors into `errors`.
     ///
     /// Returns the two output counts.
-    pub fn verify_cert_errors(
-        &mut self,
-        errors: &mut [sys::Result],
-    ) -> crate::Result<(u32, u32)> {
+    pub fn verify_cert_errors(&mut self, errors: &mut [sys::Result]) -> crate::Result<(u32, u32)> {
         let mut out0: u32 = 0;
         let mut out1: u32 = 0;
-        // writable, and the connection is open.
         let res = unsafe {
             sys::sslConnectionGetVerifyCertErrors(
                 &mut self.raw,
@@ -725,7 +659,6 @@ impl Connection<'_> {
 
     /// Sets the next ALPN protocol proposal.
     pub fn set_next_alpn_proto(&mut self, buffer: &[u8]) -> crate::Result<()> {
-        // open.
         let res = unsafe {
             sys::sslConnectionSetNextAlpnProto(
                 &mut self.raw,
@@ -769,7 +702,6 @@ impl Connection<'_> {
         cookie: &[u8],
     ) -> crate::Result<c_int> {
         let mut out: c_int = 0;
-        // and the connection is open.
         let res = unsafe {
             sys::sslConnectionSetDtlsSocketDescriptor(
                 &mut self.raw,
@@ -786,9 +718,7 @@ impl Connection<'_> {
     /// Gets the DTLS handshake timeout.
     pub fn dtls_handshake_timeout(&mut self) -> crate::Result<u64> {
         let mut out: u64 = 0;
-        let res = unsafe {
-            sys::sslConnectionGetDtlsHandshakeTimeout(&mut self.raw, &mut out)
-        };
+        let res = unsafe { sys::sslConnectionGetDtlsHandshakeTimeout(&mut self.raw, &mut out) };
         crate::result::check(res)?;
         Ok(out)
     }
@@ -799,21 +729,14 @@ impl Connection<'_> {
         option: sys::SslPrivateOptionType,
         value: u32,
     ) -> crate::Result<()> {
-        let res = unsafe {
-            sys::sslConnectionSetPrivateOption(&mut self.raw, option, value)
-        };
+        let res = unsafe { sys::sslConnectionSetPrivateOption(&mut self.raw, option, value) };
         crate::result::check(res)
     }
 
     /// Sets the SRTP cipher list.
     pub fn set_srtp_ciphers(&mut self, ciphers: &[u16]) -> crate::Result<()> {
-        // open.
         let res = unsafe {
-            sys::sslConnectionSetSrtpCiphers(
-                &mut self.raw,
-                ciphers.as_ptr(),
-                ciphers.len() as u32,
-            )
+            sys::sslConnectionSetSrtpCiphers(&mut self.raw, ciphers.as_ptr(), ciphers.len() as u32)
         };
         crate::result::check(res)
     }
@@ -833,7 +756,6 @@ impl Connection<'_> {
         label: &CStr,
         context: &[u8],
     ) -> crate::Result<()> {
-        // `context` is readable for its length. The connection is open.
         let res = unsafe {
             sys::sslConnectionExportKeyingMaterial(
                 &mut self.raw,
@@ -882,7 +804,6 @@ pub fn server_cert_detail<'a>(
 ) -> crate::Result<Option<(&'a [u8], u32)>> {
     let mut cert: *mut c_void = core::ptr::null_mut();
     let mut cert_size: u32 = 0;
-    // writable, and the service session is borrowed by `certbuf` usage.
     let res = unsafe {
         sys::sslConnectionGetServerCertDetail(
             certbuf.as_ptr().cast(),
@@ -907,9 +828,6 @@ pub fn server_cert_detail<'a>(
         return Ok(None);
     }
     Ok(Some((&certbuf[offset..end], cert_size)))
-}
-pub fn ssl_get_service_session() -> *mut sys::Service {
-    unsafe { sys::sslGetServiceSession() }
 }
 
 impl Connection<'_> {
@@ -939,7 +857,6 @@ impl Connection<'_> {
     /// address, not a DTLS cookie.
     pub fn set_kernel_dtls_socket_descriptor(&mut self, sockfd: i32, addr: &[u8]) -> i32 {
         let len = addr.len().min(u32::MAX as usize) as sys::socklen_t;
-        // `len` bytes.
         unsafe {
             sys::socketSslConnectionSetDtlsSocketDescriptor(
                 &mut self.raw,
@@ -948,5 +865,14 @@ impl Connection<'_> {
                 len,
             )
         }
+    }
+}
+
+impl Ssl {
+    /// Gets the Service object for the actual ssl service session.
+    ///
+    /// Calls `sslGetServiceSession`.
+    pub fn service_session(&self) -> *mut sys::Service {
+        unsafe { sys::sslGetServiceSession() }
     }
 }

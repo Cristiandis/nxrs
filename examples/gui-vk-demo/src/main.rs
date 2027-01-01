@@ -7,9 +7,7 @@
 
 extern crate alloc;
 
-use alloc::string::{String, ToString};
 use alloc::vec;
-use alloc::vec::Vec;
 use core::ffi::{c_char, c_void};
 use core::mem::zeroed;
 use core::ptr::{null, null_mut};
@@ -19,7 +17,7 @@ use nxrs::hid::TouchScreen;
 use nxrs::pad::{Buttons, Pad};
 use nxrs::pl::{Pl, SharedFontType};
 use nxrs_gui::theme::DARK;
-use nxrs_gui::{InputKind, Item, Key, Mesh, Style, Tab, Text, Ui, VkRenderer, VkTarget};
+use nxrs_gui::{Item, Key, Mesh, Tab, Text, Ui, VkRenderer, VkTarget};
 
 const WIDTH: u32 = 1280;
 const HEIGHT: u32 = 720;
@@ -230,19 +228,71 @@ struct ImageMemoryBarrier {
 }
 
 unsafe extern "C" {
-    fn vkCreateInstance(info: *const InstanceCreateInfo, alloc: *const c_void, out: *mut *mut c_void) -> i32;
-    fn vkEnumeratePhysicalDevices(inst: *mut c_void, count: *mut u32, devices: *mut *mut c_void) -> i32;
-    fn vkGetPhysicalDeviceMemoryProperties(pdev: *mut c_void, out: *mut PhysicalDeviceMemoryProperties);
-    fn vkGetPhysicalDeviceSurfaceCapabilitiesKHR(pdev: *mut c_void, surface: u64, out: *mut SurfaceCapabilities) -> i32;
-    fn vkCreateDevice(pdev: *mut c_void, info: *const DeviceCreateInfo, alloc: *const c_void, out: *mut *mut c_void) -> i32;
+    fn vkCreateInstance(
+        info: *const InstanceCreateInfo,
+        alloc: *const c_void,
+        out: *mut *mut c_void,
+    ) -> i32;
+    fn vkEnumeratePhysicalDevices(
+        inst: *mut c_void,
+        count: *mut u32,
+        devices: *mut *mut c_void,
+    ) -> i32;
+    fn vkGetPhysicalDeviceMemoryProperties(
+        pdev: *mut c_void,
+        out: *mut PhysicalDeviceMemoryProperties,
+    );
+    fn vkGetPhysicalDeviceSurfaceCapabilitiesKHR(
+        pdev: *mut c_void,
+        surface: u64,
+        out: *mut SurfaceCapabilities,
+    ) -> i32;
+    fn vkCreateDevice(
+        pdev: *mut c_void,
+        info: *const DeviceCreateInfo,
+        alloc: *const c_void,
+        out: *mut *mut c_void,
+    ) -> i32;
     fn vkGetDeviceQueue(dev: *mut c_void, family: u32, index: u32, out: *mut *mut c_void);
-    fn vkCreateViSurfaceNN(inst: *mut c_void, info: *const ViSurfaceCreateInfo, alloc: *const c_void, out: *mut u64) -> i32;
-    fn vkCreateSwapchainKHR(dev: *mut c_void, info: *const SwapchainCreateInfo, alloc: *const c_void, out: *mut u64) -> i32;
-    fn vkGetSwapchainImagesKHR(dev: *mut c_void, sc: u64, count: *mut u32, images: *mut u64) -> i32;
-    fn vkCreateCommandPool(dev: *mut c_void, info: *const CommandPoolCreateInfo, alloc: *const c_void, out: *mut u64) -> i32;
-    fn vkAllocateCommandBuffers(dev: *mut c_void, info: *const CommandBufferAllocateInfo, out: *mut *mut c_void) -> i32;
-    fn vkCreateSemaphore(dev: *mut c_void, info: *const SemaphoreCreateInfo, alloc: *const c_void, out: *mut u64) -> i32;
-    fn vkAcquireNextImageKHR(dev: *mut c_void, sc: u64, timeout: u64, sem: u64, fence: u64, index: *mut u32) -> i32;
+    fn vkCreateViSurfaceNN(
+        inst: *mut c_void,
+        info: *const ViSurfaceCreateInfo,
+        alloc: *const c_void,
+        out: *mut u64,
+    ) -> i32;
+    fn vkCreateSwapchainKHR(
+        dev: *mut c_void,
+        info: *const SwapchainCreateInfo,
+        alloc: *const c_void,
+        out: *mut u64,
+    ) -> i32;
+    fn vkGetSwapchainImagesKHR(dev: *mut c_void, sc: u64, count: *mut u32, images: *mut u64)
+    -> i32;
+    fn vkCreateCommandPool(
+        dev: *mut c_void,
+        info: *const CommandPoolCreateInfo,
+        alloc: *const c_void,
+        out: *mut u64,
+    ) -> i32;
+    fn vkAllocateCommandBuffers(
+        dev: *mut c_void,
+        info: *const CommandBufferAllocateInfo,
+        out: *mut *mut c_void,
+    ) -> i32;
+    fn vkCreateSemaphore(
+        dev: *mut c_void,
+        info: *const SemaphoreCreateInfo,
+        alloc: *const c_void,
+        out: *mut u64,
+    ) -> i32;
+    fn vkAcquireNextImageKHR(
+        dev: *mut c_void,
+        sc: u64,
+        timeout: u64,
+        sem: u64,
+        fence: u64,
+        index: *mut u32,
+    ) -> i32;
     fn vkBeginCommandBuffer(cmd: *mut c_void, info: *const CommandBufferBeginInfo) -> i32;
     fn vkEndCommandBuffer(cmd: *mut c_void) -> i32;
     fn vkCmdPipelineBarrier(
@@ -257,7 +307,8 @@ unsafe extern "C" {
         img_count: u32,
         imgs: *const ImageMemoryBarrier,
     );
-    fn vkQueueSubmit(queue: *mut c_void, count: u32, submits: *const SubmitInfo, fence: u64) -> i32;
+    fn vkQueueSubmit(queue: *mut c_void, count: u32, submits: *const SubmitInfo, fence: u64)
+    -> i32;
     fn vkQueuePresentKHR(queue: *mut c_void, info: *const PresentInfo) -> i32;
     fn vkGetDeviceProcAddr(dev: *mut c_void, name: *const c_char) -> usize;
     fn vkDeviceWaitIdle(dev: *mut c_void) -> i32;
@@ -299,29 +350,25 @@ const KEYS: [(Buttons, Key); 6] = [
 ];
 
 fn make_ui() -> Ui {
-    let s = |v: &str| String::from(v.to_string());
-    let options: Vec<String> = ["Automatic", "English", "Italiano", "Français"]
-        .into_iter()
-        .map(s)
-        .collect();
-    Ui::new(
-        "nxrs-gui Vulkan demo",
-        vec![Tab {
-            title: s("Vulkan"),
-            separated: false,
-            items: vec![
-                Item::Header(s("Rendered with NVK")),
-                Item::Button { id: 1, text: s("Primary button"), style: Style::Primary },
-                Item::Bool { id: 2, title: s("Toggle me"), on: true },
-                Item::Selector { id: 3, title: s("Language"), options, selected: 0 },
-                Item::Slider { id: 4, title: s("Volume"), value: 40 },
-                Item::Progress { title: s("Progress"), value: 65 },
-                Item::Spinner,
-                Item::Input { id: 5, title: s("Name"), value: s(""), placeholder: s("Enter your name"), max_len: 32, kind: InputKind::Text },
-                Item::Label(s("Press + to exit.")),
-            ],
-        }],
-    )
+    let items = vec![
+        Item::header("Rendered with NVK"),
+        Item::primary_button(1, "Primary button"),
+        Item::toggle(2, "Toggle me", true),
+        Item::selector(
+            3,
+            "Language",
+            ["Automatic", "English", "Italiano", "Français"],
+            0,
+        ),
+        Item::slider(4, "Volume", 40),
+        Item::progress(6, "Progress", 65),
+        Item::Spinner,
+        Item::text_input(5, "Name", "")
+            .with_placeholder("Enter your name")
+            .with_max_len(32),
+        Item::label("Press + to exit."),
+    ];
+    Ui::new("nxrs-gui Vulkan demo", vec![Tab::new("Vulkan", items)])
 }
 
 fn run() -> Option<()> {
@@ -377,7 +424,10 @@ fn run() -> Option<()> {
         let mut pdev: *mut c_void = null_mut();
         let mut count = 1u32;
         log("enumerating devices\n");
-        if vkEnumeratePhysicalDevices(inst, &mut count, &mut pdev) != 0 || count == 0 || pdev.is_null() {
+        if vkEnumeratePhysicalDevices(inst, &mut count, &mut pdev) != 0
+            || count == 0
+            || pdev.is_null()
+        {
             log("no physical device\n");
             vkDestroyInstance(inst, null());
             return None;
@@ -401,7 +451,14 @@ fn run() -> Option<()> {
         log("memory type ok\n");
 
         let prio = 1.0f32;
-        let qci = DeviceQueueCreateInfo { s: 2, next: null(), flags: 0, family: 0, count: 1, prio: &prio };
+        let qci = DeviceQueueCreateInfo {
+            s: 2,
+            next: null(),
+            flags: 0,
+            family: 0,
+            count: 1,
+            prio: &prio,
+        };
         let dev_exts = [c"VK_KHR_swapchain".as_ptr()];
         let dci = DeviceCreateInfo {
             s: 3,
@@ -427,7 +484,12 @@ fn run() -> Option<()> {
         let mut queue: *mut c_void = null_mut();
         vkGetDeviceQueue(dev, 0, 0, &mut queue);
 
-        let vci = ViSurfaceCreateInfo { s: 1_000_062_000, next: null(), flags: 0, window: nwindowGetDefault() };
+        let vci = ViSurfaceCreateInfo {
+            s: 1_000_062_000,
+            next: null(),
+            flags: 0,
+            window: nwindowGetDefault(),
+        };
         let mut surface = 0u64;
         log("creating surface\n");
         if vkCreateViSurfaceNN(inst, &vci, null(), &mut surface) != 0 {
@@ -453,7 +515,10 @@ fn run() -> Option<()> {
             min_images,
             format: FORMAT_RGBA8_UNORM,
             color_space: 0,
-            extent: Extent2D { w: WIDTH, h: HEIGHT },
+            extent: Extent2D {
+                w: WIDTH,
+                h: HEIGHT,
+            },
             layers: 1,
             usage: 0x10 | 0x2,
             sharing: 0,
@@ -490,7 +555,12 @@ fn run() -> Option<()> {
         vkGetSwapchainImagesKHR(dev, swapchain, &mut nimg, images.as_mut_ptr());
         log("images ok\n");
 
-        let cpi = CommandPoolCreateInfo { s: 39, next: null(), flags: 0, family: 0 };
+        let cpi = CommandPoolCreateInfo {
+            s: 39,
+            next: null(),
+            flags: 0,
+            family: 0,
+        };
         let mut pool = 0u64;
         log("creating command pool\n");
         if vkCreateCommandPool(dev, &cpi, null(), &mut pool) != 0 {
@@ -501,7 +571,13 @@ fn run() -> Option<()> {
             vkDestroyInstance(inst, null());
             return None;
         }
-        let cai = CommandBufferAllocateInfo { s: 40, next: null(), pool, level: 0, count: 1 };
+        let cai = CommandBufferAllocateInfo {
+            s: 40,
+            next: null(),
+            pool,
+            level: 0,
+            count: 1,
+        };
         let mut cmd: *mut c_void = null_mut();
         if vkAllocateCommandBuffers(dev, &cai, &mut cmd) != 0 {
             log("vkAllocateCommandBuffers failed\n");
@@ -513,7 +589,11 @@ fn run() -> Option<()> {
             return None;
         }
 
-        let semi = SemaphoreCreateInfo { s: 9, next: null(), flags: 0 };
+        let semi = SemaphoreCreateInfo {
+            s: 9,
+            next: null(),
+            flags: 0,
+        };
         let mut acquired = 0u64;
         let mut rendered = 0u64;
         vkCreateSemaphore(dev, &semi, null(), &mut acquired);
@@ -603,7 +683,12 @@ fn run() -> Option<()> {
                 break;
             }
 
-            let begin = CommandBufferBeginInfo { s: 42, next: null(), flags: 1, inheritance: null() };
+            let begin = CommandBufferBeginInfo {
+                s: 42,
+                next: null(),
+                flags: 1,
+                inheritance: null(),
+            };
             vkBeginCommandBuffer(cmd, &begin);
             if !ready[index as usize] {
                 let barrier = ImageMemoryBarrier {
@@ -616,7 +701,13 @@ fn run() -> Option<()> {
                     src_family: u32::MAX,
                     dst_family: u32::MAX,
                     image: images[index as usize],
-                    range: ImageSubresourceRange { aspect: 1, base_mip: 0, level_count: 1, base_layer: 0, layer_count: 1 },
+                    range: ImageSubresourceRange {
+                        aspect: 1,
+                        base_mip: 0,
+                        level_count: 1,
+                        base_layer: 0,
+                        layer_count: 1,
+                    },
                 };
                 vkCmdPipelineBarrier(
                     cmd,

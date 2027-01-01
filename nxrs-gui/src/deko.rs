@@ -8,7 +8,7 @@
 //! in the same atlas as four planes (alpha, red, green, blue). It is drawn by
 //! darkening what is behind it by the alpha plane, then adding each color.
 
-use crate::canvas::{rgba, sin_cos, DrawTarget, Glyph, Rect, Text};
+use crate::canvas::{DrawTarget, Glyph, Rect, Text, rgba, sin_cos};
 use crate::frame::Ui;
 use crate::image::Image as Picture;
 use crate::theme::Theme;
@@ -53,7 +53,7 @@ struct Vertex {
 struct Batch {
     first: u32,
     count: u32,
-    scissor: DkScissor,
+    scissor: Scissor,
     additive: bool,
 }
 
@@ -68,7 +68,6 @@ struct AtlasEntry {
 fn align_up(value: u64, align: u64) -> u64 {
     (value + align - 1) & !(align - 1)
 }
-
 
 /// The GPU objects and buffers used to draw the UI.
 ///
@@ -88,7 +87,7 @@ pub struct DekoRenderer {
     batch_clip: Option<(Rect, bool)>,
     atlas_mem: MemBlock,
     atlas_mem_size: u32,
-    _atlas_view: ImageView,
+    atlas_image: Image,
     atlas: BTreeMap<(char, u32), AtlasEntry>,
     // Keyed by image id and drawn size.
     pictures: BTreeMap<(u32, u32, u32), AtlasEntry>,
@@ -100,14 +99,14 @@ pub struct DekoRenderer {
     _code_mem: MemBlock,
     vertex_shader: Shader,
     fragment_shader: Shader,
-    rasterizer: DkRasterizerState,
-    color_state: DkColorState,
-    color_write: DkColorWriteState,
-    blend_state: DkBlendState,
-    add_state: DkBlendState,
-    attribs: [DkVtxAttribState; 3],
-    vtx_buffer_state: [DkVtxBufferState; 1],
-    viewport: DkViewport,
+    rasterizer: RasterizerState,
+    color_state: ColorState,
+    color_write: ColorWriteState,
+    blend_state: BlendState,
+    add_state: BlendState,
+    attribs: [VertexAttribState; 3],
+    vtx_buffer_state: [VertexBufferState; 1],
+    viewport: Viewport,
     texture_handle: u32,
 }
 
@@ -116,9 +115,10 @@ impl DekoRenderer {
     pub fn new() -> nxrs_deko3d::Result<Self> {
         let device = Device::new()?;
 
-        let image_config = ImageLayoutConfig::new(WIDTH, HEIGHT)
-            .with_format(RGBA8_UNORM)
-            .with_flags(IMAGE_USAGE_RENDER | IMAGE_USAGE_PRESENT | IMAGE_HW_COMPRESSION);
+        let image_config = ImageLayoutConfig::new(WIDTH, HEIGHT, ImageFormat::Rgba8Unorm)
+            .with_flags(
+                ImageFlags::USAGE_RENDER | ImageFlags::USAGE_PRESENT | ImageFlags::HW_COMPRESSION,
+            );
         let layout = ImageLayout::new(&device, image_config);
         let image_size = layout.size();
         let image_align = (layout.alignment() as u64).max(MEMBLOCK_ALIGN);
@@ -138,8 +138,7 @@ impl DekoRenderer {
         let views: Vec<ImageView> = images.iter().map(ImageView::new).collect();
 
         let vertex_offset = 0u32;
-        let fragment_offset =
-            align_up(VERTEX_SHADER.len() as u64, SHADER_ALIGN as u64) as u32;
+        let fragment_offset = align_up(VERTEX_SHADER.len() as u64, SHADER_ALIGN as u64) as u32;
         let used = fragment_offset + FRAGMENT_SHADER.len() as u32;
         let mut code_mem = MemBlock::new(
             &device,
@@ -154,8 +153,8 @@ impl DekoRenderer {
                 .copy_from_slice(FRAGMENT_SHADER);
         }
         code_mem.flush_cpu_cache(0, align_up(used as u64, SHADER_ALIGN as u64) as u32)?;
-        let vertex_shader = Shader::new(&code_mem, vertex_offset);
-        let fragment_shader = Shader::new(&code_mem, fragment_offset);
+        let vertex_shader = Shader::new(&code_mem, vertex_offset)?;
+        let fragment_shader = Shader::new(&code_mem, fragment_offset)?;
 
         let vertex_mem = MemBlock::new(
             &device,
@@ -163,9 +162,8 @@ impl DekoRenderer {
             MemBlockFlags::CPU_CACHED | MemBlockFlags::GPU_UNCACHED,
         )?;
 
-        let mut atlas_config = ImageLayoutConfig::new(ATLAS_SIZE, ATLAS_SIZE)
-            .with_format(R8_UNORM)
-            .with_flags(IMAGE_PITCH_LINEAR);
+        let mut atlas_config = ImageLayoutConfig::new(ATLAS_SIZE, ATLAS_SIZE, ImageFormat::R8Unorm)
+            .with_flags(ImageFlags::PITCH_LINEAR);
         atlas_config.pitch_stride = ATLAS_SIZE;
         let atlas_layout = ImageLayout::new(&device, atlas_config);
         let atlas_align = (atlas_layout.alignment() as u64).max(MEMBLOCK_ALIGN);
@@ -183,11 +181,20 @@ impl DekoRenderer {
         }
         atlas_mem.flush_cpu_cache(0, atlas_mem_size)?;
         let mut atlas_view = ImageView::new(&atlas_image);
-        atlas_view.set_swizzle(SWIZZLE_RED, SWIZZLE_RED, SWIZZLE_RED, SWIZZLE_RED);
+        atlas_view.set_swizzle(
+            ImageSwizzle::Red,
+            ImageSwizzle::Red,
+            ImageSwizzle::Red,
+            ImageSwizzle::Red,
+        );
 
         let mut sampler = Sampler::new();
-        sampler.set_filter(FILTER_NEAREST, FILTER_NEAREST, MIP_FILTER_NONE);
-        sampler.set_wrap_mode(WRAP_CLAMP_TO_EDGE, WRAP_CLAMP_TO_EDGE, WRAP_CLAMP_TO_EDGE);
+        sampler.set_filter(Filter::Nearest, Filter::Nearest, MipFilter::None);
+        sampler.set_wrap_mode(
+            WrapMode::ClampToEdge,
+            WrapMode::ClampToEdge,
+            WrapMode::ClampToEdge,
+        );
         sampler.set_lod_clamp(0.0, 1.0);
         let image_desc = ImageDescriptor::new(&atlas_view, false, false);
         let sampler_desc = SamplerDescriptor::new(&sampler);
@@ -223,42 +230,36 @@ impl DekoRenderer {
         cmdbuf.add_memory(&cmd_mem, 0, CMD_MEM_SIZE);
         let queue = Queue::new(&device, QueueFlags::GRAPHICS)?;
 
-        let mut rasterizer = rasterizer_state_defaults();
-        rasterizer.set_cullMode(FACE_NONE);
-        let mut color_state = color_state_defaults();
-        color_state_set_blend_enable(&mut color_state, 0, true);
-        let mut color_write = color_write_state_defaults();
-        color_write_state_set_mask(&mut color_write, 0, COLOR_MASK_RGBA);
-        let mut blend_state = blend_state_defaults();
-        blend_state_set_ops(&mut blend_state, BLEND_OP_ADD, BLEND_OP_ADD);
-        blend_state_set_factors(
-            &mut blend_state,
-            BLEND_FACTOR_SRC_ALPHA,
-            BLEND_FACTOR_INV_SRC_ALPHA,
-            BLEND_FACTOR_ONE,
-            BLEND_FACTOR_INV_SRC_ALPHA,
-        );
-
-        let mut add_state = blend_state_defaults();
-        blend_state_set_ops(&mut add_state, BLEND_OP_ADD, BLEND_OP_ADD);
-        blend_state_set_factors(
-            &mut add_state,
-            BLEND_FACTOR_SRC_ALPHA,
-            BLEND_FACTOR_ONE,
-            BLEND_FACTOR_ZERO,
-            BLEND_FACTOR_ONE,
-        );
+        let rasterizer = RasterizerState::new().with_cull_mode(Face::None);
+        let color_state = ColorState::new().with_blend_enable(0, true);
+        let color_write = ColorWriteState::new().with_mask(0, ColorMask::RGBA);
+        let blend_state = BlendState::new()
+            .with_ops(BlendOp::Add, BlendOp::Add)
+            .with_factors(
+                BlendFactor::SrcAlpha,
+                BlendFactor::InvSrcAlpha,
+                BlendFactor::One,
+                BlendFactor::InvSrcAlpha,
+            );
+        let add_state = BlendState::new()
+            .with_ops(BlendOp::Add, BlendOp::Add)
+            .with_factors(
+                BlendFactor::SrcAlpha,
+                BlendFactor::One,
+                BlendFactor::Zero,
+                BlendFactor::One,
+            );
 
         let attribs = [
-            vtx_attrib_state(0, 0, ATTRIB_SIZE_2X32, ATTRIB_TYPE_FLOAT),
-            vtx_attrib_state(0, 8, ATTRIB_SIZE_4X32, ATTRIB_TYPE_FLOAT),
-            vtx_attrib_state(0, 24, ATTRIB_SIZE_2X32, ATTRIB_TYPE_FLOAT),
+            VertexAttribState::new(0, 0, VertexAttribSize::X2x32, VertexAttribType::Float),
+            VertexAttribState::new(0, 8, VertexAttribSize::X4x32, VertexAttribType::Float),
+            VertexAttribState::new(0, 24, VertexAttribSize::X2x32, VertexAttribType::Float),
         ];
-        let vtx_buffer_state = [DkVtxBufferState {
+        let vtx_buffer_state = [VertexBufferState {
             stride: mem::size_of::<Vertex>() as u32,
             divisor: 0,
         }];
-        let viewport = DkViewport {
+        let viewport = Viewport {
             x: 0.0,
             y: 0.0,
             width: WIDTH as f32,
@@ -280,7 +281,7 @@ impl DekoRenderer {
             batch_clip: None,
             atlas_mem,
             atlas_mem_size,
-            _atlas_view: atlas_view,
+            atlas_image,
             atlas: BTreeMap::new(),
             pictures: BTreeMap::new(),
             atlas_x: 1,
@@ -404,7 +405,7 @@ impl DekoRenderer {
         self.batches.push(Batch {
             first: self.vertices.len() as u32,
             count: 0,
-            scissor: DkScissor {
+            scissor: Scissor {
                 x: x0 as u32,
                 y: y0 as u32,
                 width: (x1 - x0).max(0) as u32,
@@ -450,9 +451,10 @@ impl DekoRenderer {
         let used = self.vertices.len() * mem::size_of::<Vertex>();
         if used > 0 {
             let bytes = self.vertex_mem.cpu_slice().ok_or(Error::CreationFailed)?;
-            let src = unsafe {
-                core::slice::from_raw_parts(self.vertices.as_ptr().cast::<u8>(), used)
-            };
+            // SAFETY: `Vertex` is eight `f32`s without padding, so all of its
+            // bytes are initialized.
+            let src =
+                unsafe { core::slice::from_raw_parts(self.vertices.as_ptr().cast::<u8>(), used) };
             bytes[..used].copy_from_slice(src);
             let flush = (align_up(used as u64, 64) as u32).min(VERTEX_MEM_SIZE);
             self.vertex_mem.flush_cpu_cache(0, flush)?;
@@ -470,36 +472,49 @@ impl DekoRenderer {
         let (r, g, b, _) = rgba(theme.background, 255);
 
         self.cmdbuf.clear();
-        self.cmdbuf.bind_render_target(&self.views[slot as usize], None);
-        self.cmdbuf.set_viewports(0, &[self.viewport]);
-        self.cmdbuf.clear_color_float(0, COLOR_MASK_RGBA, r, g, b, 1.0);
         self.cmdbuf
-            .bind_shaders(STAGE_FLAG_GRAPHICS_MASK, &[&self.vertex_shader, &self.fragment_shader]);
+            .bind_render_target(&self.views[slot as usize], None);
+        self.cmdbuf.set_viewports(0, &[self.viewport]);
+        self.cmdbuf
+            .clear_color_float(0, ColorMask::RGBA, r, g, b, 1.0);
+        self.cmdbuf.bind_shaders(
+            StageFlags::GRAPHICS,
+            &[&self.vertex_shader, &self.fragment_shader],
+        );
         self.cmdbuf.bind_rasterizer_state(&self.rasterizer);
         self.cmdbuf.bind_color_state(&self.color_state);
         self.cmdbuf.bind_color_write_state(&self.color_write);
         self.cmdbuf.bind_blend_state(0, &self.blend_state);
         self.cmdbuf.bind_vtx_attrib_state(&self.attribs);
         self.cmdbuf.bind_vtx_buffer_state(&self.vtx_buffer_state);
-        self.cmdbuf.bind_vtx_buffer(0, self.vertex_mem.gpu_addr(), VERTEX_MEM_SIZE);
-        self.cmdbuf.bind_image_descriptor_set(self.desc_mem.gpu_addr(), 1);
+        self.cmdbuf.bind_vtx_buffer(0, &self.vertex_mem.as_slice());
         self.cmdbuf
-            .bind_sampler_descriptor_set(self.desc_mem.gpu_addr() + DESC_STRIDE as u64, 1);
-        self.cmdbuf.bind_texture(STAGE_FRAGMENT, 0, self.texture_handle);
+            .bind_image_descriptor_set(&self.desc_mem.slice(0, DESC_STRIDE), 1);
+        self.cmdbuf
+            .bind_sampler_descriptor_set(&self.desc_mem.slice(DESC_STRIDE, DESC_STRIDE), 1);
+        self.cmdbuf.keep_image_alive(&self.atlas_image);
+        self.cmdbuf
+            .bind_texture(Stage::Fragment, 0, self.texture_handle);
         if atlas_dirty {
-            self.cmdbuf
-                .barrier(BARRIER_FULL, INVALIDATE_IMAGE | INVALIDATE_L2_CACHE);
+            self.cmdbuf.barrier(
+                Barrier::Full,
+                InvalidateFlags::IMAGE | InvalidateFlags::L2_CACHE,
+            );
         }
         if used > 0 {
             for batch in &self.batches {
                 if batch.count == 0 {
                     continue;
                 }
-                let blend = if batch.additive { &self.add_state } else { &self.blend_state };
+                let blend = if batch.additive {
+                    &self.add_state
+                } else {
+                    &self.blend_state
+                };
                 self.cmdbuf.bind_blend_state(0, blend);
                 self.cmdbuf.set_scissors(0, &[batch.scissor]);
                 self.cmdbuf
-                    .draw(PRIMITIVE_TRIANGLES, batch.count, 1, batch.first, 0);
+                    .draw(Primitive::Triangles, batch.count, 1, batch.first, 0);
             }
         }
         let list = self.cmdbuf.finish_list();
@@ -563,14 +578,7 @@ impl DekoCanvas<'_, '_> {
         uv1: (f32, f32),
     ) {
         let p = [(x0, y0), (x1, y0), (x1, y1), (x0, y0), (x1, y1), (x0, y1)];
-        let uv = [
-            uv0,
-            (uv1.0, uv0.1),
-            uv1,
-            uv0,
-            uv1,
-            (uv0.0, uv1.1),
-        ];
+        let uv = [uv0, (uv1.0, uv0.1), uv1, uv0, uv1, (uv0.0, uv1.1)];
         for i in 0..6 {
             self.push_vertex(p[i].0, p[i].1, color, uv[i]);
         }
@@ -608,10 +616,25 @@ impl DrawTarget for DekoCanvas<'_, '_> {
         let segments = (r as usize + 1).clamp(4, 16);
         let mut ring: Vec<(f32, f32)> = Vec::with_capacity(4 * (segments + 1));
         let corners = [
-            (x0 + r, y0 + r, core::f32::consts::PI, 1.5 * core::f32::consts::PI),
-            (x1 - r, y0 + r, 1.5 * core::f32::consts::PI, 2.0 * core::f32::consts::PI),
+            (
+                x0 + r,
+                y0 + r,
+                core::f32::consts::PI,
+                1.5 * core::f32::consts::PI,
+            ),
+            (
+                x1 - r,
+                y0 + r,
+                1.5 * core::f32::consts::PI,
+                2.0 * core::f32::consts::PI,
+            ),
             (x1 - r, y1 - r, 0.0, 0.5 * core::f32::consts::PI),
-            (x0 + r, y1 - r, 0.5 * core::f32::consts::PI, core::f32::consts::PI),
+            (
+                x0 + r,
+                y1 - r,
+                0.5 * core::f32::consts::PI,
+                core::f32::consts::PI,
+            ),
         ];
         for (cx, cy, start, end) in corners {
             for i in 0..=segments {
@@ -688,12 +711,19 @@ impl DrawTarget for DekoCanvas<'_, '_> {
         // Huge pictures are stored smaller and stretched by the GPU.
         let w = (a.w as u32).min(MAX_PICTURE_SIDE);
         let h = (a.h as u32).min(MAX_PICTURE_SIDE);
-        let Some(e) = self.renderer.atlas_picture(image, w, h) else { return };
+        let Some(e) = self.renderer.atlas_picture(image, w, h) else {
+            return;
+        };
         let inv = 1.0 / ATLAS_SIZE as f32;
         let (x0, y0) = (a.x as f32, a.y as f32);
         let (x1, y1) = ((a.x + a.w) as f32, (a.y + a.h) as f32);
         // Alpha first with normal blending, then the colors added on top.
-        let colors = [(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)];
+        let colors = [
+            (0.0, 0.0, 0.0),
+            (1.0, 0.0, 0.0),
+            (0.0, 1.0, 0.0),
+            (0.0, 0.0, 1.0),
+        ];
         for (plane, (r, g, b)) in colors.into_iter().enumerate() {
             let u = e.x + (plane as u32 % 2) * e.w;
             let v = e.y + (plane as u32 / 2) * e.h;

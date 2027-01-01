@@ -4,7 +4,8 @@
 //! methods take byte slices for the driver arguments. The caller must give a
 //! buffer with the size that the ioctl request expects.
 //!
-//! `nvQueryEvent` is not wrapped because an event handle needs its own owner.
+//! Events that the service hands out are returned as owned
+//! [`Event`](crate::sync::Event) values.
 //!
 //! # Examples
 //!
@@ -16,8 +17,8 @@
 //! # Ok::<(), nxrs::Error>(())
 //! ```
 
-use core::ffi::CStr;
 use crate::guard::Guard;
+use core::ffi::CStr;
 use nxrs_sys as sys;
 
 static OPEN: Guard = Guard::new();
@@ -32,8 +33,7 @@ impl Nv {
     ///
     /// Returns `None` when another [`Nv`] guard is already alive.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !OPEN.acquire()
-        {
+        if !OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `nv` guard.
@@ -48,7 +48,6 @@ impl Nv {
     /// Opens a device path and returns the file descriptor.
     pub fn open_device(&self, devicepath: &CStr) -> crate::Result<u32> {
         let mut fd: u32 = 0;
-        // the guard is open.
         let res = unsafe { sys::nvOpen(&mut fd, devicepath.as_ptr()) };
         crate::result::check(res)?;
         Ok(fd)
@@ -67,7 +66,6 @@ impl Nv {
             argp.len() >= expected,
             "ioctl argument buffer is smaller than the size encoded in the request"
         );
-        // guard is open.
         let res = unsafe { sys::nvIoctl(fd, request, argp.as_mut_ptr().cast()) };
         crate::result::check(res)
     }
@@ -91,7 +89,6 @@ impl Nv {
             argp.len() >= expected,
             "ioctl argument buffer is smaller than the size encoded in the request"
         );
-        // open. The caller gives the buffer size that the request expects.
         let res = unsafe {
             sys::nvIoctl2(
                 fd,
@@ -123,7 +120,6 @@ impl Nv {
             argp.len() >= expected,
             "ioctl argument buffer is smaller than the size encoded in the request"
         );
-        // open. The caller gives the buffer size that the request expects.
         let res = unsafe {
             sys::nvIoctl3(
                 fd,
@@ -158,10 +154,25 @@ impl Drop for Nv {
         OPEN.release();
     }
 }
-pub fn nv_get_service_session() -> *mut sys::Service {
-    unsafe { sys::nvGetServiceSession() }
-}
-pub fn nv_query_event(fd: sys::u32_, event_id: sys::u32_, event_out: &mut sys::Event) -> crate::Result<()> {
-    let res = unsafe { sys::nvQueryEvent(fd, event_id, event_out) };
-    crate::result::check(res)
+
+impl Nv {
+    /// Gets the Service object for the actual nvdrv* service session.
+    ///
+    /// Calls `nvGetServiceSession`.
+    pub fn service_session(&self) -> *mut sys::Service {
+        unsafe { sys::nvGetServiceSession() }
+    }
+
+    /// Queries event.
+    ///
+    /// Calls `nvQueryEvent`.
+    pub fn query_event(
+        &self,
+        fd: sys::u32_,
+        event_id: sys::u32_,
+        event_out: &mut sys::Event,
+    ) -> crate::Result<()> {
+        let res = unsafe { sys::nvQueryEvent(fd, event_id, event_out) };
+        crate::result::check(res)
+    }
 }

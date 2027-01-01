@@ -15,8 +15,8 @@
 //! # Ok::<(), nxrs::Error>(())
 //! ```
 
-use core::ffi::c_int;
 use crate::guard::Guard;
+use core::ffi::c_int;
 use nxrs_sys as sys;
 
 static OPEN: Guard = Guard::new();
@@ -32,8 +32,7 @@ impl Bsd {
     /// `num_sessions` and `service_type` are passed to libnx. Returns `None`
     /// when another [`Bsd`] guard is already alive.
     pub fn open(num_sessions: u32, service_type: u32) -> crate::Result<Option<Self>> {
-        if !OPEN.acquire()
-        {
+        if !OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: libnx owns the returned default configuration pointer.
@@ -81,14 +80,19 @@ pub fn poll(fds: &mut [sys::pollfd], timeout: c_int) -> c_int {
 }
 
 /// Receives multiple messages on `sockfd`.
-pub fn recv_mmsg(
+///
+/// # Safety
+///
+/// `buf` must hold the message structures that libnx expects for `vlen`
+/// messages. Every pointer stored in them must be valid for its length.
+pub unsafe fn recv_mmsg(
     sockfd: c_int,
     buf: &mut [u8],
     vlen: u32,
     flags: c_int,
     timeout: &mut sys::timespec,
 ) -> c_int {
-    // SAFETY: `buf` and `timeout` are writable.
+    // SAFETY: the caller promises that `buf` holds valid message structures.
     unsafe {
         sys::bsdRecvMMsg(
             sockfd,
@@ -110,28 +114,18 @@ pub fn select(
     timeout: &mut sys::timeval,
 ) -> c_int {
     // SAFETY: all sets and `timeout` are writable.
-    unsafe {
-        sys::bsdSelect(
-            nfds,
-            readfds,
-            writefds,
-            exceptfds,
-            timeout,
-        )
-    }
+    unsafe { sys::bsdSelect(nfds, readfds, writefds, exceptfds, timeout) }
 }
 
 /// Sends multiple messages on `sockfd`.
-pub fn send_mmsg(sockfd: c_int, buf: &[u8], vlen: u32, flags: c_int) -> c_int {
-    unsafe {
-        sys::bsdSendMMsg(
-            sockfd,
-            buf.as_ptr().cast_mut().cast(),
-            buf.len(),
-            vlen,
-            flags,
-        )
-    }
+///
+/// # Safety
+///
+/// `buf` must hold the message structures that libnx expects for `vlen`
+/// messages. Every pointer stored in them must be valid for its length.
+pub unsafe fn send_mmsg(sockfd: c_int, buf: &mut [u8], vlen: u32, flags: c_int) -> c_int {
+    // SAFETY: the caller promises that `buf` holds valid message structures.
+    unsafe { sys::bsdSendMMsg(sockfd, buf.as_mut_ptr().cast(), buf.len(), vlen, flags) }
 }
 
 /// Creates a socket that is exempt from BSD accounting.
@@ -140,11 +134,7 @@ pub fn socket_exempt(domain: c_int, type_: c_int, protocol: c_int) -> c_int {
 }
 
 /// Runs a BSD sysctl query.
-pub fn sysctl(
-    name: &[core::ffi::c_int],
-    oldp: &mut [u8],
-    newp: &[u8],
-) -> c_int {
+pub fn sysctl(name: &[core::ffi::c_int], oldp: &mut [u8], newp: &[u8]) -> c_int {
     let mut oldlen = oldp.len();
     // SAFETY: `name`, `oldp`, and `newp` are valid for their lengths.
     unsafe {

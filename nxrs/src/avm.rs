@@ -14,9 +14,9 @@
 //! # Ok::<(), nxrs::Error>(())
 //! ```
 
+use crate::guard::Guard;
 use core::marker::PhantomData;
 use core::mem;
-use crate::guard::Guard;
 use nxrs_sys as sys;
 
 static OPEN: Guard = Guard::new();
@@ -31,8 +31,7 @@ impl Avm {
     ///
     /// Returns `None` when another [`Avm`] guard is already alive.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !OPEN.acquire()
-        {
+        if !OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `avm` guard.
@@ -47,9 +46,7 @@ impl Avm {
     /// Gets the highest available version for `id_1` and `id_2`.
     pub fn get_highest_available_version(&self, id_1: u64, id_2: u64) -> crate::Result<u32> {
         let mut version: u32 = 0;
-        let res = unsafe {
-            sys::avmGetHighestAvailableVersion(id_1, id_2, &mut version)
-        };
+        let res = unsafe { sys::avmGetHighestAvailableVersion(id_1, id_2, &mut version) };
         crate::result::check(res)?;
         Ok(version)
     }
@@ -57,9 +54,7 @@ impl Avm {
     /// Gets the highest required version for `id_1` and `id_2`.
     pub fn get_highest_required_version(&self, id_1: u64, id_2: u64) -> crate::Result<u32> {
         let mut version: u32 = 0;
-        let res = unsafe {
-            sys::avmGetHighestRequiredVersion(id_1, id_2, &mut version)
-        };
+        let res = unsafe { sys::avmGetHighestRequiredVersion(id_1, id_2, &mut version) };
         crate::result::check(res)?;
         Ok(version)
     }
@@ -89,9 +84,7 @@ impl Avm {
     /// Gets the launch required version for `application_id`.
     pub fn get_launch_required_version(&self, application_id: u64) -> crate::Result<u32> {
         let mut version: u32 = 0;
-        let res = unsafe {
-            sys::avmGetLaunchRequiredVersion(application_id, &mut version)
-        };
+        let res = unsafe { sys::avmGetLaunchRequiredVersion(application_id, &mut version) };
         crate::result::check(res)?;
         Ok(version)
     }
@@ -102,9 +95,7 @@ impl Avm {
         application_id: u64,
         version: u32,
     ) -> crate::Result<()> {
-        let res = unsafe {
-            sys::avmUpgradeLaunchRequiredVersion(application_id, version)
-        };
+        let res = unsafe { sys::avmUpgradeLaunchRequiredVersion(application_id, version) };
         crate::result::check(res)
     }
 
@@ -117,15 +108,9 @@ impl Avm {
     /// Lists version entries into `buffer`.
     ///
     /// Returns the output count.
-    pub fn list_version_list(
-        &self,
-        buffer: &mut [sys::AvmVersionListEntry],
-    ) -> crate::Result<u32> {
+    pub fn list_version_list(&self, buffer: &mut [sys::AvmVersionListEntry]) -> crate::Result<u32> {
         let mut out: u32 = 0;
-        // and the `avm` guard is open.
-        let res = unsafe {
-            sys::avmListVersionList(buffer.as_mut_ptr(), buffer.len(), &mut out)
-        };
+        let res = unsafe { sys::avmListVersionList(buffer.as_mut_ptr(), buffer.len(), &mut out) };
         crate::result::check(res)?;
         Ok(out)
     }
@@ -138,10 +123,8 @@ impl Avm {
         buffer: &mut [sys::AvmRequiredVersionEntry],
     ) -> crate::Result<u32> {
         let mut out: u32 = 0;
-        // and the `avm` guard is open.
-        let res = unsafe {
-            sys::avmListRequiredVersion(buffer.as_mut_ptr(), buffer.len(), &mut out)
-        };
+        let res =
+            unsafe { sys::avmListRequiredVersion(buffer.as_mut_ptr(), buffer.len(), &mut out) };
         crate::result::check(res)?;
         Ok(out)
     }
@@ -175,10 +158,8 @@ impl VersionListImporter<'_> {
     /// Sets the importer version list entries.
     pub fn set_data(&mut self, entries: &[sys::AvmVersionListEntry]) -> crate::Result<()> {
         let count = entries.len().min(u32::MAX as usize) as u32;
-        // session is open.
-        let res = unsafe {
-            sys::avmVersionListImporterSetData(&mut self.raw, entries.as_ptr(), count)
-        };
+        let res =
+            unsafe { sys::avmVersionListImporterSetData(&mut self.raw, entries.as_ptr(), count) };
         crate::result::check(res)
     }
 
@@ -199,6 +180,12 @@ impl Drop for VersionListImporter<'_> {
         }
     }
 }
-pub fn avm_get_service_session() -> *mut sys::Service {
-    unsafe { sys::avmGetServiceSession() }
+
+impl Avm {
+    /// Gets the service session.
+    ///
+    /// Calls `avmGetServiceSession`.
+    pub fn service_session(&self) -> *mut sys::Service {
+        unsafe { sys::avmGetServiceSession() }
+    }
 }

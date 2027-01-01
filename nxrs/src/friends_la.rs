@@ -85,7 +85,6 @@ pub fn start_faced_friend_request(uid: sys::AccountUid) -> crate::Result<()> {
 
 /// Launches the friend invitation screen.
 ///
-///
 /// # Panics
 ///
 /// Panics if `id_count` is not in `1..=15` or if `userdata` is larger than
@@ -97,7 +96,10 @@ pub fn start_friend_invitation(
     userdata: &[u8],
 ) -> crate::Result<()> {
     assert!((1..=15).contains(&id_count), "id_count must be in 1..=15");
-    assert!(userdata.len() <= 0x400, "userdata must not exceed 0x400 bytes");
+    assert!(
+        userdata.len() <= 0x400,
+        "userdata must not exceed 0x400 bytes"
+    );
     // SAFETY: `desc` and `userdata` are readable for the call and the sizes
     // follow the libnx limits.
     let res = unsafe {
@@ -114,7 +116,6 @@ pub fn start_friend_invitation(
 
 /// Launches the screen that sends friend invitations.
 ///
-///
 /// # Panics
 ///
 /// Panics if `id_list` is empty or longer than 15 entries, or if `userdata`
@@ -125,8 +126,14 @@ pub fn start_sending_friend_invitation(
     desc: &sys::FriendsFriendInvitationGameModeDescription,
     userdata: &[u8],
 ) -> crate::Result<()> {
-    assert!(!id_list.is_empty() && id_list.len() <= 15, "id_list must have 1 to 15 entries");
-    assert!(userdata.len() <= 0x400, "userdata must not exceed 0x400 bytes");
+    assert!(
+        !id_list.is_empty() && id_list.len() <= 15,
+        "id_list must have 1 to 15 entries"
+    );
+    assert!(
+        userdata.len() <= 0x400,
+        "userdata must not exceed 0x400 bytes"
+    );
     let count = id_list.len() as i32;
     // SAFETY: `id_list` has `count` readable entries, `desc` and `userdata`
     // are readable for the call.

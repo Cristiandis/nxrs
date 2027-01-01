@@ -14,9 +14,9 @@
 //! # Ok::<(), nxrs::Error>(())
 //! ```
 
+use crate::guard::Guard;
 use core::marker::PhantomData;
 use core::mem;
-use crate::guard::Guard;
 use nxrs_sys as sys;
 
 static OPEN: Guard = Guard::new();
@@ -31,8 +31,7 @@ impl Ts {
     ///
     /// Returns `None` when another [`Ts`] guard is already alive.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !OPEN.acquire()
-        {
+        if !OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `ts` guard.
@@ -50,9 +49,7 @@ impl Ts {
     pub fn temperature_range(&self, location: sys::TsLocation) -> crate::Result<(i32, i32)> {
         let mut min: i32 = 0;
         let mut max: i32 = 0;
-        let res = unsafe {
-            sys::tsGetTemperatureRange(location, &mut min, &mut max)
-        };
+        let res = unsafe { sys::tsGetTemperatureRange(location, &mut min, &mut max) };
         crate::result::check(res)?;
         Ok((min, max))
     }
@@ -119,6 +116,12 @@ impl Drop for Session<'_> {
         }
     }
 }
-pub fn ts_get_service_session() -> *mut sys::Service {
-    unsafe { sys::tsGetServiceSession() }
+
+impl Ts {
+    /// Gets the Service for ts.
+    ///
+    /// Calls `tsGetServiceSession`.
+    pub fn service_session(&self) -> *mut sys::Service {
+        unsafe { sys::tsGetServiceSession() }
+    }
 }

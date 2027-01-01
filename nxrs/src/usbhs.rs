@@ -17,8 +17,8 @@
 //! # Ok::<(), nxrs::Error>(())
 //! ```
 
-use core::mem;
 use crate::guard::Guard;
+use core::mem;
 use nxrs_sys as sys;
 
 static OPEN: Guard = Guard::new();
@@ -33,8 +33,7 @@ impl UsbHs {
     ///
     /// Returns `None` when another [`UsbHs`] guard is already alive.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !OPEN.acquire()
-        {
+        if !OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `usb:hs` guard.
@@ -55,7 +54,6 @@ impl UsbHs {
         interfaces: &mut [sys::UsbHsInterface],
     ) -> crate::Result<usize> {
         let mut total: sys::s32 = 0;
-        // size, and `total` is writable.
         let res = unsafe {
             sys::usbHsQueryAllInterfaces(
                 filter,
@@ -77,7 +75,6 @@ impl UsbHs {
         interfaces: &mut [sys::UsbHsInterface],
     ) -> crate::Result<usize> {
         let mut total: sys::s32 = 0;
-        // size, and `total` is writable.
         let res = unsafe {
             sys::usbHsQueryAvailableInterfaces(
                 filter,
@@ -98,7 +95,6 @@ impl UsbHs {
         interfaces: &mut [sys::UsbHsInterface],
     ) -> crate::Result<usize> {
         let mut total: sys::s32 = 0;
-        // writable.
         let res = unsafe {
             sys::usbHsQueryAcquiredInterfaces(
                 interfaces.as_mut_ptr(),
@@ -113,10 +109,12 @@ impl UsbHs {
     /// Acquires the interface described by `interface`.
     pub fn acquire(&self, interface: &mut sys::UsbHsInterface) -> crate::Result<ClientIf<'_>> {
         let mut raw: sys::UsbHsClientIfSession = unsafe { mem::zeroed() };
-        // guard is open.
         let res = unsafe { sys::usbHsAcquireUsbIf(&mut raw, interface) };
         crate::result::check(res)?;
-        Ok(ClientIf { raw, _guard: core::marker::PhantomData })
+        Ok(ClientIf {
+            raw,
+            _guard: core::marker::PhantomData,
+        })
     }
 }
 
@@ -136,7 +134,7 @@ pub struct ClientIf<'a> {
     _guard: core::marker::PhantomData<&'a UsbHs>,
 }
 
-impl ClientIf<'_> {
+impl<'a> ClientIf<'a> {
     /// Selects interface `id` and returns the interface info.
     pub fn set_interface(&mut self, id: u8) -> crate::Result<sys::UsbHsInterfaceInfo> {
         let mut inf: sys::UsbHsInterfaceInfo = unsafe { mem::zeroed() };
@@ -154,14 +152,9 @@ impl ClientIf<'_> {
     }
 
     /// Gets alternate interface `id` info.
-    pub fn get_alternate_interface(
-        &mut self,
-        id: u8,
-    ) -> crate::Result<sys::UsbHsInterfaceInfo> {
+    pub fn get_alternate_interface(&mut self, id: u8) -> crate::Result<sys::UsbHsInterfaceInfo> {
         let mut inf: sys::UsbHsInterfaceInfo = unsafe { mem::zeroed() };
-        let res = unsafe {
-            sys::usbHsIfGetAlternateInterface(&mut self.raw, &mut inf, id)
-        };
+        let res = unsafe { sys::usbHsIfGetAlternateInterface(&mut self.raw, &mut inf, id) };
         crate::result::check(res)?;
         Ok(inf)
     }
@@ -187,9 +180,8 @@ impl ClientIf<'_> {
         w_length: u16,
         buffer: &mut [u8],
     ) -> crate::Result<u32> {
-        let length = w_length.min(buffer.len() as u16);
+        let length = w_length.min(buffer.len().min(u16::MAX as usize) as u16);
         let mut transferred: u32 = 0;
-        // writable, and the interface session is open.
         let res = unsafe {
             sys::usbHsIfCtrlXfer(
                 &mut self.raw,
@@ -212,9 +204,8 @@ impl ClientIf<'_> {
         max_urb_count: u16,
         max_xfer_size: u32,
         descriptor: &mut sys::usb_endpoint_descriptor,
-    ) -> crate::Result<ClientEp> {
+    ) -> crate::Result<ClientEp<'a>> {
         let mut raw: sys::UsbHsClientEpSession = unsafe { mem::zeroed() };
-        // session is open.
         let res = unsafe {
             sys::usbHsIfOpenUsbEp(
                 &mut self.raw,
@@ -227,10 +218,10 @@ impl ClientIf<'_> {
         crate::result::check(res)?;
         Ok(ClientEp {
             raw,
-            post_buf: None,
-            batch_buf: None,
+            in_flight: None,
+            finished: None,
             smmu_buf: None,
-            report_ring_buf: None,
+            _guard: core::marker::PhantomData,
         })
     }
 
@@ -267,22 +258,57 @@ impl Drop for ClientIf<'_> {
     }
 }
 
-/// An open USB endpoint session.
-pub struct ClientEp {
-    raw: sys::UsbHsClientEpSession,
-    post_buf: Option<&'static mut [u8]>,
-    batch_buf: Option<&'static mut [u8]>,
-    smmu_buf: Option<&'static mut [u8]>,
-    report_ring_buf: Option<&'static mut [u8]>,
+/// Which transfer reports show that a transfer has finished.
+enum Pending {
+    /// One report with this transfer id.
+    Transfer(u32),
+    /// `remaining` more reports with this caller-chosen id.
+    Batch { id: u64, remaining: u32 },
 }
 
-impl ClientEp {
+struct InFlight {
+    /// `None` when the transfer uses the SMMU buffer.
+    buffer: Option<&'static mut [u8]>,
+    pending: Pending,
+}
+
+/// An open USB endpoint session.
+///
+/// # Asynchronous transfers
+///
+/// The USB controller reads and writes the buffer while a transfer runs, so
+/// the endpoint keeps the buffer until the transfer is known to be over:
+///
+/// 1. Start it with [`post_buffer_async`](Self::post_buffer_async).
+/// 2. Wait on [`xfer_wait_token`](Self::xfer_wait_token).
+/// 3. Call [`get_xfer_report`](Self::get_xfer_report).
+/// 4. Get the buffer back with [`take_buffer`](Self::take_buffer).
+///
+/// One asynchronous transfer can run at a time. Dropping the endpoint during
+/// a transfer gives the buffer up for the rest of the program.
+pub struct ClientEp<'a> {
+    raw: sys::UsbHsClientEpSession,
+    in_flight: Option<InFlight>,
+    finished: Option<&'static mut [u8]>,
+    smmu_buf: Option<&'static mut [u8]>,
+    _guard: core::marker::PhantomData<&'a UsbHs>,
+}
+
+impl ClientEp<'_> {
     /// Runs a synchronous data transfer on the endpoint.
     ///
     /// Returns the transferred size.
+    ///
+    /// # Panics
+    ///
+    /// Panics if an asynchronous transfer is in flight, because this call
+    /// would consume its report, or if `buffer` is longer than `u32::MAX`.
     pub fn post_buffer(&mut self, buffer: &mut [u8]) -> crate::Result<u32> {
+        self.assert_idle();
+        assert!(buffer.len() <= u32::MAX as usize, "buffer is too long");
         let mut transferred: u32 = 0;
-        // writable, and the endpoint session is open.
+        // SAFETY: `buffer` is writable for its length, the call blocks until
+        // the transfer ends, and the endpoint session is open.
         let res = unsafe {
             sys::usbHsEpPostBuffer(
                 &mut self.raw,
@@ -297,23 +323,63 @@ impl ClientEp {
 
     /// Gets pending transfer reports.
     ///
-    /// Returns the number of entries written.
+    /// Returns the number of entries written. When the reports show that the
+    /// asynchronous transfer is over, [`take_buffer`](Self::take_buffer)
+    /// returns its buffer.
     pub fn get_xfer_report(
         &mut self,
         reports: &mut [sys::UsbHsXferReport],
     ) -> crate::Result<usize> {
         let max = reports.len().min(u32::MAX as usize) as u32;
         let mut count: u32 = 0;
-        // writable, and the endpoint session is open.
         let res = unsafe {
             sys::usbHsEpGetXferReport(&mut self.raw, reports.as_mut_ptr(), max, &mut count)
         };
         crate::result::check(res)?;
-        Ok(count as usize)
+        let count = (count as usize).min(reports.len());
+        self.track_reports(&reports[..count]);
+        Ok(count)
+    }
+
+    fn assert_idle(&self) {
+        assert!(self.in_flight.is_none(), "a transfer is already in flight");
+    }
+
+    fn track_reports(&mut self, reports: &[sys::UsbHsXferReport]) {
+        for report in reports {
+            let Some(transfer) = &mut self.in_flight else {
+                return;
+            };
+            let done = match &mut transfer.pending {
+                Pending::Transfer(xfer_id) => report.xferId == *xfer_id,
+                Pending::Batch { id, remaining } => {
+                    if report.id == *id {
+                        *remaining = remaining.saturating_sub(1);
+                    }
+                    *remaining == 0
+                }
+            };
+            if done {
+                self.finished = self.in_flight.take().and_then(|transfer| transfer.buffer);
+            }
+        }
+    }
+
+    /// Returns `true` while an asynchronous transfer is in flight.
+    pub fn is_busy(&self) -> bool {
+        self.in_flight.is_some()
+    }
+
+    /// Returns the buffer of the last finished asynchronous transfer.
+    ///
+    /// Returns `None` until [`get_xfer_report`](Self::get_xfer_report) has
+    /// reported the end of the transfer.
+    pub fn take_buffer(&mut self) -> Option<&'static mut [u8]> {
+        self.finished.take()
     }
 }
 
-impl Drop for ClientEp {
+impl Drop for ClientEp<'_> {
     fn drop(&mut self) {
         // SAFETY: this endpoint session was opened by `usb:hs` and is owned
         // here.
@@ -323,7 +389,7 @@ impl Drop for ClientEp {
     }
 }
 
-impl ClientEp {
+impl ClientEp<'_> {
     /// Returns the size of the report ring buffer.
     ///
     /// Calls libnx's `usbHsEpGetReportRingSize`.
@@ -356,36 +422,107 @@ impl UsbHs {
     }
 }
 
-impl ClientEp {
-    /// Runs an asynchronous batched transfer.
-    /// Runs an asynchronous batched transfer.
+impl ClientEp<'_> {
+    /// Posts a buffer asynchronously and returns the transfer id.
+    ///
+    /// `id` is copied into the transfer report. libnx asks for a page-aligned
+    /// buffer; see [`crate::pages`].
+    ///
+    /// The buffer is not returned when this call fails, because the transfer
+    /// may have started before the error.
     ///
     /// # Panics
     ///
-    /// Panics if `urb_count` exceeds `urbs.len()` or a batch buffer is
-    /// already in flight.
+    /// Panics if a transfer is already in flight or `buffer` is longer than
+    /// `u32::MAX`.
+    pub fn post_buffer_async(&mut self, buffer: &'static mut [u8], id: u64) -> crate::Result<u32> {
+        self.assert_idle();
+        assert!(buffer.len() <= u32::MAX as usize, "buffer is too long");
+        // SAFETY: the buffer is `'static` and kept in `in_flight` until the
+        // report for this transfer arrives.
+        let xfer_id = unsafe { self.post_raw(buffer.as_mut_ptr(), buffer.len() as u32, id) }?;
+        self.in_flight = Some(InFlight {
+            buffer: Some(buffer),
+            pending: Pending::Transfer(xfer_id),
+        });
+        Ok(xfer_id)
+    }
+
+    /// Posts part of the SMMU buffer asynchronously.
+    ///
+    /// Use [`smmu_buffer`](Self::smmu_buffer) to read or fill the data.
+    ///
+    /// # Panics
+    ///
+    /// Panics if there is no SMMU buffer, `range` is outside it, or a
+    /// transfer is already in flight.
+    pub fn post_smmu_async(
+        &mut self,
+        range: core::ops::Range<usize>,
+        id: u64,
+    ) -> crate::Result<u32> {
+        self.assert_idle();
+        let data = &mut self.smmu_buf.as_mut().expect("no SMMU buffer")[range];
+        let (ptr, len) = (data.as_mut_ptr(), data.len() as u32);
+        // SAFETY: the SMMU buffer is `'static` and never leaves `self`, and
+        // `smmu_buffer` refuses access while a transfer is in flight.
+        let xfer_id = unsafe { self.post_raw(ptr, len, id) }?;
+        self.in_flight = Some(InFlight {
+            buffer: None,
+            pending: Pending::Transfer(xfer_id),
+        });
+        Ok(xfer_id)
+    }
+
+    /// # Safety
+    ///
+    /// `ptr` must stay valid for `len` bytes, with no other access, until the
+    /// transfer has finished.
+    unsafe fn post_raw(&mut self, ptr: *mut u8, len: u32, id: u64) -> crate::Result<u32> {
+        let mut xfer_id: u32 = 0;
+        // SAFETY: the caller keeps the buffer valid and the endpoint is open.
+        let res = unsafe {
+            sys::usbHsEpPostBufferAsync(&mut self.raw, ptr.cast(), len, id, &mut xfer_id)
+        };
+        crate::result::check(res)?;
+        Ok(xfer_id)
+    }
+
+    /// Posts a buffer split into several transfers of `urbs` bytes each.
+    ///
+    /// `unk1` and `unk2` have no known meaning; libnx itself passes `0`. The
+    /// buffer is returned after one report per entry in `urbs`, or not at all
+    /// if the system sends fewer.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `urbs` is empty, its sizes add up to more than `buffer`
+    /// holds, or a transfer is already in flight.
     pub fn batch_buffer_async(
         &mut self,
         buffer: &'static mut [u8],
         urbs: &mut [u32],
-        urb_count: u32,
         id: u64,
         unk1: u32,
         unk2: u32,
     ) -> crate::Result<u32> {
+        self.assert_idle();
+        assert!(!urbs.is_empty(), "urbs must not be empty");
+        let total: u64 = urbs.iter().map(|&size| u64::from(size)).sum();
         assert!(
-            urb_count as usize <= urbs.len(),
-            "urb_count must not exceed urbs length"
+            total <= buffer.len() as u64,
+            "urbs are larger than the buffer"
         );
-        assert!(self.batch_buf.is_none(), "a batch buffer is already in flight");
+        let count = u32::try_from(urbs.len()).expect("too many urbs");
         let mut xfer_id: u32 = 0;
-        // SAFETY: `buffer` and `urbs` are writable and the endpoint is open.
+        // SAFETY: the sizes in `urbs` fit the buffer, which is `'static` and
+        // kept in `in_flight` until every transfer is reported.
         let res = unsafe {
             sys::usbHsEpBatchBufferAsync(
                 &mut self.raw,
                 buffer.as_mut_ptr().cast(),
                 urbs.as_mut_ptr(),
-                urb_count,
+                count,
                 id,
                 unk1,
                 unk2,
@@ -393,100 +530,118 @@ impl ClientEp {
             )
         };
         crate::result::check(res)?;
-        self.batch_buf = Some(buffer);
+        self.in_flight = Some(InFlight {
+            buffer: Some(buffer),
+            pending: Pending::Batch {
+                id,
+                remaining: count,
+            },
+        });
         Ok(xfer_id)
     }
 
-    /// Releases the buffer held by a completed batch transfer.
-    pub fn release_batch_buffer(&mut self) -> Option<&'static mut [u8]> {
-        self.batch_buf.take()
-    }
-
-    /// Creates an SMMU space for `buffer`.
-    /// Creates an SMMU space for `buffer`.
+    /// Maps `buffer` for the USB controller, which speeds up transfers that
+    /// use it.
+    ///
+    /// The endpoint keeps the buffer for the rest of the program. Transfer it
+    /// with [`post_smmu_async`](Self::post_smmu_async).
     ///
     /// # Panics
     ///
-    /// Panics if an SMMU buffer is already in use.
+    /// Panics if the endpoint already has an SMMU buffer, or if the buffer's
+    /// address or length is not a multiple of 4096.
     pub fn create_smmu_space(&mut self, buffer: &'static mut [u8]) -> crate::Result<()> {
         assert!(self.smmu_buf.is_none(), "an SMMU buffer is already in use");
-        let res = unsafe {
-            sys::usbHsEpCreateSmmuSpace(&mut self.raw, buffer.as_mut_ptr().cast(), buffer.len() as u32)
-        };
+        assert_pages(buffer);
+        let len = u32::try_from(buffer.len()).expect("buffer is too long");
+        // SAFETY: the buffer is page-aligned, `'static`, and never returned.
+        let res =
+            unsafe { sys::usbHsEpCreateSmmuSpace(&mut self.raw, buffer.as_mut_ptr().cast(), len) };
         crate::result::check(res)?;
         self.smmu_buf = Some(buffer);
         Ok(())
     }
 
-    /// Releases the SMMU buffer.
-    pub fn release_smmu_buffer(&mut self) -> Option<&'static mut [u8]> {
-        self.smmu_buf.take()
+    /// Returns the SMMU buffer, or `None` if there is none or a transfer is
+    /// in flight.
+    pub fn smmu_buffer(&mut self) -> Option<&mut [u8]> {
+        if self.in_flight.is_some() {
+            return None;
+        }
+        self.smmu_buf.as_deref_mut()
     }
 
-    /// Posts a buffer asynchronously.
-    /// Posts a buffer asynchronously.
+    /// Receives transfer reports through shared memory instead of a service
+    /// call.
     ///
-    /// `buffer` must live until the transfer completes. The endpoint keeps
-    /// it alive; call [`ClientEp::release_post_buffer`] after completion.
+    /// The system keeps writing to the buffer, so it is given up for the rest
+    /// of the program. Use [`report_ring_size`](Self::report_ring_size) for
+    /// its length.
     ///
     /// # Panics
     ///
-    /// Panics if a post buffer is already in flight.
-    pub fn post_buffer_async(
-        &mut self,
-        buffer: &'static mut [u8],
-        id: u64,
-    ) -> crate::Result<u32> {
-        assert!(self.post_buf.is_none(), "a post buffer is already in flight");
-        let mut xfer_id: u32 = 0;
-        let res = unsafe {
-            sys::usbHsEpPostBufferAsync(
-                &mut self.raw,
-                buffer.as_mut_ptr().cast(),
-                buffer.len() as u32,
-                id,
-                &mut xfer_id,
-            )
-        };
-        crate::result::check(res)?;
-        self.post_buf = Some(buffer);
-        Ok(xfer_id)
-    }
-
-    /// Releases the buffer held by a completed post transfer.
-    pub fn release_post_buffer(&mut self) -> Option<&'static mut [u8]> {
-        self.post_buf.take()
-    }
-
-    /// Shares a report ring buffer.
-    /// Shares a report ring buffer.
-    ///
-    /// # Panics
-    ///
-    /// Panics if a report ring buffer is already in use.
+    /// Panics if the buffer's address or length is not a multiple of 4096, or
+    /// if it is shorter than [`report_ring_size`](Self::report_ring_size).
     pub fn share_report_ring(&mut self, buffer: &'static mut [u8]) -> crate::Result<()> {
-        assert!(self.report_ring_buf.is_none(), "a report ring buffer is already in use");
+        assert_pages(buffer);
+        assert!(
+            buffer.len() >= self.report_ring_size() as usize,
+            "the report ring is too short"
+        );
+        // SAFETY: the buffer is large enough, page-aligned and never used
+        // again by this process except through libnx.
         let res = unsafe {
             sys::usbHsEpShareReportRing(&mut self.raw, buffer.as_mut_ptr().cast(), buffer.len())
         };
-        crate::result::check(res)?;
-        self.report_ring_buf = Some(buffer);
-        Ok(())
+        crate::result::check(res)
     }
+}
 
-    /// Releases the report ring buffer.
-    pub fn release_report_ring(&mut self) -> Option<&'static mut [u8]> {
-        self.report_ring_buf.take()
-    }
+fn assert_pages(buffer: &[u8]) {
+    assert!(
+        buffer.as_ptr() as usize % crate::pages::PAGE_SIZE == 0
+            && buffer.len() % crate::pages::PAGE_SIZE == 0,
+        "the buffer must be page-aligned; see nxrs::pages"
+    );
 }
-pub fn usb_hs_create_interface_available_event(out_event: &mut sys::Event, autoclear: bool, index: sys::u8_, filter: &sys::UsbHsInterfaceFilter) -> crate::Result<()> {
-    let res = unsafe { sys::usbHsCreateInterfaceAvailableEvent(out_event, autoclear, index, filter) };
-    crate::result::check(res)
+
+/// Creates an event which is signaled when an interface is available which passes the
+/// filtering checks.
+///
+/// Calls `usbHsCreateInterfaceAvailableEvent`.
+pub fn usb_hs_create_interface_available_event(
+    autoclear: bool,
+    index: sys::u8_,
+    filter: &sys::UsbHsInterfaceFilter,
+) -> crate::Result<crate::sync::Event> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+    let res = unsafe {
+        sys::usbHsCreateInterfaceAvailableEvent(&mut out_event, autoclear, index, filter)
+    };
+    crate::result::check(res)?;
+    // SAFETY: libnx filled in the event and this is its only owner.
+    Ok(unsafe { crate::sync::Event::from_raw(out_event) })
 }
-pub fn usb_hs_destroy_interface_available_event(event: &mut sys::Event, index: sys::u8_) -> crate::Result<()> {
+
+/// Destroys an event setup by `usbHsCreateInterfaceAvailableEvent`. This *must* be used at
+/// some point during cleanup.
+///
+/// Calls `usbHsDestroyInterfaceAvailableEvent`.
+pub fn usb_hs_destroy_interface_available_event(
+    event: &mut sys::Event,
+    index: sys::u8_,
+) -> crate::Result<()> {
     let res = unsafe { sys::usbHsDestroyInterfaceAvailableEvent(event, index) };
     crate::result::check(res)
 }
+
+/// Returns the Event loaded during init with autoclear=false. Signaled when a device was
+/// removed. When signaled, the user should use `usbHsQueryAcquiredInterfaces` and cleanup
+/// state for all interfaces which are not listed in the output interfaces (none of the IDs
+/// match `usbHsIfGetID` output).
+///
+/// Calls `usbHsGetInterfaceStateChangeEvent`.
 pub fn usb_hs_get_interface_state_change_event() -> *mut sys::Event {
     unsafe { sys::usbHsGetInterfaceStateChangeEvent() }
 }

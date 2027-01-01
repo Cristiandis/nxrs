@@ -4,8 +4,8 @@
 //! HDLS work buffer is borrowed by [`HdlsWorkBuffer`] until it is released or
 //! dropped.
 //!
-//! Event output methods are not wrapped because an event handle needs its own
-//! owner. `write_serial_flash` is not wrapped because it takes a TMEM buffer.
+//! Events that the service hands out are returned as owned
+//! [`Event`](crate::sync::Event) values.
 //!
 //! # Examples
 //!
@@ -17,9 +17,9 @@
 //! # Ok::<(), nxrs::Error>(())
 //! ```
 
+use crate::guard::Guard;
 use core::marker::PhantomData;
 use core::mem;
-use crate::guard::Guard;
 use nxrs_sys as sys;
 
 static OPEN: Guard = Guard::new();
@@ -34,8 +34,7 @@ impl Hiddbg {
     ///
     /// Returns `None` when another [`Hiddbg`] guard is already alive.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !OPEN.acquire()
-        {
+        if !OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `hiddbg` guard.
@@ -63,15 +62,9 @@ impl Hiddbg {
     }
 
     /// Sets the touch screen auto pilot states.
-    pub fn set_touch_screen_autopilot(
-        &self,
-        states: &[sys::HidTouchState],
-    ) -> crate::Result<()> {
+    pub fn set_touch_screen_autopilot(&self, states: &[sys::HidTouchState]) -> crate::Result<()> {
         let count = states.len().min(i32::MAX as usize) as sys::s32;
-        // open.
-        let res = unsafe {
-            sys::hiddbgSetTouchScreenAutoPilotState(states.as_ptr(), count)
-        };
+        let res = unsafe { sys::hiddbgSetTouchScreenAutoPilotState(states.as_ptr(), count) };
         crate::result::check(res)
     }
 
@@ -82,10 +75,7 @@ impl Hiddbg {
     }
 
     /// Sets the mouse auto pilot state.
-    pub fn set_mouse_autopilot(
-        &self,
-        state: &sys::HiddbgMouseAutoPilotState,
-    ) -> crate::Result<()> {
+    pub fn set_mouse_autopilot(&self, state: &sys::HiddbgMouseAutoPilotState) -> crate::Result<()> {
         let res = unsafe { sys::hiddbgSetMouseAutoPilotState(state) };
         crate::result::check(res)
     }
@@ -139,21 +129,22 @@ impl Hiddbg {
         color_buttons: u32,
         unique_pad_id: sys::HidsysUniquePadId,
     ) -> crate::Result<()> {
-        let res = unsafe {
-            sys::hiddbgUpdateControllerColor(color_body, color_buttons, unique_pad_id)
-        };
+        let res =
+            unsafe { sys::hiddbgUpdateControllerColor(color_body, color_buttons, unique_pad_id) };
         crate::result::check(res)
     }
 
     /// Updates the controller design info.
     #[allow(clippy::too_many_arguments)]
+    ///
+    /// libnx does not know what `unknown` means.
     pub fn update_design_info(
         &self,
         color_body: u32,
         color_buttons: u32,
         color_left_grip: u32,
         color_right_grip: u32,
-        inval: u8,
+        unknown: u8,
         unique_pad_id: sys::HidsysUniquePadId,
     ) -> crate::Result<()> {
         let res = unsafe {
@@ -162,7 +153,7 @@ impl Hiddbg {
                 color_buttons,
                 color_left_grip,
                 color_right_grip,
-                inval,
+                unknown,
                 unique_pad_id,
             )
         };
@@ -188,10 +179,7 @@ impl Hiddbg {
     }
 
     /// Gets the operation result for `unique_pad_id`.
-    pub fn operation_result(
-        &self,
-        unique_pad_id: sys::HidsysUniquePadId,
-    ) -> crate::Result<()> {
+    pub fn operation_result(&self, unique_pad_id: sys::HidsysUniquePadId) -> crate::Result<()> {
         let res = unsafe { sys::hiddbgGetOperationResult(unique_pad_id) };
         crate::result::check(res)
     }
@@ -202,9 +190,7 @@ impl Hiddbg {
         unique_pad_id: sys::HidsysUniquePadId,
     ) -> crate::Result<u32> {
         let mut out: u32 = 0;
-        let res = unsafe {
-            sys::hiddbgGetUniquePadDeviceTypeSetInternal(unique_pad_id, &mut out)
-        };
+        let res = unsafe { sys::hiddbgGetUniquePadDeviceTypeSetInternal(unique_pad_id, &mut out) };
         crate::result::check(res)?;
         Ok(out)
     }
@@ -218,14 +204,8 @@ impl Hiddbg {
     ) -> crate::Result<usize> {
         let count = handles.len().min(i32::MAX as usize) as sys::s32;
         let mut total: sys::s32 = 0;
-        // writable, and the guard is open.
-        let res = unsafe {
-            sys::hiddbgGetAbstractedPadHandles(
-                handles.as_mut_ptr(),
-                count,
-                &mut total,
-            )
-        };
+        let res =
+            unsafe { sys::hiddbgGetAbstractedPadHandles(handles.as_mut_ptr(), count, &mut total) };
         crate::result::check(res)?;
         Ok(total.max(0) as usize)
     }
@@ -251,8 +231,6 @@ impl Hiddbg {
     ) -> crate::Result<usize> {
         let count = handles.len().min(states.len()).min(i32::MAX as usize) as sys::s32;
         let mut total: sys::s32 = 0;
-        // writable for `count` entries, `total` is writable, and the guard
-        // is open.
         let res = unsafe {
             sys::hiddbgGetAbstractedPadsState(
                 handles.as_ptr() as *mut sys::HiddbgAbstractedPadHandle,
@@ -271,9 +249,7 @@ impl Hiddbg {
         id: i8,
         state: &sys::HiddbgAbstractedPadState,
     ) -> crate::Result<()> {
-        let res = unsafe {
-            sys::hiddbgSetAutoPilotVirtualPadState(id, state)
-        };
+        let res = unsafe { sys::hiddbgSetAutoPilotVirtualPadState(id, state) };
         crate::result::check(res)
     }
 
@@ -297,7 +273,6 @@ impl Hiddbg {
         buffer: &'a mut [u8],
     ) -> crate::Result<HdlsWorkBuffer<'a>> {
         let mut session_id: sys::HiddbgHdlsSessionId = unsafe { mem::zeroed() };
-        // writable, and the guard is open.
         let res = unsafe {
             sys::hiddbgAttachHdlsWorkBuffer(
                 &mut session_id,
@@ -318,17 +293,13 @@ impl Hiddbg {
         info: &sys::HiddbgHdlsDeviceInfo,
     ) -> crate::Result<sys::HiddbgHdlsHandle> {
         let mut handle: sys::HiddbgHdlsHandle = unsafe { mem::zeroed() };
-        // open.
         let res = unsafe { sys::hiddbgAttachHdlsVirtualDevice(&mut handle, info) };
         crate::result::check(res)?;
         Ok(handle)
     }
 
     /// Detaches an HDLS virtual device.
-    pub fn detach_hdls_virtual_device(
-        &self,
-        handle: sys::HiddbgHdlsHandle,
-    ) -> crate::Result<()> {
+    pub fn detach_hdls_virtual_device(&self, handle: sys::HiddbgHdlsHandle) -> crate::Result<()> {
         let res = unsafe { sys::hiddbgDetachHdlsVirtualDevice(handle) };
         crate::result::check(res)
     }
@@ -369,26 +340,18 @@ impl HdlsWorkBuffer<'_> {
     }
 
     /// Returns whether an HDLS virtual device is attached.
-    pub fn is_virtual_device_attached(
-        &self,
-        handle: sys::HiddbgHdlsHandle,
-    ) -> crate::Result<bool> {
+    pub fn is_virtual_device_attached(&self, handle: sys::HiddbgHdlsHandle) -> crate::Result<bool> {
         let mut out = false;
-        let res = unsafe {
-            sys::hiddbgIsHdlsVirtualDeviceAttached(self.session_id, handle, &mut out)
-        };
+        let res =
+            unsafe { sys::hiddbgIsHdlsVirtualDeviceAttached(self.session_id, handle, &mut out) };
         crate::result::check(res)?;
         Ok(out)
     }
 
     /// Dumps the HDLS Npad assignment state.
-    pub fn dump_npad_assignment_state(
-        &self,
-    ) -> crate::Result<sys::HiddbgHdlsNpadAssignment> {
+    pub fn dump_npad_assignment_state(&self) -> crate::Result<sys::HiddbgHdlsNpadAssignment> {
         let mut state: sys::HiddbgHdlsNpadAssignment = unsafe { mem::zeroed() };
-        let res = unsafe {
-            sys::hiddbgDumpHdlsNpadAssignmentState(self.session_id, &mut state)
-        };
+        let res = unsafe { sys::hiddbgDumpHdlsNpadAssignmentState(self.session_id, &mut state) };
         crate::result::check(res)?;
         Ok(state)
     }
@@ -407,20 +370,13 @@ impl HdlsWorkBuffer<'_> {
         state: &sys::HiddbgHdlsNpadAssignment,
         flag: bool,
     ) -> crate::Result<()> {
-        let res = unsafe {
-            sys::hiddbgApplyHdlsNpadAssignmentState(self.session_id, state, flag)
-        };
+        let res = unsafe { sys::hiddbgApplyHdlsNpadAssignmentState(self.session_id, state, flag) };
         crate::result::check(res)
     }
 
     /// Applies an HDLS state list.
-    pub fn apply_state_list(
-        &self,
-        state: &sys::HiddbgHdlsStateList,
-    ) -> crate::Result<()> {
-        let res = unsafe {
-            sys::hiddbgApplyHdlsStateList(self.session_id, state)
-        };
+    pub fn apply_state_list(&self, state: &sys::HiddbgHdlsStateList) -> crate::Result<()> {
+        let res = unsafe { sys::hiddbgApplyHdlsStateList(self.session_id, state) };
         crate::result::check(res)
     }
 }
@@ -433,46 +389,72 @@ impl Drop for HdlsWorkBuffer<'_> {
         }
     }
 }
-pub fn hiddbg_acquire_operation_event_handle(out_event: &mut sys::Event, autoclear: bool, unique_pad_id: sys::HidsysUniquePadId) -> crate::Result<()> {
-    let res = unsafe { sys::hiddbgAcquireOperationEventHandle(out_event, autoclear, unique_pad_id) };
-    crate::result::check(res)
-}
-pub fn hiddbg_get_service_session() -> *mut sys::Service {
-    unsafe { sys::hiddbgGetServiceSession() }
-}
-/// Writes SPI flash for the specified UniquePad.
-///
-/// Calls `hiddbgWriteSerialFlash`. libnx waits for the operation to
-/// finish inside the call.
-///
-/// # Panics
-///
-/// Panics if `buffer` is not 0x1000-byte aligned, if its length is not a
-/// multiple of 0x1000, or if `size` is larger than `buffer.len()`.
-pub fn hiddbg_write_serial_flash(
-    offset: sys::u32_,
-    buffer: &mut [u8],
-    size: usize,
-    unique_pad_id: sys::HidsysUniquePadId,
-) -> crate::Result<()> {
-    assert!(
-        buffer.as_ptr() as usize % 0x1000 == 0,
-        "serial flash buffer must be 0x1000-byte aligned"
-    );
-    assert!(
-        buffer.len() % 0x1000 == 0,
-        "serial flash buffer length must be a multiple of 0x1000"
-    );
-    assert!(size <= buffer.len(), "transfer size is larger than the buffer");
-    // synchronous call returns.
-    let res = unsafe {
-        sys::hiddbgWriteSerialFlash(
-            offset,
-            buffer.as_mut_ptr().cast(),
-            buffer.len(),
-            size,
-            unique_pad_id,
-        )
-    };
-    crate::result::check(res)
+
+impl Hiddbg {
+    /// Get the OperationEvent for the specified UniquePad.
+    ///
+    /// Only available with 6.0.0+.
+    ///
+    /// Calls `hiddbgAcquireOperationEventHandle`.
+    pub fn acquire_operation_event_handle(
+        &self,
+        autoclear: bool,
+        unique_pad_id: sys::HidsysUniquePadId,
+    ) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+        let res = unsafe {
+            sys::hiddbgAcquireOperationEventHandle(&mut out_event, autoclear, unique_pad_id)
+        };
+        crate::result::check(res)?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(out_event) })
+    }
+
+    /// Gets the Service object for the actual hiddbg service session.
+    ///
+    /// Calls `hiddbgGetServiceSession`.
+    pub fn service_session(&self) -> *mut sys::Service {
+        unsafe { sys::hiddbgGetServiceSession() }
+    }
+
+    /// Writes SPI flash for the specified UniquePad.
+    ///
+    /// Calls `hiddbgWriteSerialFlash`. libnx waits for the operation to
+    /// finish inside the call.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `buffer` is not 0x1000-byte aligned, if its length is not a
+    /// multiple of 0x1000, or if `size` is larger than `buffer.len()`.
+    pub fn write_serial_flash(
+        &self,
+        offset: sys::u32_,
+        buffer: &mut [u8],
+        size: usize,
+        unique_pad_id: sys::HidsysUniquePadId,
+    ) -> crate::Result<()> {
+        assert!(
+            buffer.as_ptr() as usize % 0x1000 == 0,
+            "serial flash buffer must be 0x1000-byte aligned"
+        );
+        assert!(
+            buffer.len() % 0x1000 == 0,
+            "serial flash buffer length must be a multiple of 0x1000"
+        );
+        assert!(
+            size <= buffer.len(),
+            "transfer size is larger than the buffer"
+        );
+        let res = unsafe {
+            sys::hiddbgWriteSerialFlash(
+                offset,
+                buffer.as_mut_ptr().cast(),
+                buffer.len(),
+                size,
+                unique_pad_id,
+            )
+        };
+        crate::result::check(res)
+    }
 }

@@ -13,8 +13,8 @@
 //! # Ok::<(), nxrs::Error>(())
 //! ```
 
-use core::mem;
 use crate::guard::Guard;
+use core::mem;
 use nxrs_sys as sys;
 
 static OPEN: Guard = Guard::new();
@@ -35,8 +35,7 @@ impl Pdmqry {
     ///
     /// Returns `None` when another [`Pdmqry`] guard is already alive.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !OPEN.acquire()
-        {
+        if !OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `pdm:qry` guard.
@@ -59,15 +58,8 @@ impl Pdmqry {
     ) -> crate::Result<usize> {
         let count = events.len().min(i32::MAX as usize) as sys::s32;
         let mut total: sys::s32 = 0;
-        // writable, and the `pdm:qry` guard is open.
         let res = unsafe {
-            sys::pdmqryQueryAppletEvent(
-                entry_index,
-                flag,
-                events.as_mut_ptr(),
-                count,
-                &mut total,
-            )
+            sys::pdmqryQueryAppletEvent(entry_index, flag, events.as_mut_ptr(), count, &mut total)
         };
         crate::result::check(res)?;
         Ok(total.max(0) as usize)
@@ -81,11 +73,7 @@ impl Pdmqry {
     ) -> crate::Result<sys::PdmPlayStatistics> {
         let mut stats: sys::PdmPlayStatistics = unsafe { mem::zeroed() };
         let res = unsafe {
-            sys::pdmqryQueryPlayStatisticsByApplicationId(
-                application_id,
-                flag,
-                &mut stats,
-            )
+            sys::pdmqryQueryPlayStatisticsByApplicationId(application_id, flag, &mut stats)
         };
         crate::result::check(res)?;
         Ok(stats)
@@ -147,7 +135,6 @@ impl Pdmqry {
     ) -> crate::Result<usize> {
         let count = events.len().min(i32::MAX as usize) as sys::s32;
         let mut total: sys::s32 = 0;
-        // writable, and the `pdm:qry` guard is open.
         let res = unsafe {
             sys::pdmqryQueryPlayEvent(entry_index, events.as_mut_ptr(), count, &mut total)
         };
@@ -162,9 +149,8 @@ impl Pdmqry {
         let mut total: sys::s32 = 0;
         let mut start: sys::s32 = 0;
         let mut end: sys::s32 = 0;
-        let res = unsafe {
-            sys::pdmqryGetAvailablePlayEventRange(&mut total, &mut start, &mut end)
-        };
+        let res =
+            unsafe { sys::pdmqryGetAvailablePlayEventRange(&mut total, &mut start, &mut end) };
         crate::result::check(res)?;
         Ok((total, start, end))
     }
@@ -179,7 +165,6 @@ impl Pdmqry {
     ) -> crate::Result<usize> {
         let count = events.len().min(i32::MAX as usize) as sys::s32;
         let mut total: sys::s32 = 0;
-        // writable, and the `pdm:qry` guard is open.
         let res = unsafe {
             sys::pdmqryQueryAccountEvent(entry_index, events.as_mut_ptr(), count, &mut total)
         };
@@ -198,7 +183,6 @@ impl Pdmqry {
     ) -> crate::Result<usize> {
         let count = events.len().min(i32::MAX as usize) as sys::s32;
         let mut total: sys::s32 = 0;
-        // writable, and the `pdm:qry` guard is open.
         let res = unsafe {
             sys::pdmqryQueryAccountPlayEvent(
                 entry_index,
@@ -221,12 +205,7 @@ impl Pdmqry {
         let mut start: sys::s32 = 0;
         let mut end: sys::s32 = 0;
         let res = unsafe {
-            sys::pdmqryGetAvailableAccountPlayEventRange(
-                uid,
-                &mut total,
-                &mut start,
-                &mut end,
-            )
+            sys::pdmqryGetAvailableAccountPlayEventRange(uid, &mut total, &mut start, &mut end)
         };
         crate::result::check(res)?;
         Ok((total, start, end))
@@ -243,7 +222,6 @@ impl Pdmqry {
     ) -> crate::Result<usize> {
         let count = application_ids.len().min(i32::MAX as usize) as sys::s32;
         let mut total: sys::s32 = 0;
-        // is writable, and the `pdm:qry` guard is open.
         let res = unsafe {
             sys::pdmqryQueryRecentlyPlayedApplication(
                 uid,
@@ -267,10 +245,28 @@ impl Drop for Pdmqry {
         OPEN.release();
     }
 }
-pub fn pdmqry_get_recently_played_application_update_event(out_event: &mut sys::Event) -> crate::Result<()> {
-    let res = unsafe { sys::pdmqryGetRecentlyPlayedApplicationUpdateEvent(out_event) };
-    crate::result::check(res)
-}
-pub fn pdmqry_get_service_session() -> *mut sys::Service {
-    unsafe { sys::pdmqryGetServiceSession() }
+
+impl Pdmqry {
+    /// Gets an Event which is signaled when logging a new `PdmPlayEvent` which would be
+    /// available via `pdmqryQueryAccountEvent`, where PdmPlayEvent::event_data::account::type
+    /// is 0.
+    ///
+    /// Only available with 6.0.0-14.1.2.
+    ///
+    /// Calls `pdmqryGetRecentlyPlayedApplicationUpdateEvent`.
+    pub fn recently_played_application_update_event(&self) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::pdmqryGetRecentlyPlayedApplicationUpdateEvent(&mut out_event) };
+        crate::result::check(res)?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(out_event) })
+    }
+
+    /// Gets the Service object for the actual pdm:qry service session.
+    ///
+    /// Calls `pdmqryGetServiceSession`.
+    pub fn service_session(&self) -> *mut sys::Service {
+        unsafe { sys::pdmqryGetServiceSession() }
+    }
 }

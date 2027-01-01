@@ -30,8 +30,7 @@ impl SmManager {
     ///
     /// Returns `None` when another [`SmManager`] guard is already alive.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !OPEN.acquire()
-        {
+        if !OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only default manager guard.
@@ -91,8 +90,7 @@ impl SmManagerCmif {
     ///
     /// Returns `None` when another [`SmManagerCmif`] guard is already alive.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !CMIF_OPEN.acquire()
-        {
+        if !CMIF_OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only CMIF manager guard.
@@ -152,8 +150,7 @@ impl SmManagerTipc {
     ///
     /// Returns `None` when another [`SmManagerTipc`] guard is already alive.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !TIPC_OPEN.acquire()
-        {
+        if !TIPC_OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only TIPC manager guard.
@@ -202,9 +199,19 @@ impl Drop for SmManagerTipc {
         TIPC_OPEN.release();
     }
 }
+
+/// Gets the Service object for the actual sm:m service session (requires \<12.0.0 and
+/// non-Atmosphere).
+///
+/// Calls `smManagerCmifGetServiceSession`.
 pub fn sm_manager_cmif_get_service_session() -> *mut sys::Service {
     unsafe { sys::smManagerCmifGetServiceSession() }
 }
+
+/// Gets the TipcService object for the actual sm:m service session (requires 12.0.0+ or
+/// Atmosphere).
+///
+/// Calls `smManagerTipcGetServiceSession`.
 pub fn sm_manager_tipc_get_service_session() -> *mut sys::TipcService {
     unsafe { sys::smManagerTipcGetServiceSession() }
 }

@@ -3,8 +3,8 @@
 //! [`Audrec`] is an exclusive guard for the global `audrec` service.
 //! [`Recorder`] wraps a recorder session and closes in `Drop`.
 //!
-//! The buffer event method is not wrapped because an event handle needs its
-//! own owner.
+//! Events that the service hands out are returned as owned
+//! [`Event`](crate::sync::Event) values.
 //!
 //! # Examples
 //!
@@ -16,9 +16,9 @@
 //! # Ok::<(), nxrs::Error>(())
 //! ```
 
+use crate::guard::Guard;
 use core::marker::PhantomData;
 use core::mem;
-use crate::guard::Guard;
 use nxrs_sys as sys;
 
 static OPEN: Guard = Guard::new();
@@ -33,8 +33,7 @@ impl Audrec {
     ///
     /// Returns `None` when another [`Audrec`] guard is already alive.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !OPEN.acquire()
-        {
+        if !OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `audrec` guard.
@@ -55,13 +54,10 @@ impl Audrec {
         aruid: u64,
     ) -> crate::Result<(Recorder<'_>, sys::FinalOutputRecorderParameterInternal)> {
         let mut raw: sys::AudrecRecorder = unsafe { mem::zeroed() };
-        let mut out: sys::FinalOutputRecorderParameterInternal =
-            unsafe { mem::zeroed() };
+        let mut out: sys::FinalOutputRecorderParameterInternal = unsafe { mem::zeroed() };
         // SAFETY: `raw` and `out` are writable, `param` is valid, and the
         // guard is open.
-        let res = unsafe {
-            sys::audrecOpenFinalOutputRecorder(&mut raw, param, aruid, &mut out)
-        };
+        let res = unsafe { sys::audrecOpenFinalOutputRecorder(&mut raw, param, aruid, &mut out) };
         crate::result::check(res)?;
         Ok((
             Recorder {
@@ -130,7 +126,6 @@ impl Recorder<'_> {
     ) -> crate::Result<(u64, u64)> {
         let mut inout_count = out_buffers.len() as u64;
         let mut out_released: u64 = 0;
-        // writable, and the recorder session is open.
         let res = unsafe {
             sys::audrecRecorderGetReleasedFinalOutputRecorderBuffers(
                 &mut self.raw,
@@ -152,10 +147,26 @@ impl Drop for Recorder<'_> {
         }
     }
 }
-pub fn audrec_get_service_session() -> *mut sys::Service {
-    unsafe { sys::audrecGetServiceSession() }
+
+impl Audrec {
+    /// Gets the service session.
+    ///
+    /// Calls `audrecGetServiceSession`.
+    pub fn service_session(&self) -> *mut sys::Service {
+        unsafe { sys::audrecGetServiceSession() }
+    }
 }
-pub fn audrec_recorder_register_buffer_event(recorder: &mut sys::AudrecRecorder, out_event: &mut sys::Event) -> crate::Result<()> {
-    let res = unsafe { sys::audrecRecorderRegisterBufferEvent(recorder, out_event) };
-    crate::result::check(res)
+
+impl Recorder<'_> {
+    /// Registers the buffer event.
+    ///
+    /// Calls `audrecRecorderRegisterBufferEvent`.
+    pub fn register_buffer_event(&mut self) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::audrecRecorderRegisterBufferEvent(&mut self.raw, &mut out_event) };
+        crate::result::check(res)?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(out_event) })
+    }
 }

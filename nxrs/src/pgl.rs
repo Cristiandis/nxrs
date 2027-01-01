@@ -1,8 +1,7 @@
 //! Program launcher service wrappers from `switch/services/pgl.h`.
 //!
 //! [`Pgl`] is an exclusive guard for the global `pgl` service. The event
-//! observer session closes in `Drop`. Its process event output is not wrapped
-//! because an event handle needs its own owner.
+//! observer session closes in `Drop`.
 //!
 //! # Examples
 //!
@@ -15,10 +14,10 @@
 //! # Ok::<(), nxrs::Error>(())
 //! ```
 
+use crate::guard::Guard;
 use core::ffi::CStr;
 use core::marker::PhantomData;
 use core::mem;
-use crate::guard::Guard;
 use nxrs_sys as sys;
 
 static OPEN: Guard = Guard::new();
@@ -33,8 +32,7 @@ impl Pgl {
     ///
     /// Returns `None` when another [`Pgl`] guard is already alive.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !OPEN.acquire()
-        {
+        if !OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `pgl` guard.
@@ -56,10 +54,8 @@ impl Pgl {
         pgl_launch_flags: u8,
     ) -> crate::Result<u64> {
         let mut out: u64 = 0;
-        // open.
-        let res = unsafe {
-            sys::pglLaunchProgram(&mut out, loc, pm_launch_flags, pgl_launch_flags)
-        };
+        let res =
+            unsafe { sys::pglLaunchProgram(&mut out, loc, pm_launch_flags, pgl_launch_flags) };
         crate::result::check(res)?;
         Ok(out)
     }
@@ -79,7 +75,6 @@ impl Pgl {
         pm_launch_flags: u32,
     ) -> crate::Result<u64> {
         let mut out: u64 = 0;
-        // the guard is open.
         let res = unsafe {
             sys::pglLaunchProgramFromHost(&mut out, content_path.as_ptr(), pm_launch_flags)
         };
@@ -93,10 +88,7 @@ impl Pgl {
         content_path: &CStr,
     ) -> crate::Result<sys::PglContentMetaInfo> {
         let mut out: sys::PglContentMetaInfo = unsafe { mem::zeroed() };
-        // the guard is open.
-        let res = unsafe {
-            sys::pglGetHostContentMetaInfo(&mut out, content_path.as_ptr())
-        };
+        let res = unsafe { sys::pglGetHostContentMetaInfo(&mut out, content_path.as_ptr()) };
         crate::result::check(res)?;
         Ok(out)
     }
@@ -138,10 +130,7 @@ impl Pgl {
     }
 
     /// Enables or disables the application all thread dump on crash.
-    pub fn enable_application_all_thread_dump_on_crash(
-        &self,
-        en: bool,
-    ) -> crate::Result<()> {
+    pub fn enable_application_all_thread_dump_on_crash(&self, en: bool) -> crate::Result<()> {
         let res = unsafe { sys::pglEnableApplicationAllThreadDumpOnCrash(en) };
         crate::result::check(res)
     }
@@ -152,9 +141,7 @@ impl Pgl {
         dump_type: sys::PglSnapShotDumpType,
         arg: &CStr,
     ) -> crate::Result<()> {
-        let res = unsafe {
-            sys::pglTriggerApplicationSnapShotDumper(dump_type, arg.as_ptr())
-        };
+        let res = unsafe { sys::pglTriggerApplicationSnapShotDumper(dump_type, arg.as_ptr()) };
         crate::result::check(res)
     }
 
@@ -190,9 +177,7 @@ impl EventObserver<'_> {
     /// Gets the process event info.
     pub fn process_event_info(&mut self) -> crate::Result<sys::PmProcessEventInfo> {
         let mut out: sys::PmProcessEventInfo = unsafe { mem::zeroed() };
-        let res = unsafe {
-            sys::pglEventObserverGetProcessEventInfo(&mut self.raw, &mut out)
-        };
+        let res = unsafe { sys::pglEventObserverGetProcessEventInfo(&mut self.raw, &mut out) };
         crate::result::check(res)?;
         Ok(out)
     }
@@ -206,13 +191,33 @@ impl Drop for EventObserver<'_> {
         }
     }
 }
-pub fn pgl_event_observer_get_process_event(observer: &mut sys::PglEventObserver, out: &mut sys::Event) -> crate::Result<()> {
-    let res = unsafe { sys::pglEventObserverGetProcessEvent(observer, out) };
-    crate::result::check(res)
+
+impl Pgl {
+    /// Gets the Service object for the actual pgl service session. Requires \< 12.0.0.
+    ///
+    /// Calls `pglGetServiceSessionCmif`.
+    pub fn service_session_cmif(&self) -> *mut sys::Service {
+        unsafe { sys::pglGetServiceSessionCmif() }
+    }
+
+    /// Gets the TipcService object for the actual pgl service session. Requires 12.0.0+.
+    ///
+    /// Calls `pglGetServiceSessionTipc`.
+    pub fn service_session_tipc(&self) -> *mut sys::TipcService {
+        unsafe { sys::pglGetServiceSessionTipc() }
+    }
 }
-pub fn pgl_get_service_session_cmif() -> *mut sys::Service {
-    unsafe { sys::pglGetServiceSessionCmif() }
-}
-pub fn pgl_get_service_session_tipc() -> *mut sys::TipcService {
-    unsafe { sys::pglGetServiceSessionTipc() }
+
+impl EventObserver<'_> {
+    /// Returns an event that is signaled when a process event is available.
+    ///
+    /// Calls `pglEventObserverGetProcessEvent`.
+    pub fn process_event(&mut self) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out: sys::Event = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::pglEventObserverGetProcessEvent(&mut self.raw, &mut out) };
+        crate::result::check(res)?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(out) })
+    }
 }

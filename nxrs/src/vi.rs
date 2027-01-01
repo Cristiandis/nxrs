@@ -16,8 +16,8 @@
 //! # Ok::<(), nxrs::Error>(())
 //! ```
 
-use core::mem;
 use crate::guard::Guard;
+use core::mem;
 use nxrs_sys as sys;
 
 static OPEN: Guard = Guard::new();
@@ -89,8 +89,7 @@ impl Vi {
     ///
     /// Returns `None` when another [`Vi`] guard is already alive.
     pub fn open(service_type: ServiceType) -> crate::Result<Option<Self>> {
-        if !OPEN.acquire()
-        {
+        if !OPEN.acquire() {
             return Ok(None);
         }
         let raw_type = match service_type {
@@ -139,7 +138,6 @@ impl Display {
     pub fn resolution(&mut self) -> crate::Result<(i32, i32)> {
         let mut width = 0;
         let mut height = 0;
-        // writable.
         let res = unsafe { sys::viGetDisplayResolution(&mut self.raw, &mut width, &mut height) };
         crate::result::check(res)?;
         Ok((width, height))
@@ -149,10 +147,8 @@ impl Display {
     pub fn logical_resolution(&mut self) -> crate::Result<(i32, i32)> {
         let mut width = 0;
         let mut height = 0;
-        // writable.
-        let res = unsafe {
-            sys::viGetDisplayLogicalResolution(&mut self.raw, &mut width, &mut height)
-        };
+        let res =
+            unsafe { sys::viGetDisplayLogicalResolution(&mut self.raw, &mut width, &mut height) };
         crate::result::check(res)?;
         Ok((width, height))
     }
@@ -186,9 +182,8 @@ pub struct Layer {
 impl Layer {
     /// Sets the layer size in pixels.
     pub fn set_size(&mut self, width: i32, height: i32) -> crate::Result<()> {
-        let res = unsafe {
-            sys::viSetLayerSize(&mut self.raw, width as sys::s32, height as sys::s32)
-        };
+        let res =
+            unsafe { sys::viSetLayerSize(&mut self.raw, width as sys::s32, height as sys::s32) };
         crate::result::check(res)
     }
 
@@ -221,8 +216,13 @@ impl Drop for Layer {
 
 impl Display {
     /// Sets the display magnification rectangle.
-    pub fn set_magnification(&mut self, x: i32, y: i32, width: i32, height: i32) -> crate::Result<()> {
-        // integers.
+    pub fn set_magnification(
+        &mut self,
+        x: i32,
+        y: i32,
+        width: i32,
+        height: i32,
+    ) -> crate::Result<()> {
         let res = unsafe {
             sys::viSetDisplayMagnification(
                 &mut self.raw,
@@ -374,9 +374,8 @@ impl Display {
         aruid: u64,
     ) -> crate::Result<u64> {
         let mut layer_id: u64 = 0;
-        let res = unsafe {
-            sys::viCreateManagedLayer(&self.raw, layer_flags, aruid, &mut layer_id)
-        };
+        let res =
+            unsafe { sys::viCreateManagedLayer(&self.raw, layer_flags, aruid, &mut layer_id) };
         crate::result::check(res)?;
         Ok(layer_id)
     }
@@ -436,7 +435,17 @@ pub fn manager_display_service_session() -> *mut sys::Service {
 pub fn system_display_service_session() -> *mut sys::Service {
     unsafe { sys::viGetSession_ISystemDisplayService() }
 }
-pub fn vi_get_display_vsync_event(display: &mut sys::ViDisplay, event_out: &mut sys::Event) -> crate::Result<()> {
-    let res = unsafe { sys::viGetDisplayVsyncEvent(display, event_out) };
-    crate::result::check(res)
+
+impl Display {
+    /// Gets the display vsync event.
+    ///
+    /// Calls `viGetDisplayVsyncEvent`.
+    pub fn vsync_event(&mut self) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut event_out: sys::Event = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::viGetDisplayVsyncEvent(&mut self.raw, &mut event_out) };
+        crate::result::check(res)?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(event_out) })
+    }
 }

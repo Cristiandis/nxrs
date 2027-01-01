@@ -33,11 +33,7 @@ pub fn sha256(data: &[u8]) -> [u8; SHA256_HASH_SIZE] {
     // SAFETY: the destination is 32 bytes, matching SHA256_HASH_SIZE, and
     // `data` is a readable slice with its length passed to libnx.
     unsafe {
-        sys::sha256CalculateHash(
-            digest.as_mut_ptr().cast(),
-            data.as_ptr().cast(),
-            data.len(),
-        );
+        sys::sha256CalculateHash(digest.as_mut_ptr().cast(), data.as_ptr().cast(), data.len());
     }
     digest
 }
@@ -65,7 +61,6 @@ impl Sha256 {
     /// Calls `sha256ContextUpdate`. Do not call it after `finalize`,
     /// which consumes the hasher.
     pub fn update(&mut self, data: &[u8]) {
-        // and the length comes from that slice.
         unsafe {
             sys::sha256ContextUpdate(&mut self.raw, data.as_ptr().cast(), data.len());
         }
@@ -95,11 +90,7 @@ pub fn sha1(data: &[u8]) -> [u8; SHA1_HASH_SIZE] {
     // SAFETY: the destination is 20 bytes, matching SHA1_HASH_SIZE, and
     // `data` is a readable slice with its length passed to libnx.
     unsafe {
-        sys::sha1CalculateHash(
-            digest.as_mut_ptr().cast(),
-            data.as_ptr().cast(),
-            data.len(),
-        );
+        sys::sha1CalculateHash(digest.as_mut_ptr().cast(), data.as_ptr().cast(), data.len());
     }
     digest
 }
@@ -124,7 +115,6 @@ impl Sha1 {
 
     /// Adds `data` to the hash.
     pub fn update(&mut self, data: &[u8]) {
-        // length comes from that slice.
         unsafe {
             sys::sha1ContextUpdate(&mut self.raw, data.as_ptr().cast(), data.len());
         }
@@ -149,7 +139,6 @@ impl Default for Sha1 {
 }
 
 /// Computes HMAC-SHA-256 over `data` with `key`.
-///
 ///
 /// # Panics
 ///
@@ -218,7 +207,6 @@ impl HmacSha256 {
 }
 
 /// Computes HMAC-SHA-1 over `data` with `key`.
-///
 ///
 /// # Panics
 ///
@@ -324,7 +312,6 @@ pub fn crc32c_with_seed(seed: u32, data: &[u8]) -> u32 {
 pub fn aes128_encrypt_block(key: &[u8; 16], block: &[u8; 16]) -> [u8; 16] {
     let mut ctx: sys::Aes128Context = unsafe { mem::zeroed() };
     let mut out = [0u8; 16];
-    // and writes exactly one block.
     unsafe {
         sys::aes128ContextCreate(&mut ctx, key.as_ptr().cast(), true);
         sys::aes128EncryptBlock(&ctx, out.as_mut_ptr().cast(), block.as_ptr().cast());
@@ -338,7 +325,6 @@ pub fn aes128_encrypt_block(key: &[u8; 16], block: &[u8; 16]) -> [u8; 16] {
 pub fn aes128_decrypt_block(key: &[u8; 16], block: &[u8; 16]) -> [u8; 16] {
     let mut ctx: sys::Aes128Context = unsafe { mem::zeroed() };
     let mut out = [0u8; 16];
-    // and writes exactly one block.
     unsafe {
         sys::aes128ContextCreate(&mut ctx, key.as_ptr().cast(), false);
         sys::aes128DecryptBlock(&ctx, out.as_mut_ptr().cast(), block.as_ptr().cast());
@@ -443,7 +429,6 @@ impl Aes128Cbc {
     pub fn encrypt(&mut self, dst: &mut [u8], src: &[u8]) -> usize {
         assert!(self.encrypting, "CBC context is a decryptor");
         assert!(dst.len() >= src.len(), "output buffer is too small");
-        // initialized for encryption.
         unsafe {
             sys::aes128CbcEncrypt(
                 &mut self.raw,
@@ -463,7 +448,6 @@ impl Aes128Cbc {
     pub fn decrypt(&mut self, dst: &mut [u8], src: &[u8]) -> usize {
         assert!(!self.encrypting, "CBC context is an encryptor");
         assert!(dst.len() >= src.len(), "output buffer is too small");
-        // initialized for decryption.
         unsafe {
             sys::aes128CbcDecrypt(
                 &mut self.raw,
@@ -512,7 +496,6 @@ impl Aes192Cbc {
     pub fn encrypt(&mut self, dst: &mut [u8], src: &[u8]) -> usize {
         assert!(self.encrypting, "CBC context is a decryptor");
         assert!(dst.len() >= src.len(), "output buffer is too small");
-        // initialized for encryption.
         unsafe {
             sys::aes192CbcEncrypt(
                 &mut self.raw,
@@ -532,7 +515,6 @@ impl Aes192Cbc {
     pub fn decrypt(&mut self, dst: &mut [u8], src: &[u8]) -> usize {
         assert!(!self.encrypting, "CBC context is an encryptor");
         assert!(dst.len() >= src.len(), "output buffer is too small");
-        // initialized for decryption.
         unsafe {
             sys::aes192CbcDecrypt(
                 &mut self.raw,
@@ -581,7 +563,6 @@ impl Aes256Cbc {
     pub fn encrypt(&mut self, dst: &mut [u8], src: &[u8]) -> usize {
         assert!(self.encrypting, "CBC context is a decryptor");
         assert!(dst.len() >= src.len(), "output buffer is too small");
-        // initialized for encryption.
         unsafe {
             sys::aes256CbcEncrypt(
                 &mut self.raw,
@@ -601,7 +582,6 @@ impl Aes256Cbc {
     pub fn decrypt(&mut self, dst: &mut [u8], src: &[u8]) -> usize {
         assert!(!self.encrypting, "CBC context is an encryptor");
         assert!(dst.len() >= src.len(), "output buffer is too small");
-        // initialized for decryption.
         unsafe {
             sys::aes256CbcDecrypt(
                 &mut self.raw,
@@ -642,7 +622,6 @@ impl Aes128Ctr {
     /// Panics if `dst` is shorter than `src`.
     pub fn crypt(&mut self, dst: &mut [u8], src: &[u8]) {
         assert!(dst.len() >= src.len(), "output buffer is too small");
-        // initialized.
         unsafe {
             sys::aes128CtrCrypt(
                 &mut self.raw,
@@ -683,7 +662,6 @@ impl Aes192Ctr {
     /// Panics if `dst` is shorter than `src`.
     pub fn crypt(&mut self, dst: &mut [u8], src: &[u8]) {
         assert!(dst.len() >= src.len(), "output buffer is too small");
-        // initialized.
         unsafe {
             sys::aes192CtrCrypt(
                 &mut self.raw,
@@ -724,7 +702,6 @@ impl Aes256Ctr {
     /// Panics if `dst` is shorter than `src`.
     pub fn crypt(&mut self, dst: &mut [u8], src: &[u8]) {
         assert!(dst.len() >= src.len(), "output buffer is too small");
-        // initialized.
         unsafe {
             sys::aes256CtrCrypt(
                 &mut self.raw,
@@ -766,7 +743,6 @@ impl Aes128Xts {
 
     /// Resets the XTS tweak from a sector number.
     pub fn reset_sector(&mut self, sector: u64, nintendo: bool) {
-        // values.
         unsafe {
             sys::aes128XtsContextResetSector(&mut self.raw, sector, nintendo);
         }
@@ -781,7 +757,6 @@ impl Aes128Xts {
     pub fn encrypt(&mut self, dst: &mut [u8], src: &[u8]) -> usize {
         assert!(self.encrypting, "XTS context is a decryptor");
         assert!(dst.len() >= src.len(), "output buffer is too small");
-        // initialized for encryption.
         unsafe {
             sys::aes128XtsEncrypt(
                 &mut self.raw,
@@ -801,7 +776,6 @@ impl Aes128Xts {
     pub fn decrypt(&mut self, dst: &mut [u8], src: &[u8]) -> usize {
         assert!(!self.encrypting, "XTS context is an encryptor");
         assert!(dst.len() >= src.len(), "output buffer is too small");
-        // initialized for decryption.
         unsafe {
             sys::aes128XtsDecrypt(
                 &mut self.raw,
@@ -843,7 +817,6 @@ impl Aes192Xts {
 
     /// Resets the XTS tweak from a sector number.
     pub fn reset_sector(&mut self, sector: u64, nintendo: bool) {
-        // values.
         unsafe {
             sys::aes192XtsContextResetSector(&mut self.raw, sector, nintendo);
         }
@@ -858,7 +831,6 @@ impl Aes192Xts {
     pub fn encrypt(&mut self, dst: &mut [u8], src: &[u8]) -> usize {
         assert!(self.encrypting, "XTS context is a decryptor");
         assert!(dst.len() >= src.len(), "output buffer is too small");
-        // initialized for encryption.
         unsafe {
             sys::aes192XtsEncrypt(
                 &mut self.raw,
@@ -878,7 +850,6 @@ impl Aes192Xts {
     pub fn decrypt(&mut self, dst: &mut [u8], src: &[u8]) -> usize {
         assert!(!self.encrypting, "XTS context is an encryptor");
         assert!(dst.len() >= src.len(), "output buffer is too small");
-        // initialized for decryption.
         unsafe {
             sys::aes192XtsDecrypt(
                 &mut self.raw,
@@ -920,7 +891,6 @@ impl Aes256Xts {
 
     /// Resets the XTS tweak from a sector number.
     pub fn reset_sector(&mut self, sector: u64, nintendo: bool) {
-        // values.
         unsafe {
             sys::aes256XtsContextResetSector(&mut self.raw, sector, nintendo);
         }
@@ -935,7 +905,6 @@ impl Aes256Xts {
     pub fn encrypt(&mut self, dst: &mut [u8], src: &[u8]) -> usize {
         assert!(self.encrypting, "XTS context is a decryptor");
         assert!(dst.len() >= src.len(), "output buffer is too small");
-        // initialized for encryption.
         unsafe {
             sys::aes256XtsEncrypt(
                 &mut self.raw,
@@ -955,7 +924,6 @@ impl Aes256Xts {
     pub fn decrypt(&mut self, dst: &mut [u8], src: &[u8]) -> usize {
         assert!(!self.encrypting, "XTS context is an encryptor");
         assert!(dst.len() >= src.len(), "output buffer is too small");
-        // initialized for decryption.
         unsafe {
             sys::aes256XtsDecrypt(
                 &mut self.raw,

@@ -13,9 +13,9 @@
 //! # Ok::<(), nxrs::Error>(())
 //! ```
 
+use crate::guard::Guard;
 use core::ffi::CStr;
 use core::mem;
-use crate::guard::Guard;
 use nxrs_sys as sys;
 
 static OPEN: Guard = Guard::new();
@@ -69,8 +69,7 @@ impl Audin {
     ///
     /// Returns `None` when another [`Audin`] guard is already alive.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !OPEN.acquire()
-        {
+        if !OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `audin` guard.
@@ -100,10 +99,8 @@ impl Audin {
         );
         let count = (device_names.len() / 0x100).min(i32::MAX as usize) as sys::s32;
         let mut total: u32 = 0;
-        // is writable.
-        let res = unsafe {
-            sys::audinListAudioIns(device_names.as_mut_ptr().cast(), count, &mut total)
-        };
+        let res =
+            unsafe { sys::audinListAudioIns(device_names.as_mut_ptr().cast(), count, &mut total) };
         crate::result::check(res)?;
         Ok(total)
     }
@@ -126,7 +123,6 @@ impl Audin {
         let mut channel_count_out: u32 = 0;
         let mut format: sys::PcmFormat = unsafe { core::mem::zeroed() };
         let mut state: sys::AudioInState = 0;
-        // writable, all outputs are writable, and the `audin` guard is open.
         let res = unsafe {
             sys::audinOpenAudioIn(
                 device_name_in.as_ptr(),
@@ -187,7 +183,6 @@ impl Audin {
 impl Audin {
     /// Appends `buffer` to the audio input queue without waiting.
     ///
-    ///
     /// # Safety
     ///
     /// The caller must keep `buffer` and its sample storage alive and must not
@@ -206,10 +201,7 @@ impl Audin {
     ///
     /// Calls `audinCaptureBuffer`, which blocks until the buffer is
     /// released.
-    pub fn capture_buffer<'b>(
-        &self,
-        source: &'b mut AudioInBuffer<'_>,
-    ) -> crate::Result<&'b [u8]> {
+    pub fn capture_buffer<'b>(&self, source: &'b mut AudioInBuffer<'_>) -> crate::Result<&'b [u8]> {
         let mut released: *mut sys::AudioInBuffer = core::ptr::null_mut();
         // SAFETY: `source.raw` points to its owned samples and the call blocks
         // until the service finishes writing them.
@@ -220,10 +212,7 @@ impl Audin {
     }
 
     /// Returns whether `buffer` is still queued for capture.
-    pub fn contains_audio_in_buffer(
-        &self,
-        buffer: &mut AudioInBuffer<'_>,
-    ) -> crate::Result<bool> {
+    pub fn contains_audio_in_buffer(&self, buffer: &mut AudioInBuffer<'_>) -> crate::Result<bool> {
         let mut contains = false;
         // SAFETY: `buffer.raw` is valid while borrowed and `contains` is
         // writable.
@@ -233,9 +222,7 @@ impl Audin {
     }
 
     /// Returns the next released audio input buffer and its count.
-    pub fn released_audio_in_buffers(
-        &self,
-    ) -> crate::Result<(*mut sys::AudioInBuffer, u32)> {
+    pub fn released_audio_in_buffers(&self) -> crate::Result<(*mut sys::AudioInBuffer, u32)> {
         let mut buffer: *mut sys::AudioInBuffer = core::ptr::null_mut();
         let mut count: u32 = 0;
         let res = unsafe { sys::audinGetReleasedAudioInBuffer(&mut buffer, &mut count) };
@@ -252,9 +239,7 @@ impl Audin {
     ) -> crate::Result<(*mut sys::AudioInBuffer, u32)> {
         let mut released: *mut sys::AudioInBuffer = core::ptr::null_mut();
         let mut count: u32 = 0;
-        let res = unsafe {
-            sys::audinWaitCaptureFinish(&mut released, &mut count, timeout)
-        };
+        let res = unsafe { sys::audinWaitCaptureFinish(&mut released, &mut count, timeout) };
         crate::result::check(res)?;
         Ok((released, count))
     }
@@ -268,7 +253,6 @@ impl Audin {
     pub fn audio_in_service_session() -> *mut sys::Service {
         unsafe { sys::audinGetServiceSession_AudioIn() }
     }
-
 }
 
 impl Drop for Audin {

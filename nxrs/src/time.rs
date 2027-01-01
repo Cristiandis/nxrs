@@ -284,7 +284,10 @@ pub fn to_calendar_time(
     let mut info: sys::TimeCalendarAdditionalInfo = unsafe { mem::zeroed() };
     let res = unsafe { sys::timeToCalendarTime(&rule.raw, timestamp, &mut caltime, &mut info) };
     crate::result::check(res)?;
-    Ok((calendar_from_raw(&caltime), CalendarAdditionalInfo::from_raw(&info)))
+    Ok((
+        calendar_from_raw(&caltime),
+        CalendarAdditionalInfo::from_raw(&info),
+    ))
 }
 
 /// Converts `timestamp` to local calendar time and additional info using the
@@ -296,7 +299,10 @@ pub fn calendar_time_with_info(
     let mut info: sys::TimeCalendarAdditionalInfo = unsafe { mem::zeroed() };
     let res = unsafe { sys::timeToCalendarTimeWithMyRule(timestamp, &mut caltime, &mut info) };
     crate::result::check(res)?;
-    Ok((calendar_from_raw(&caltime), CalendarAdditionalInfo::from_raw(&info)))
+    Ok((
+        calendar_from_raw(&caltime),
+        CalendarAdditionalInfo::from_raw(&info),
+    ))
 }
 
 fn calendar_from_raw(raw: &sys::TimeCalendarTime) -> CalendarTime {
@@ -328,10 +334,7 @@ pub fn to_posix_time(
     let raw = time.to_raw();
     let mut count: sys::s32 = 0;
     let max = out.len().min(i32::MAX as usize) as sys::s32;
-    // entries, and `count` is writable.
-    let res = unsafe {
-        sys::timeToPosixTime(&rule.raw, &raw, out.as_mut_ptr(), max, &mut count)
-    };
+    let res = unsafe { sys::timeToPosixTime(&rule.raw, &raw, out.as_mut_ptr(), max, &mut count) };
     crate::result::check(res)?;
     Ok((count.max(0) as usize).min(out.len()))
 }
@@ -346,45 +349,74 @@ pub fn to_posix_time(
 /// # Panics
 ///
 /// Panics if `out` is empty.
-pub fn to_posix_time_with_my_rule(
-    time: &CalendarTime,
-    out: &mut [u64],
-) -> crate::Result<usize> {
+pub fn to_posix_time_with_my_rule(time: &CalendarTime, out: &mut [u64]) -> crate::Result<usize> {
     assert!(!out.is_empty(), "output timestamp buffer must not be empty");
     let raw = time.to_raw();
     let mut count: sys::s32 = 0;
     let max = out.len().min(i32::MAX as usize) as sys::s32;
-    // `count` is writable.
-    let res = unsafe {
-        sys::timeToPosixTimeWithMyRule(&raw, out.as_mut_ptr(), max, &mut count)
-    };
+    let res = unsafe { sys::timeToPosixTimeWithMyRule(&raw, out.as_mut_ptr(), max, &mut count) };
     crate::result::check(res)?;
     Ok((count.max(0) as usize).min(out.len()))
 }
-pub fn time_exit() {
+
+/// Exit time. Used automatically during app startup.
+///
+/// Calls `timeExit`.
+pub fn exit() {
     unsafe { sys::timeExit() };
 }
-pub fn time_get_service_session() -> *mut sys::Service {
+
+/// Gets the Service object for the actual time service session.
+///
+/// Calls `timeGetServiceSession`.
+pub fn service_session() -> *mut sys::Service {
     unsafe { sys::timeGetServiceSession() }
 }
-pub fn time_get_service_session_steady_clock() -> *mut sys::Service {
+
+/// Gets the Service object for ISteadyClock.
+///
+/// Calls `timeGetServiceSession_SteadyClock`.
+pub fn service_session_steady_clock() -> *mut sys::Service {
     unsafe { sys::timeGetServiceSession_SteadyClock() }
 }
-pub fn time_get_service_session_system_clock(type_: sys::TimeType) -> *mut sys::Service {
+
+/// Gets the Service object for ISystemClock with the specified `TimeType`. This will return
+/// NULL when the type is invalid.
+///
+/// Calls `timeGetServiceSession_SystemClock`.
+pub fn service_session_system_clock(type_: sys::TimeType) -> *mut sys::Service {
     unsafe { sys::timeGetServiceSession_SystemClock(type_) }
 }
-pub fn time_get_service_session_time_zone_service() -> *mut sys::Service {
+
+/// Gets the Service object for ITimeZoneService.
+///
+/// Calls `timeGetServiceSession_TimeZoneService`.
+pub fn service_session_time_zone_service() -> *mut sys::Service {
     unsafe { sys::timeGetServiceSession_TimeZoneService() }
 }
-pub fn time_get_sharedmem_addr() -> *mut core::ffi::c_void {
+
+/// 6.0.0+ Gets the address of the SharedMemory.
+///
+/// Calls `timeGetSharedmemAddr`.
+pub fn sharedmem_addr() -> *mut core::ffi::c_void {
     unsafe { sys::timeGetSharedmemAddr() }
 }
 
-pub fn time_get_standard_steady_clock_time_point(out: &mut sys::TimeSteadyClockTimePoint) -> crate::Result<()> {
-    let res = unsafe { sys::timeGetStandardSteadyClockTimePoint(out) };
-    crate::result::check(res)
+/// Gets the timepoint for the standard steady clock.
+///
+/// Calls `timeGetStandardSteadyClockTimePoint`.
+pub fn standard_steady_clock_time_point() -> crate::Result<sys::TimeSteadyClockTimePoint> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut out: sys::TimeSteadyClockTimePoint = unsafe { core::mem::zeroed() };
+    let res = unsafe { sys::timeGetStandardSteadyClockTimePoint(&mut out) };
+    crate::result::check(res)?;
+    Ok(out)
 }
-pub fn time_initialize() -> crate::Result<()> {
+
+/// Initialize time. Used automatically during app startup.
+///
+/// Calls `timeInitialize`.
+pub fn initialize() -> crate::Result<()> {
     let res = unsafe { sys::timeInitialize() };
     crate::result::check(res)
 }

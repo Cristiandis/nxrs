@@ -1,23 +1,51 @@
 //! Image layout, image, view, and descriptor wrappers.
 
 use crate::device::Device;
+use crate::enums::{DsSource, ImageFormat, ImageSwizzle, ImageType, MsMode};
 use crate::error::{Error, Result};
+use crate::flags::define_flags;
 use crate::memory::{MemBlock, MemBlockInner};
 use alloc::rc::Rc;
 use core::mem;
 use deko3d_sys as sys;
 
+define_flags! {
+    /// How an image is stored and what it is used for.
+    pub struct ImageFlags {
+        /// The GPU's native storage order (the default).
+        BLOCK_LINEAR = sys::DkImageFlags_BlockLinear;
+        /// Rows are stored one after another.
+        PITCH_LINEAR = sys::DkImageFlags_PitchLinear;
+        /// Uses the tile size in `pitch_stride`.
+        CUSTOM_TILE_SIZE = sys::DkImageFlags_CustomTileSize;
+        /// Lets the GPU compress the image.
+        HW_COMPRESSION = sys::DkImageFlags_HwCompression;
+        /// Allows fast clears of `Z16` images.
+        Z16_ENABLE_ZBC = sys::DkImageFlags_Z16EnableZbc;
+        /// The image is a render target.
+        USAGE_RENDER = sys::DkImageFlags_UsageRender;
+        /// Shaders load from and store to the image.
+        USAGE_LOAD_STORE = sys::DkImageFlags_UsageLoadStore;
+        /// The image is shown on the screen.
+        USAGE_PRESENT = sys::DkImageFlags_UsagePresent;
+        /// The image is copied with the 2D engine.
+        USAGE_2D_ENGINE = sys::DkImageFlags_Usage2DEngine;
+        /// The image is used by the video hardware.
+        USAGE_VIDEO = sys::DkImageFlags_UsageVideo;
+    }
+}
+
 /// Layout configuration for an image.
 #[derive(Copy, Clone, Debug)]
 pub struct ImageLayoutConfig {
-    /// Image type. Defaults to `DkImageType_2D`.
-    pub image_type: sys::DkImageType,
-    /// Image flags. Defaults to 0.
-    pub flags: u32,
-    /// Image format. Defaults to `DkImageFormat_None`.
-    pub format: sys::DkImageFormat,
-    /// Multisample mode. Defaults to `DkMsMode_1x`.
-    pub ms_mode: sys::DkMsMode,
+    /// Image type. Defaults to [`ImageType::D2`].
+    pub image_type: ImageType,
+    /// Image flags. Defaults to none.
+    pub flags: ImageFlags,
+    /// Image format.
+    pub format: ImageFormat,
+    /// Multisample mode. Defaults to [`MsMode::X1`].
+    pub ms_mode: MsMode,
     /// Width in pixels.
     pub width: u32,
     /// Height in pixels.
@@ -33,12 +61,12 @@ pub struct ImageLayoutConfig {
 
 impl ImageLayoutConfig {
     /// Creates a 2D image layout with one mip level.
-    pub const fn new(width: u32, height: u32) -> Self {
+    pub const fn new(width: u32, height: u32, format: ImageFormat) -> Self {
         Self {
-            image_type: sys::DkImageType_DkImageType_2D,
-            flags: 0,
-            format: sys::DkImageFormat_DkImageFormat_None,
-            ms_mode: sys::DkMsMode_DkMsMode_1x,
+            image_type: ImageType::D2,
+            flags: ImageFlags::BLOCK_LINEAR,
+            format,
+            ms_mode: MsMode::X1,
             width,
             height,
             depth: 0,
@@ -47,26 +75,20 @@ impl ImageLayoutConfig {
         }
     }
 
-    /// Sets the image format.
-    pub const fn with_format(mut self, format: sys::DkImageFormat) -> Self {
-        self.format = format;
-        self
-    }
-
     /// Sets the image flags.
-    pub const fn with_flags(mut self, flags: u32) -> Self {
+    pub const fn with_flags(mut self, flags: ImageFlags) -> Self {
         self.flags = flags;
         self
     }
 
     /// Sets the image type.
-    pub const fn with_type(mut self, image_type: sys::DkImageType) -> Self {
+    pub const fn with_type(mut self, image_type: ImageType) -> Self {
         self.image_type = image_type;
         self
     }
 
     /// Sets the multisample mode.
-    pub const fn with_ms_mode(mut self, ms_mode: sys::DkMsMode) -> Self {
+    pub const fn with_ms_mode(mut self, ms_mode: MsMode) -> Self {
         self.ms_mode = ms_mode;
         self
     }
@@ -87,6 +109,7 @@ impl ImageLayoutConfig {
 /// An image layout.
 pub struct ImageLayout {
     raw: sys::DkImageLayout,
+    config: ImageLayoutConfig,
 }
 
 impl ImageLayout {
@@ -94,13 +117,24 @@ impl ImageLayout {
     ///
     /// Calls `dkImageLayoutMakerDefaults` and
     /// `dkImageLayoutInitialize`.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the width, height, or number of mip levels is 0, or if there
+    /// are more mip levels than the image can have.
     pub fn new(device: &Device, config: ImageLayoutConfig) -> Self {
+        let longest = config.width.max(config.height).max(config.depth);
+        assert!(config.width > 0 && config.height > 0, "the image is empty");
+        assert!(
+            (1..=32 - longest.leading_zeros()).contains(&config.mip_levels),
+            "invalid number of mip levels"
+        );
         let mut maker: sys::DkImageLayoutMaker = unsafe { mem::zeroed() };
         unsafe { sys::deko3d_inline_dkImageLayoutMakerDefaults(&mut maker, device.raw()) };
-        maker.type_ = config.image_type;
-        maker.flags = config.flags;
-        maker.format = config.format;
-        maker.msMode = config.ms_mode;
+        maker.type_ = config.image_type.raw();
+        maker.flags = config.flags.bits();
+        maker.format = config.format.raw();
+        maker.msMode = config.ms_mode.raw();
         maker.dimensions[0] = config.width;
         maker.dimensions[1] = config.height;
         maker.dimensions[2] = config.depth;
@@ -110,7 +144,7 @@ impl ImageLayout {
         maker.__bindgen_anon_1.pitchStride = config.pitch_stride;
         let mut raw: sys::DkImageLayout = unsafe { mem::zeroed() };
         unsafe { sys::dkImageLayoutInitialize(&mut raw, &maker) };
-        Self { raw }
+        Self { raw, config }
     }
 
     /// Returns the image size in bytes.
@@ -126,7 +160,22 @@ impl ImageLayout {
 
 pub(crate) struct ImageInner {
     raw: sys::DkImage,
-    _mem: Rc<MemBlockInner>,
+    mem: Rc<MemBlockInner>,
+    config: ImageLayoutConfig,
+}
+
+impl ImageInner {
+    /// Returns the number of array layers, or the depth of a 3D image.
+    fn layers(&self) -> u32 {
+        match self.config.image_type {
+            ImageType::Cubemap => 6,
+            ImageType::CubemapArray => 6 * self.config.depth.max(1),
+            ImageType::D1Array | ImageType::D2Array | ImageType::D2MsArray | ImageType::D3 => {
+                self.config.depth.max(1)
+            }
+            _ => 1,
+        }
+    }
 }
 
 /// An image placed in a memory block.
@@ -148,9 +197,7 @@ impl Image {
         if align == 0 || offset % align != 0 {
             return Err(Error::MisalignedData);
         }
-        let end = (offset as u64)
-            .checked_add(size)
-            .ok_or(Error::BadInput)?;
+        let end = (offset as u64).checked_add(size).ok_or(Error::BadInput)?;
         if end > mem.size() as u64 {
             return Err(Error::BadInput);
         }
@@ -160,7 +207,8 @@ impl Image {
         Ok(Self {
             inner: Rc::new(ImageInner {
                 raw,
-                _mem: mem.keepalive(),
+                mem: mem.keepalive(),
+                config: layout.config,
             }),
         })
     }
@@ -174,6 +222,10 @@ impl Image {
         &self.inner.raw
     }
 
+    pub(crate) fn mem(&self) -> &Rc<MemBlockInner> {
+        &self.inner.mem
+    }
+
     fn keepalive(&self) -> Rc<ImageInner> {
         Rc::clone(&self.inner)
     }
@@ -184,7 +236,7 @@ impl Image {
 /// The view keeps its image alive.
 pub struct ImageView {
     raw: sys::DkImageView,
-    _image: Rc<ImageInner>,
+    image: Rc<ImageInner>,
 }
 
 impl ImageView {
@@ -196,45 +248,70 @@ impl ImageView {
         unsafe { sys::deko3d_inline_dkImageViewDefaults(&mut raw, image.raw()) };
         Self {
             raw,
-            _image: image.keepalive(),
+            image: image.keepalive(),
         }
     }
 
-    /// Overrides the image type. `DkImageType_None` keeps the image type.
-    pub fn set_type(&mut self, image_type: sys::DkImageType) {
-        self.raw.type_ = image_type;
+    /// Overrides the image type.
+    pub fn set_type(&mut self, image_type: ImageType) {
+        self.raw.type_ = image_type.raw();
     }
 
-    /// Overrides the image format. `DkImageFormat_None` keeps the image
-    /// format.
-    pub fn set_format(&mut self, format: sys::DkImageFormat) {
-        self.raw.format = format;
+    /// Overrides the image format.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the blocks of `format` have another size than those of the
+    /// image, because the GPU would then access memory outside the image.
+    pub fn set_format(&mut self, format: ImageFormat) {
+        assert_eq!(
+            format.block(),
+            self.image.config.format.block(),
+            "the formats have different block sizes"
+        );
+        self.raw.format = format.raw();
     }
 
     /// Sets the channel swizzle for the four components.
     pub fn set_swizzle(
         &mut self,
-        x: sys::DkImageSwizzle,
-        y: sys::DkImageSwizzle,
-        z: sys::DkImageSwizzle,
-        w: sys::DkImageSwizzle,
+        x: ImageSwizzle,
+        y: ImageSwizzle,
+        z: ImageSwizzle,
+        w: ImageSwizzle,
     ) {
-        self.raw.swizzle = [x, y, z, w];
+        self.raw.swizzle = [x.raw(), y.raw(), z.raw(), w.raw()];
     }
 
     /// Sets the depth or stencil source.
-    pub fn set_ds_source(&mut self, source: sys::DkDsSource) {
-        self.raw.dsSource = source;
+    pub fn set_ds_source(&mut self, source: DsSource) {
+        self.raw.dsSource = source.raw();
     }
 
     /// Selects a range of array layers. A count of zero keeps all layers.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the range is outside the image.
     pub fn set_layers(&mut self, offset: u16, count: u16) {
+        assert!(
+            u32::from(offset) + u32::from(count.max(1)) <= self.image.layers(),
+            "the layers are outside the image"
+        );
         self.raw.layerOffset = offset;
         self.raw.layerCount = count;
     }
 
     /// Selects a range of mip levels. A count of zero keeps all levels.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the range is outside the image.
     pub fn set_mip_levels(&mut self, offset: u8, count: u8) {
+        assert!(
+            u32::from(offset) + u32::from(count.max(1)) <= self.image.config.mip_levels,
+            "the mip levels are outside the image"
+        );
         self.raw.mipLevelOffset = offset;
         self.raw.mipLevelCount = count;
     }
@@ -242,9 +319,44 @@ impl ImageView {
     pub(crate) fn raw(&self) -> &sys::DkImageView {
         &self.raw
     }
+
+    pub(crate) fn mem(&self) -> &Rc<MemBlockInner> {
+        &self.image.mem
+    }
+
+    pub(crate) fn format(&self) -> ImageFormat {
+        self.image.config.format
+    }
+
+    /// Checks that a copy stays inside the selected mip level and layers.
+    #[track_caller]
+    pub(crate) fn check_rect(&self, rect: &sys::DkImageRect) {
+        let config = &self.image.config;
+        let level = u32::from(self.raw.mipLevelOffset);
+        let size = |value: u32| (value >> level).max(1);
+        let depth = if matches!(config.image_type, ImageType::D3) {
+            size(config.depth)
+        } else {
+            self.image.layers() - u32::from(self.raw.layerOffset)
+        };
+        let fits = |start: u32, len: u32, limit: u32| {
+            len > 0 && start.checked_add(len).is_some_and(|end| end <= limit)
+        };
+        assert!(
+            fits(rect.x, rect.width, size(config.width))
+                && fits(rect.y, rect.height, size(config.height))
+                && fits(rect.z, rect.depth, depth),
+            "the rectangle is outside the image"
+        );
+    }
 }
 
 /// An image descriptor that can be copied into descriptor memory.
+///
+/// A descriptor does not keep its image alive. Call
+/// [`CmdBuf::keep_image_alive`](crate::CmdBuf::keep_image_alive) for images
+/// that shaders only reach through descriptors, or keep the image yourself
+/// until the GPU is done.
 pub struct ImageDescriptor {
     raw: sys::DkImageDescriptor,
 }

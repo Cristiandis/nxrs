@@ -57,12 +57,20 @@ impl<'a> SocketFd<'a> {
     ///
     /// `_guard` keeps the socket driver alive for the lifetime of this
     /// descriptor.
-    pub fn new(_guard: &'a Socket, domain: i32, socket_type: i32, protocol: i32) -> SocketResult<Self> {
+    pub fn new(
+        _guard: &'a Socket,
+        domain: i32,
+        socket_type: i32,
+        protocol: i32,
+    ) -> SocketResult<Self> {
         let fd = unsafe { sys::bsdSocket(domain, socket_type, protocol) };
         if fd < 0 {
             return Err(last_error());
         }
-        Ok(Self { fd, _guard: PhantomData })
+        Ok(Self {
+            fd,
+            _guard: PhantomData,
+        })
     }
 
     /// Returns the raw descriptor.
@@ -72,7 +80,6 @@ impl<'a> SocketFd<'a> {
 
     /// Sends bytes and returns the sent count.
     pub fn send(&self, data: &[u8], flags: i32) -> SocketResult<usize> {
-        // passed to libnx.
         let ret = unsafe { sys::bsdSend(self.fd, data.as_ptr().cast(), data.len(), flags) };
         if ret < 0 {
             return Err(last_error());
@@ -83,7 +90,6 @@ impl<'a> SocketFd<'a> {
     /// Receives bytes into `buf` and returns the received count. A count of
     /// `0` means the other side closed the connection.
     pub fn recv(&mut self, buf: &mut [u8], flags: i32) -> SocketResult<usize> {
-        // passed to libnx.
         let ret = unsafe { sys::bsdRecv(self.fd, buf.as_mut_ptr().cast(), buf.len(), flags) };
         if ret < 0 {
             return Err(last_error());
@@ -94,9 +100,15 @@ impl<'a> SocketFd<'a> {
     /// Sends bytes to an address given as raw address bytes.
     pub fn send_to(&self, data: &[u8], flags: i32, addr: &[u8]) -> SocketResult<usize> {
         let len = addr.len().min(sys::socklen_t::MAX as usize) as sys::socklen_t;
-        // `self.fd` is owned.
         let ret = unsafe {
-            sys::bsdSendTo(self.fd, data.as_ptr().cast(), data.len(), flags, addr.as_ptr().cast(), len)
+            sys::bsdSendTo(
+                self.fd,
+                data.as_ptr().cast(),
+                data.len(),
+                flags,
+                addr.as_ptr().cast(),
+                len,
+            )
         };
         if ret < 0 {
             return Err(last_error());
@@ -173,25 +185,17 @@ impl<'a> SocketFd<'a> {
         if fd < 0 {
             return Err(last_error());
         }
-        Ok(SocketFd { fd, _guard: PhantomData })
+        Ok(SocketFd {
+            fd,
+            _guard: PhantomData,
+        })
     }
 
     /// Returns a socket option into `buf` and returns its byte length.
-    pub fn get_sock_opt(
-        &self,
-        level: i32,
-        optname: i32,
-        buf: &mut [u8],
-    ) -> SocketResult<usize> {
+    pub fn get_sock_opt(&self, level: i32, optname: i32, buf: &mut [u8]) -> SocketResult<usize> {
         let mut len = buf.len().min(sys::socklen_t::MAX as usize) as sys::socklen_t;
         let ret = unsafe {
-            sys::bsdGetSockOpt(
-                self.fd,
-                level,
-                optname,
-                buf.as_mut_ptr().cast(),
-                &mut len,
-            )
+            sys::bsdGetSockOpt(self.fd, level, optname, buf.as_mut_ptr().cast(), &mut len)
         };
         if ret < 0 {
             return Err(last_error());
@@ -202,15 +206,8 @@ impl<'a> SocketFd<'a> {
     /// Sets a socket option from `value`.
     pub fn set_sock_opt(&self, level: i32, optname: i32, value: &[u8]) -> SocketResult<()> {
         let len = value.len().min(sys::socklen_t::MAX as usize) as sys::socklen_t;
-        let ret = unsafe {
-            sys::bsdSetSockOpt(
-                self.fd,
-                level,
-                optname,
-                value.as_ptr().cast(),
-                len,
-            )
-        };
+        let ret =
+            unsafe { sys::bsdSetSockOpt(self.fd, level, optname, value.as_ptr().cast(), len) };
         if ret < 0 {
             return Err(last_error());
         }
@@ -220,9 +217,7 @@ impl<'a> SocketFd<'a> {
     /// Returns the peer address into `buf` and returns its byte length.
     pub fn peer_name(&self, buf: &mut [u8]) -> SocketResult<usize> {
         let mut len = buf.len().min(sys::socklen_t::MAX as usize) as sys::socklen_t;
-        let ret = unsafe {
-            sys::bsdGetPeerName(self.fd, buf.as_mut_ptr().cast(), &mut len)
-        };
+        let ret = unsafe { sys::bsdGetPeerName(self.fd, buf.as_mut_ptr().cast(), &mut len) };
         if ret < 0 {
             return Err(last_error());
         }
@@ -232,17 +227,37 @@ impl<'a> SocketFd<'a> {
     /// Returns the local address into `buf` and returns its byte length.
     pub fn sock_name(&self, buf: &mut [u8]) -> SocketResult<usize> {
         let mut len = buf.len().min(sys::socklen_t::MAX as usize) as sys::socklen_t;
-        let ret = unsafe {
-            sys::bsdGetSockName(self.fd, buf.as_mut_ptr().cast(), &mut len)
-        };
+        let ret = unsafe { sys::bsdGetSockName(self.fd, buf.as_mut_ptr().cast(), &mut len) };
         if ret < 0 {
             return Err(last_error());
         }
         Ok(len as usize)
     }
 
+    /// Turns non-blocking mode on or off.
+    ///
+    /// In non-blocking mode, calls that would wait return an error instead.
+    pub fn set_nonblocking(&self, nonblocking: bool) -> SocketResult<()> {
+        // `F_GETFL`, `F_SETFL` and `O_NONBLOCK` as libnx's BSD service defines them.
+        const F_GETFL: i32 = 3;
+        const F_SETFL: i32 = 4;
+        const O_NONBLOCK: i32 = 0x800;
+        let flags = self.fcntl(F_GETFL, 0)?;
+        let flags = if nonblocking {
+            flags | O_NONBLOCK
+        } else {
+            flags & !O_NONBLOCK
+        };
+        self.fcntl(F_SETFL, flags).map(|_| ())
+    }
+
     /// Calls a socket ioctl with a writable `data` buffer.
-    pub fn ioctl(&self, request: i32, data: &mut [u8]) -> SocketResult<()> {
+    ///
+    /// # Safety
+    ///
+    /// `data` must be as large as `request` needs, correctly aligned, and any
+    /// pointer stored in it must be valid for what the request does with it.
+    pub unsafe fn ioctl(&self, request: i32, data: &mut [u8]) -> SocketResult<()> {
         let ret = unsafe { sys::bsdIoctl(self.fd, request, data.as_mut_ptr().cast()) };
         if ret < 0 {
             return Err(last_error());
@@ -284,7 +299,10 @@ impl<'a> SocketFd<'a> {
         if fd < 0 {
             return Err(last_error());
         }
-        Ok(SocketFd { fd, _guard: PhantomData })
+        Ok(SocketFd {
+            fd,
+            _guard: PhantomData,
+        })
     }
 
     /// Shuts down part of the socket connection.
@@ -317,8 +335,7 @@ impl Socket {
     ///
     /// Returns `None` when another [`Socket`] guard is already alive.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !OPEN.acquire()
-        {
+        if !OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: libnx's uses the default
@@ -343,7 +360,6 @@ impl Socket {
 
     /// Returns the last `bsd:u` or `bsd:s` result code.
     pub fn last_result(&self) -> u32 {
-        // thread-local value.
         unsafe { sys::socketGetLastResult() }
     }
 }

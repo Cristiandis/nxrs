@@ -3,8 +3,8 @@
 //! [`Lp2p`] is an exclusive guard for the global `lp2p` service. Group info
 //! helper functions fill a libnx `Lp2pGroupInfo`.
 //!
-//! Event output methods are not wrapped because an event handle needs its own
-//! owner.
+//! Events that the service hands out are returned as owned
+//! [`Event`](crate::sync::Event) values.
 //!
 //! # Examples
 //!
@@ -20,9 +20,9 @@
 //! # Ok::<(), nxrs::Error>(())
 //! ```
 
+use crate::guard::Guard;
 use core::ffi::CStr;
 use core::mem;
-use crate::guard::Guard;
 use nxrs_sys as sys;
 
 static OPEN: Guard = Guard::new();
@@ -47,7 +47,6 @@ pub fn group_info_scan() -> sys::Lp2pGroupInfo {
 
 /// Sets the service name in a group info.
 pub fn group_info_set_service_name(info: &mut sys::Lp2pGroupInfo, name: &CStr) {
-    // up to the field size.
     unsafe {
         sys::lp2pGroupInfoSetServiceName(info, name.as_ptr());
     }
@@ -58,13 +57,8 @@ pub fn group_info_set_service_name(info: &mut sys::Lp2pGroupInfo, name: &CStr) {
 /// The slice length is clamped to 63 entries.
 pub fn group_info_set_flags(info: &mut sys::Lp2pGroupInfo, flags: &[i8]) {
     let count = flags.len().min(63);
-    // libnx copies the entries into the struct.
     unsafe {
-        sys::lp2pGroupInfoSetFlags(
-            info,
-            flags.as_ptr() as *mut sys::s8,
-            count,
-        );
+        sys::lp2pGroupInfoSetFlags(info, flags.as_ptr() as *mut sys::s8, count);
     }
 }
 
@@ -105,9 +99,7 @@ pub fn group_info_set_passphrase(
     info: &mut sys::Lp2pGroupInfo,
     passphrase: &CStr,
 ) -> crate::Result<()> {
-    let res = unsafe {
-        sys::lp2pGroupInfoSetPassphrase(info, passphrase.as_ptr())
-    };
+    let res = unsafe { sys::lp2pGroupInfoSetPassphrase(info, passphrase.as_ptr()) };
     crate::result::check(res)
 }
 
@@ -121,8 +113,7 @@ impl Lp2p {
     ///
     /// Returns `None` when another [`Lp2p`] guard is already alive.
     pub fn open(service_type: sys::Lp2pServiceType) -> crate::Result<Option<Self>> {
-        if !OPEN.acquire()
-        {
+        if !OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `lp2p` guard.
@@ -144,10 +135,7 @@ impl Lp2p {
     ) -> crate::Result<usize> {
         let count = results.len().min(i32::MAX as usize) as sys::s32;
         let mut total: sys::s32 = 0;
-        // entries, `total` is writable, and the guard is open.
-        let res = unsafe {
-            sys::lp2pScan(info, results.as_mut_ptr(), count, &mut total)
-        };
+        let res = unsafe { sys::lp2pScan(info, results.as_mut_ptr(), count, &mut total) };
         crate::result::check(res)?;
         Ok(total.max(0) as usize)
     }
@@ -209,7 +197,6 @@ impl Lp2p {
         let mut unk1: i32 = 0;
         let mut out_size: u64 = 0;
         let mut unk2: i32 = 0;
-        // writable, and the guard is open.
         let res = unsafe {
             sys::lp2pRecvFromOtherGroup(
                 buffer.as_mut_ptr().cast(),
@@ -258,7 +245,6 @@ impl Lp2p {
     pub fn advertise_data(&self, buffer: &mut [u8]) -> crate::Result<(u16, u16)> {
         let mut transfer_size: u16 = 0;
         let mut original_size: u16 = 0;
-        // writable, and the guard is open.
         let res = unsafe {
             sys::lp2pGetAdvertiseData(
                 buffer.as_mut_ptr().cast(),
@@ -277,7 +263,6 @@ impl Lp2p {
     pub fn advertise_data2(&self, buffer: &mut [u8]) -> crate::Result<(u16, u16)> {
         let mut transfer_size: u16 = 0;
         let mut original_size: u16 = 0;
-        // writable, and the guard is open.
         let res = unsafe {
             sys::lp2pGetAdvertiseData2(
                 buffer.as_mut_ptr().cast(),
@@ -301,7 +286,6 @@ impl Lp2p {
     /// Joins a group from `info`.
     pub fn join(&self, info: &sys::Lp2pGroupInfo) -> crate::Result<sys::Lp2pGroupInfo> {
         let mut out: sys::Lp2pGroupInfo = unsafe { mem::zeroed() };
-        // open.
         let res = unsafe { sys::lp2pJoin(&mut out, info) };
         crate::result::check(res)?;
         Ok(out)
@@ -337,10 +321,7 @@ impl Lp2p {
     pub fn members(&self, members: &mut [sys::Lp2pNodeInfo]) -> crate::Result<usize> {
         let count = members.len().min(i32::MAX as usize) as sys::s32;
         let mut total: sys::s32 = 0;
-        // writable, and the guard is open.
-        let res = unsafe {
-            sys::lp2pGetMembers(members.as_mut_ptr(), count, &mut total)
-        };
+        let res = unsafe { sys::lp2pGetMembers(members.as_mut_ptr(), count, &mut total) };
         crate::result::check(res)?;
         Ok(total.max(0) as usize)
     }
@@ -355,27 +336,42 @@ impl Drop for Lp2p {
         OPEN.release();
     }
 }
-pub fn lp2p_attach_join_event(out_event: &mut sys::Event) -> crate::Result<()> {
-    let res = unsafe { sys::lp2pAttachJoinEvent(out_event) };
-    crate::result::check(res)
-}
-pub fn lp2p_attach_network_interface_state_change_event(out_event: &mut sys::Event) -> crate::Result<()> {
-    let res = unsafe { sys::lp2pAttachNetworkInterfaceStateChangeEvent(out_event) };
-    crate::result::check(res)
-}
-pub fn lp2p_get_service_session_i_network_service() -> *mut sys::Service {
-    unsafe { sys::lp2pGetServiceSession_INetworkService() }
-}
-pub fn lp2p_get_service_session_i_network_service_monitor() -> *mut sys::Service {
-    unsafe { sys::lp2pGetServiceSession_INetworkServiceMonitor() }
-}
-/// Sets the preshared key of a group info.
-///
-///
-/// # Panics
-///
-/// Panics if `key` is longer than 0x20 bytes.
-pub fn lp2p_group_info_set_preshared_key(info: &mut sys::Lp2pGroupInfo, key: &[u8]) {
-    assert!(key.len() <= 0x20, "preshared key is longer than 0x20 bytes");
-    unsafe { sys::lp2pGroupInfoSetPresharedKey(info, key.as_ptr().cast(), key.len()) };
+impl Lp2p {
+    /// Attaches join event.
+    ///
+    /// Calls `lp2pAttachJoinEvent`.
+    pub fn attach_join_event(&self) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::lp2pAttachJoinEvent(&mut out_event) };
+        crate::result::check(res)?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(out_event) })
+    }
+
+    /// Attaches network interface state change event.
+    ///
+    /// Calls `lp2pAttachNetworkInterfaceStateChangeEvent`.
+    pub fn attach_network_interface_state_change_event(&self) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::lp2pAttachNetworkInterfaceStateChangeEvent(&mut out_event) };
+        crate::result::check(res)?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(out_event) })
+    }
+
+    /// Gets the Service object for INetworkService.
+    ///
+    /// Calls `lp2pGetServiceSession_INetworkService`.
+    pub fn service_session_i_network_service(&self) -> *mut sys::Service {
+        unsafe { sys::lp2pGetServiceSession_INetworkService() }
+    }
+
+    /// Gets the Service object for INetworkServiceMonitor.
+    ///
+    /// Calls `lp2pGetServiceSession_INetworkServiceMonitor`.
+    pub fn service_session_i_network_service_monitor(&self) -> *mut sys::Service {
+        unsafe { sys::lp2pGetServiceSession_INetworkServiceMonitor() }
+    }
 }

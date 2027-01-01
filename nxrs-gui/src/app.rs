@@ -16,15 +16,32 @@ use nxrs::swkbd::{Swkbd, SwkbdType};
 
 /// Why the UI could not start or draw.
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum Error {
     /// A libnx call failed.
     Nx(nxrs::Error),
     #[cfg(feature = "deko3d")]
     /// A deko3d call failed.
     Deko(nxrs_deko3d::Error),
-    /// The system font could not be loaded or parsed.
+    /// The system font could not be parsed.
     Font,
+    /// The app holds the font service. Drop your [`Pl`] before running the UI.
+    FontServiceInUse,
 }
+
+impl core::fmt::Display for Error {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Error::Nx(e) => write!(f, "system call failed: {e}"),
+            #[cfg(feature = "deko3d")]
+            Error::Deko(e) => write!(f, "graphics call failed: {e}"),
+            Error::Font => f.write_str("the system font could not be read"),
+            Error::FontServiceInUse => f.write_str("the font service is already open"),
+        }
+    }
+}
+
+impl core::error::Error for Error {}
 
 impl From<nxrs::Error> for Error {
     fn from(e: nxrs::Error) -> Self {
@@ -39,7 +56,9 @@ impl From<nxrs_deko3d::Error> for Error {
     }
 }
 
-fn system_theme() -> Theme {
+/// Returns the theme that matches the system settings, or [`DARK`] if they
+/// cannot be read.
+pub fn system_theme() -> Theme {
     let Ok(Some(setsys)) = SetSys::open() else {
         return DARK;
     };
@@ -58,7 +77,12 @@ fn with_cstr(s: &str, f: impl FnOnce(&CStr)) {
 
 // Shows the system keyboard. `None` means the user cancelled or it failed.
 fn keyboard(title: &str, value: &str, hint: &str, max_len: u32, kind: InputKind) -> Option<String> {
-    let mut kb = if kind == InputKind::Password { Swkbd::new_password() } else { Swkbd::new() }.ok()?;
+    let mut kb = if kind == InputKind::Password {
+        Swkbd::new_password()
+    } else {
+        Swkbd::new()
+    }
+    .ok()?;
     with_cstr(title, |c| {
         let _ = kb.set_header(c);
     });
@@ -101,13 +125,8 @@ const fn union_masks(keys: &[(Buttons, Key)]) -> Buttons {
 const DIRECTIONS: Buttons = union_masks(&DIRECTION_KEYS);
 
 trait Presenter {
-    fn draw(
-        &mut self,
-        ui: &mut Ui,
-        theme: &Theme,
-        tick: u32,
-        text: &mut Text,
-    ) -> Result<(), Error>;
+    fn draw(&mut self, ui: &mut Ui, theme: &Theme, tick: u32, text: &mut Text)
+    -> Result<(), Error>;
 
     fn draw_every_frame(&self) -> bool {
         false
@@ -156,60 +175,120 @@ impl Presenter for GpuPresenter {
     }
 }
 
-/// Shows `ui` until + is pressed, drawing with the CPU framebuffer.
+/// What an app does while its UI runs. Use it with [`run_app`].
 ///
-/// `on_event` may change the UI.
+/// ```
+/// use nxrs_gui::{App, Event, Ui};
 ///
-/// No `Console` may be alive, because it owns the screen.
-pub fn run(ui: &mut Ui, mut on_event: impl FnMut(&mut Ui, Event)) -> Result<(), Error> {
-    run_with(ui, &mut on_event, || {
-        let screen = crate::layout::SCREEN;
-        let mut fb = nxrs::display::Framebuffer::new(
-            screen.w as u32,
-            screen.h as u32,
-            nxrs::display::PixelFormat::RGBA8888,
-            2,
-        )?;
-        fb.make_linear()?;
-        Ok(CpuPresenter { fb })
-    })
+/// const PROGRESS: u32 = 1;
+///
+/// struct Download {
+///     percent: u8,
+/// }
+///
+/// impl App for Download {
+///     fn event(&mut self, _ui: &mut Ui, _event: Event) {
+///         self.percent = 0;
+///     }
+///
+///     fn frame(&mut self, ui: &mut Ui) {
+///         ui.set_value(PROGRESS, self.percent);
+///     }
+/// }
+/// ```
+pub trait App {
+    /// Called when the user does something.
+    fn event(&mut self, ui: &mut Ui, event: Event);
+
+    /// Called again and again while the UI runs, at least 30 times a second.
+    ///
+    /// Use it to check on background work. The UI stands still until it
+    /// returns, so move slow work to a thread.
+    fn frame(&mut self, _ui: &mut Ui) {}
 }
 
+struct Callback<F>(F);
+
+impl<F: FnMut(&mut Ui, Event)> App for Callback<F> {
+    fn event(&mut self, ui: &mut Ui, event: Event) {
+        (self.0)(ui, event);
+    }
+}
+
+/// What draws the UI.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Backend {
+    /// The CPU. Works everywhere and needs little memory.
+    Cpu,
+    /// The GPU through deko3d. Smoother, and the best choice for most apps.
+    #[cfg(feature = "deko3d")]
+    Deko3d,
+}
+
+/// Shows `ui` until it is closed, drawing with the CPU.
+///
+/// The UI closes when + is pressed (unless [`Ui::exit_on_plus`] is off), when
+/// you call [`Ui::quit`], or when the system closes the app. `on_event` may
+/// change the UI.
+///
+/// Returns an error if something else draws to the screen, such as a
+/// `Console`.
+pub fn run(ui: &mut Ui, on_event: impl FnMut(&mut Ui, Event)) -> Result<(), Error> {
+    run_app(ui, &mut Callback(on_event), Backend::Cpu)
+}
+
+/// Like [`run`], but draws with the GPU through deko3d.
 #[cfg(feature = "deko3d")]
-/// Shows `ui` until + is pressed, drawing with deko3d and a swapchain.
-///
-/// `on_event` may change the UI. Use this instead of [`run`] when the app
-/// also draws with deko3d, or when it wants GPU drawing and vsync.
-///
-/// No `Console` may be alive, because both use the default window.
-pub fn run_deko3d(ui: &mut Ui, mut on_event: impl FnMut(&mut Ui, Event)) -> Result<(), Error> {
-    run_with(ui, &mut on_event, || {
-        Ok(GpuPresenter {
-            renderer: DekoRenderer::new()?,
-        })
-    })
+pub fn run_deko3d(ui: &mut Ui, on_event: impl FnMut(&mut Ui, Event)) -> Result<(), Error> {
+    run_app(ui, &mut Callback(on_event), Backend::Deko3d)
 }
 
-fn run_with<P: Presenter>(
-    ui: &mut Ui,
-    on_event: &mut impl FnMut(&mut Ui, Event),
-    make_presenter: impl FnOnce() -> Result<P, Error>,
-) -> Result<(), Error> {
-    let pl = Pl::open()?.ok_or(Error::Font)?;
-    let font = pl.shared_font(SharedFontType::Standard)?;
-    let mut text = Text::new(font.data()).ok_or(Error::Font)?;
-    let theme = system_theme();
-    let mut presenter = make_presenter()?;
-    main_loop(ui, on_event, &mut text, &theme, &mut presenter)
+/// Like [`run`], for apps that also do something every frame.
+pub fn run_app(ui: &mut Ui, app: &mut impl App, backend: Backend) -> Result<(), Error> {
+    let pl = Pl::open()?.ok_or(Error::FontServiceInUse)?;
+    let standard = pl.shared_font(SharedFontType::Standard)?;
+    // The others add Chinese, Korean and button symbols. The UI also works
+    // without them.
+    let fallbacks = [
+        SharedFontType::NintendoExtended,
+        SharedFontType::ChineseSimplified,
+        SharedFontType::ExtendedChineseSimplified,
+        SharedFontType::ChineseTraditional,
+        SharedFontType::Korean,
+    ]
+    .map(|font| pl.shared_font(font).ok());
+    let mut text = Text::new(standard.data()).ok_or(Error::Font)?;
+    for font in fallbacks.iter().flatten() {
+        text.add_font(font.data());
+    }
+    match backend {
+        Backend::Cpu => {
+            let screen = crate::layout::SCREEN;
+            let mut fb = nxrs::display::Framebuffer::new(
+                screen.w as u32,
+                screen.h as u32,
+                nxrs::display::PixelFormat::RGBA8888,
+                2,
+            )?;
+            fb.make_linear()?;
+            main_loop(ui, app, &mut text, &mut CpuPresenter { fb })
+        }
+        #[cfg(feature = "deko3d")]
+        Backend::Deko3d => {
+            let renderer = DekoRenderer::new()?;
+            main_loop(ui, app, &mut text, &mut GpuPresenter { renderer })
+        }
+    }
 }
 
 fn main_loop(
     ui: &mut Ui,
-    on_event: &mut impl FnMut(&mut Ui, Event),
+    app: &mut impl App,
     text: &mut Text,
-    theme: &Theme,
     presenter: &mut impl Presenter,
 ) -> Result<(), Error> {
+    let system_theme = system_theme();
     let mut pad = Pad::new_default();
     let touch = TouchScreen::new();
     let mut touch_prev = false;
@@ -224,7 +303,8 @@ fn main_loop(
 
     while nxrs::applet::main_loop() {
         pad.update();
-        if pad.pressed_down(Buttons::PLUS) {
+        app.frame(ui);
+        if ui.take_quit() || (ui.exit_on_plus && pad.pressed_down(Buttons::PLUS)) {
             break;
         }
         let touch_point = touch.first_touch();
@@ -248,7 +328,7 @@ fn main_loop(
                     if touch_is_slider {
                         if let Some(idx) = touch_item {
                             if let Some(ev) = ui.drag_slider(idx, x) {
-                                on_event(ui, ev);
+                                app.event(ui, ev);
                             }
                         }
                     } else {
@@ -263,12 +343,16 @@ fn main_loop(
             if !touch_moved {
                 dirty = true;
                 if let Some(event) = ui.touch(touch_start.0, touch_start.1) {
-                    on_event(ui, event);
+                    app.event(ui, event);
                 }
             }
         }
         let held = pad.buttons();
-        held_for = if held.intersects(DIRECTIONS) { held_for + 1 } else { 0 };
+        held_for = if held.intersects(DIRECTIONS) {
+            held_for + 1
+        } else {
+            0
+        };
         let mut down = pad.buttons_down();
         if held_for > 24 && held_for % 6 == 0 {
             down = down.union(held & DIRECTIONS);
@@ -279,15 +363,23 @@ fn main_loop(
         for (mask, key) in DIRECTION_KEYS.into_iter().chain(ACTION_KEYS) {
             if down.intersects(mask) {
                 if let Some(event) = ui.input(key) {
-                    on_event(ui, event);
+                    app.event(ui, event);
                 }
             }
         }
-        if let Some(Item::Input { id, title, value, placeholder, max_len, kind }) = ui.take_keyboard() {
+        if let Some(Item::Input {
+            id,
+            title,
+            value,
+            placeholder,
+            max_len,
+            kind,
+        }) = ui.take_keyboard()
+        {
             let id = *id;
             if let Some(text) = keyboard(title, value, placeholder, *max_len, *kind) {
                 *value = text;
-                on_event(ui, Event::Input(id));
+                app.event(ui, Event::Input(id));
             }
             // The keyboard is confirmed with +, which would also exit the app.
             // Reading the pad once stops held buttons counting as new presses.
@@ -301,7 +393,8 @@ fn main_loop(
         // Draw on input or every other frame; never sleep, so button presses
         // are polled at full rate and never missed.
         if dirty || tick % 2 == 0 || presenter.draw_every_frame() {
-            presenter.draw(ui, theme, tick, text)?;
+            let theme = ui.theme.unwrap_or(system_theme);
+            presenter.draw(ui, &theme, tick, text)?;
             dirty = false;
         }
         tick = tick.wrapping_add(1);

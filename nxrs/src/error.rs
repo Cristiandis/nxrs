@@ -71,18 +71,13 @@ impl SystemErrorConfig {
     /// Calls `errorSystemCreate`. `dialog_message` and the optional
     /// `fullscreen_message` are UTF-8 C strings. The applet writes an error
     /// report to the system log when shown.
-    pub fn new(
-        dialog_message: &CStr,
-        fullscreen_message: Option<&CStr>,
-    ) -> crate::Result<Self> {
+    pub fn new(dialog_message: &CStr, fullscreen_message: Option<&CStr>) -> crate::Result<Self> {
         let mut raw: sys::ErrorSystemConfig = unsafe { mem::zeroed() };
         let fullscreen = match fullscreen_message {
             Some(s) => s.as_ptr(),
             None => core::ptr::null(),
         };
-        let res = unsafe {
-            sys::errorSystemCreate(&mut raw, dialog_message.as_ptr(), fullscreen)
-        };
+        let res = unsafe { sys::errorSystemCreate(&mut raw, dialog_message.as_ptr(), fullscreen) };
         crate::result::check(res)?;
         Ok(Self { raw })
     }
@@ -139,18 +134,14 @@ impl ApplicationErrorConfig {
     /// Calls `errorApplicationCreate`. `dialog_message` and the optional
     /// `fullscreen_message` are UTF-8 C strings. The applet writes an error
     /// report to the system log when shown.
-    pub fn new(
-        dialog_message: &CStr,
-        fullscreen_message: Option<&CStr>,
-    ) -> crate::Result<Self> {
+    pub fn new(dialog_message: &CStr, fullscreen_message: Option<&CStr>) -> crate::Result<Self> {
         let mut raw: sys::ErrorApplicationConfig = unsafe { mem::zeroed() };
         let fullscreen = match fullscreen_message {
             Some(s) => s.as_ptr(),
             None => core::ptr::null(),
         };
-        let res = unsafe {
-            sys::errorApplicationCreate(&mut raw, dialog_message.as_ptr(), fullscreen)
-        };
+        let res =
+            unsafe { sys::errorApplicationCreate(&mut raw, dialog_message.as_ptr(), fullscreen) };
         crate::result::check(res)?;
         Ok(Self { raw })
     }
@@ -212,7 +203,6 @@ pub fn show_code(
 }
 
 /// Builds an `ErrorResultBacktrace` from up to 32 libnx result codes.
-///
 ///
 /// # Panics
 ///

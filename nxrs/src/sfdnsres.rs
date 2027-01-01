@@ -29,7 +29,6 @@ pub fn get_host_by_name_request(
     let mut h_errno: u32 = 0;
     let mut errno: u32 = 0;
     let mut serialized: u32 = 0;
-    // length, and all outputs are writable.
     let res = unsafe {
         sys::sfdnsresGetHostByNameRequest(
             cancel_handle,
@@ -58,7 +57,6 @@ pub fn get_host_by_addr_request(
     let mut h_errno: u32 = 0;
     let mut errno: u32 = 0;
     let mut serialized: u32 = 0;
-    // length, and all outputs are writable.
     let res = unsafe {
         sys::sfdnsresGetHostByAddrRequest(
             in_addr.as_ptr().cast(),
@@ -78,17 +76,15 @@ pub fn get_host_by_addr_request(
 
 /// Gets the host error string for `err` into `out_str`.
 pub fn get_host_string_error(err: u32, out_str: &mut [c_char]) -> crate::Result<()> {
-    let res = unsafe {
-        sys::sfdnsresGetHostStringErrorRequest(err, out_str.as_mut_ptr(), out_str.len())
-    };
+    let res =
+        unsafe { sys::sfdnsresGetHostStringErrorRequest(err, out_str.as_mut_ptr(), out_str.len()) };
     crate::result::check(res)
 }
 
 /// Gets the getaddrinfo error string for `err` into `out_str`.
 pub fn get_gai_string_error(err: u32, out_str: &mut [c_char]) -> crate::Result<()> {
-    let res = unsafe {
-        sys::sfdnsresGetGaiStringErrorRequest(err, out_str.as_mut_ptr(), out_str.len())
-    };
+    let res =
+        unsafe { sys::sfdnsresGetGaiStringErrorRequest(err, out_str.as_mut_ptr(), out_str.len()) };
     crate::result::check(res)
 }
 
@@ -106,7 +102,6 @@ pub fn get_addr_info_request(
     let mut errno: u32 = 0;
     let mut ret: i32 = 0;
     let mut serialized: u32 = 0;
-    // their lengths, and all outputs are writable.
     let res = unsafe {
         sys::sfdnsresGetAddrInfoRequest(
             cancel_handle,
@@ -138,7 +133,6 @@ pub fn get_name_info_request(
 ) -> crate::Result<(u32, i32)> {
     let mut errno: u32 = 0;
     let mut ret: i32 = 0;
-    // their lengths, and both outputs are writable.
     let res = unsafe {
         sys::sfdnsresGetNameInfoRequest(
             flags,

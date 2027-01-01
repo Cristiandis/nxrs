@@ -15,9 +15,9 @@
 //! # Ok::<(), nxrs::Error>(())
 //! ```
 
+use crate::guard::Guard;
 use core::marker::PhantomData;
 use core::mem;
-use crate::guard::Guard;
 use nxrs_sys as sys;
 
 static OPEN: Guard = Guard::new();
@@ -43,8 +43,7 @@ impl Mii {
     ///
     /// Returns `None` when another [`Mii`] guard is already alive.
     pub fn open(service_type: sys::MiiServiceType) -> crate::Result<Option<Self>> {
-        if !OPEN.acquire()
-        {
+        if !OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `mii` guard.
@@ -57,10 +56,7 @@ impl Mii {
     }
 
     /// Opens a Mii database.
-    pub fn open_database(
-        &self,
-        key_code: sys::MiiSpecialKeyCode,
-    ) -> crate::Result<Database<'_>> {
+    pub fn open_database(&self, key_code: sys::MiiSpecialKeyCode) -> crate::Result<Database<'_>> {
         let mut raw: sys::MiiDatabase = unsafe { mem::zeroed() };
         let res = unsafe { sys::miiOpenDatabase(&mut raw, key_code) };
         crate::result::check(res)?;
@@ -122,15 +118,8 @@ impl Database<'_> {
     ) -> crate::Result<usize> {
         let count = infos.len().min(i32::MAX as usize) as sys::s32;
         let mut total: sys::s32 = 0;
-        // writable, and the database is open.
         let res = unsafe {
-            sys::miiDatabaseGet1(
-                &mut self.raw,
-                flag,
-                infos.as_mut_ptr(),
-                count,
-                &mut total,
-            )
+            sys::miiDatabaseGet1(&mut self.raw, flag, infos.as_mut_ptr(), count, &mut total)
         };
         crate::result::check(res)?;
         Ok(total.max(0) as usize)
@@ -145,13 +134,7 @@ impl Database<'_> {
     ) -> crate::Result<sys::MiiCharInfo> {
         let mut info: sys::MiiCharInfo = unsafe { mem::zeroed() };
         let res = unsafe {
-            sys::miiDatabaseBuildRandom(
-                &mut self.raw,
-                age,
-                gender,
-                face_color,
-                &mut info,
-            )
+            sys::miiDatabaseBuildRandom(&mut self.raw, age, gender, face_color, &mut info)
         };
         crate::result::check(res)?;
         Ok(info)
@@ -178,8 +161,7 @@ impl Miiimg {
     ///
     /// Returns `None` when another [`Miiimg`] guard is already alive.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !IMG_OPEN.acquire()
-        {
+        if !IMG_OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `miiimg` guard.
@@ -230,15 +212,9 @@ impl Miiimg {
     }
 
     /// Loads the image data for `id` into `out_image`.
-    pub fn load_image(
-        &self,
-        id: sys::MiiimgImageId,
-        out_image: &mut [u8],
-    ) -> crate::Result<()> {
-        // guard is open.
-        let res = unsafe {
-            sys::miiimgLoadImage(id, out_image.as_mut_ptr().cast(), out_image.len())
-        };
+    pub fn load_image(&self, id: sys::MiiimgImageId, out_image: &mut [u8]) -> crate::Result<()> {
+        let res =
+            unsafe { sys::miiimgLoadImage(id, out_image.as_mut_ptr().cast(), out_image.len()) };
         crate::result::check(res)
     }
 }
@@ -252,6 +228,12 @@ impl Drop for Miiimg {
         IMG_OPEN.release();
     }
 }
-pub fn mii_get_service_session() -> *mut sys::Service {
-    unsafe { sys::miiGetServiceSession() }
+
+impl Mii {
+    /// Gets the Service object for the actual mii service session.
+    ///
+    /// Calls `miiGetServiceSession`.
+    pub fn service_session(&self) -> *mut sys::Service {
+        unsafe { sys::miiGetServiceSession() }
+    }
 }

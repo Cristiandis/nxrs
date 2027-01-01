@@ -13,12 +13,12 @@
 //! # Ok::<(), nxrs::Error>(())
 //! ```
 
+use crate::guard::Guard;
 use core::ffi::CStr;
 use core::mem;
-use crate::guard::Guard;
 use nxrs_sys as sys;
 
-static OPEN: Guard = Guard::new();
+pub(crate) static OPEN: Guard = Guard::new();
 static A_OPEN: Guard = Guard::new();
 static D_OPEN: Guard = Guard::new();
 
@@ -76,8 +76,7 @@ impl Audout {
     ///
     /// Returns `None` when another [`Audout`] guard is already alive.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !OPEN.acquire()
-        {
+        if !OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `audout` guard.
@@ -107,7 +106,6 @@ impl Audout {
         );
         let count = (device_names.len() / 0x100).min(i32::MAX as usize) as sys::s32;
         let mut total: u32 = 0;
-        // is writable.
         let res = unsafe {
             sys::audoutListAudioOuts(device_names.as_mut_ptr().cast(), count, &mut total)
         };
@@ -136,7 +134,6 @@ impl Audout {
         let mut channel_count_out: u32 = 0;
         let mut format: sys::PcmFormat = unsafe { mem::zeroed() };
         let mut state: sys::AudioOutState = 0;
-        // writable, all outputs are writable, and the `audout` guard is open.
         let res = unsafe {
             sys::audoutOpenAudioOut(
                 device_name_in.as_ptr(),
@@ -249,9 +246,7 @@ impl Audout {
     }
 
     /// Returns the next released audio output buffer and its count.
-    pub fn released_audio_out_buffers(
-        &self,
-    ) -> crate::Result<(*mut sys::AudioOutBuffer, u32)> {
+    pub fn released_audio_out_buffers(&self) -> crate::Result<(*mut sys::AudioOutBuffer, u32)> {
         let mut buffer: *mut sys::AudioOutBuffer = core::ptr::null_mut();
         let mut count: u32 = 0;
         let res = unsafe { sys::audoutGetReleasedAudioOutBuffer(&mut buffer, &mut count) };
@@ -290,7 +285,6 @@ impl Audout {
     pub fn audoutd_service_session() -> *mut sys::Service {
         unsafe { sys::audoutdGetServiceSession() }
     }
-
 }
 
 impl Drop for Audout {
@@ -313,8 +307,7 @@ impl AudoutA {
     ///
     /// Returns `None` when another [`AudoutA`] guard is already alive.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !A_OPEN.acquire()
-        {
+        if !A_OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `audout:a` guard.
@@ -328,14 +321,12 @@ impl AudoutA {
 
     /// Requests suspend for `pid`.
     pub fn request_suspend(&self, pid: u64, delay: u64) -> crate::Result<()> {
-        // data.
         let res = unsafe { sys::audoutaRequestSuspend(pid, delay) };
         crate::result::check(res)
     }
 
     /// Requests resume for `pid`.
     pub fn request_resume(&self, pid: u64, delay: u64) -> crate::Result<()> {
-        // data.
         let res = unsafe { sys::audoutaRequestResume(pid, delay) };
         crate::result::check(res)
     }
@@ -355,7 +346,6 @@ impl AudoutA {
         delay: u64,
         volume: f32,
     ) -> crate::Result<()> {
-        // data.
         let res = unsafe { sys::audoutaSetProcessMasterVolume(pid, delay, volume) };
         crate::result::check(res)
     }
@@ -375,7 +365,6 @@ impl AudoutA {
         delay: u64,
         volume: f32,
     ) -> crate::Result<()> {
-        // data.
         let res = unsafe { sys::audoutaSetProcessRecordVolume(pid, delay, volume) };
         crate::result::check(res)
     }
@@ -401,8 +390,7 @@ impl AudoutD {
     ///
     /// Returns `None` when another [`AudoutD`] guard is already alive.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !D_OPEN.acquire()
-        {
+        if !D_OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `audout:d` guard.
@@ -416,14 +404,12 @@ impl AudoutD {
 
     /// Requests suspend for debug for `pid`.
     pub fn request_suspend_for_debug(&self, pid: u64, delay: u64) -> crate::Result<()> {
-        // data.
         let res = unsafe { sys::audoutdRequestSuspendForDebug(pid, delay) };
         crate::result::check(res)
     }
 
     /// Requests resume for debug for `pid`.
     pub fn request_resume_for_debug(&self, pid: u64, delay: u64) -> crate::Result<()> {
-        // data.
         let res = unsafe { sys::audoutdRequestResumeForDebug(pid, delay) };
         crate::result::check(res)
     }

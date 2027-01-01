@@ -28,8 +28,7 @@ impl Audren {
     ///
     /// Returns `None` when another [`Audren`] guard is already alive.
     pub fn open(config: &sys::AudioRendererConfig) -> crate::Result<Option<Self>> {
-        if !OPEN.acquire()
-        {
+        if !OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `audren` guard and `config` is
@@ -91,9 +90,8 @@ impl Audren {
 
     /// Sets the rendering time limit in percent.
     pub fn set_rendering_time_limit(&self, percent: i32) -> crate::Result<()> {
-        let res = unsafe {
-            sys::audrenSetAudioRendererRenderingTimeLimit(percent as core::ffi::c_int)
-        };
+        let res =
+            unsafe { sys::audrenSetAudioRendererRenderingTimeLimit(percent as core::ffi::c_int) };
         crate::result::check(res)
     }
 }
@@ -106,12 +104,6 @@ impl Drop for Audren {
         }
         OPEN.release();
     }
-}
-pub fn audren_get_frame_event() -> *mut sys::Event {
-    unsafe { sys::audrenGetFrameEvent() }
-}
-pub fn audren_get_service_session_audio_renderer() -> *mut sys::Service {
-    unsafe { sys::audrenGetServiceSession_AudioRenderer() }
 }
 
 /// Returns the audio renderer revision that libnx was built for.
@@ -140,4 +132,20 @@ pub fn input_param_size(config: &sys::AudioRendererConfig) -> usize {
 /// Calls libnx's `audrenGetOutputParamSize`.
 pub fn output_param_size(config: &sys::AudioRendererConfig) -> usize {
     unsafe { sys::nxrs_inline_audrenGetOutputParamSize(config) }
+}
+
+impl Audren {
+    /// Returns event that is signalled on new frame (autoclear=true).
+    ///
+    /// Calls `audrenGetFrameEvent`.
+    pub fn frame_event(&self) -> *mut sys::Event {
+        unsafe { sys::audrenGetFrameEvent() }
+    }
+
+    /// Gets the Service object for IAudioRenderer.
+    ///
+    /// Calls `audrenGetServiceSession_AudioRenderer`.
+    pub fn service_session_audio_renderer(&self) -> *mut sys::Service {
+        unsafe { sys::audrenGetServiceSession_AudioRenderer() }
+    }
 }

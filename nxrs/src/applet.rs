@@ -23,8 +23,8 @@
 //! can be converted with [`crate::result::check`].
 
 use core::ffi::c_char;
-use core::ops::{Deref, DerefMut};
 use core::mem;
+use core::ptr::NonNull;
 use nxrs_sys as sys;
 
 /// Returns `true` while the applet should keep running.
@@ -150,7 +150,6 @@ pub enum AppletType {
 /// let kind = applet::applet_type();
 /// ```
 pub fn applet_type() -> AppletType {
-    // state initialized by libnx before `main`.
     let raw = unsafe { sys::appletGetAppletType() };
     match raw {
         sys::AppletType_AppletType_Application => AppletType::Application,
@@ -344,9 +343,9 @@ pub fn disable_sleep_till_shutdown() -> crate::Result<()> {
 }
 
 /// Suppresses sleep disabling temporarily with value `val`.
-pub fn suppress_disabling_sleep_temporarily(val: u64) -> crate::Result<()> {
-    // SAFETY: `val` is a plain integer.
-    let res = unsafe { sys::appletSuppressDisablingSleepTemporarily(val) };
+pub fn suppress_disabling_sleep_temporarily(nanoseconds: u64) -> crate::Result<()> {
+    // SAFETY: `nanoseconds` is a plain integer.
+    let res = unsafe { sys::appletSuppressDisablingSleepTemporarily(nanoseconds) };
     crate::result::check(res)
 }
 
@@ -363,12 +362,8 @@ pub fn deactivate_migration_service() -> crate::Result<()> {
 }
 
 /// Requests exit to a library applet at the next program execution.
-pub fn set_request_exit_to_library_applet_at_execute_next_program_enabled()
-    -> crate::Result<()>
-{
-    let res = unsafe {
-        sys::appletSetRequestExitToLibraryAppletAtExecuteNextProgramEnabled()
-    };
+pub fn set_request_exit_to_library_applet_at_execute_next_program_enabled() -> crate::Result<()> {
+    let res = unsafe { sys::appletSetRequestExitToLibraryAppletAtExecuteNextProgramEnabled() };
     crate::result::check(res)
 }
 
@@ -447,15 +442,13 @@ pub fn set_controller_firmware_update_section(enabled: bool) -> crate::Result<()
 }
 
 /// Enables or disables the capture button short press message.
-pub fn set_requires_capture_button_short_pressed_message(
-    enabled: bool,
-) -> crate::Result<()> {
+pub fn set_requires_capture_button_short_pressed_message(enabled: bool) -> crate::Result<()> {
     let res = unsafe { sys::appletSetRequiresCaptureButtonShortPressedMessage(enabled) };
     crate::result::check(res)
 }
 
 /// Returns the cached applet resource user id.
-pub fn applet_resource_user_id() -> u64 {
+pub fn resource_user_id() -> u64 {
     unsafe { sys::appletGetAppletResourceUserId() }
 }
 
@@ -539,10 +532,10 @@ pub fn display_version() -> crate::Result<[u8; 16]> {
 }
 
 /// Blocks short and long home button presses.
-pub fn begin_blocking_home_button_short_and_long_pressed(val: i64) -> crate::Result<()> {
-    let res = unsafe {
-        sys::appletBeginBlockingHomeButtonShortAndLongPressed(val as sys::s64)
-    };
+///
+/// `unknown` has no known meaning; official software passes 0.
+pub fn begin_blocking_home_button_short_and_long_pressed(unknown: i64) -> crate::Result<()> {
+    let res = unsafe { sys::appletBeginBlockingHomeButtonShortAndLongPressed(unknown as sys::s64) };
     crate::result::check(res)
 }
 
@@ -553,8 +546,8 @@ pub fn end_blocking_home_button_short_and_long_pressed() -> crate::Result<()> {
 }
 
 /// Blocks short home button presses.
-pub fn begin_blocking_home_button(val: i64) -> crate::Result<()> {
-    let res = unsafe { sys::appletBeginBlockingHomeButton(val as sys::s64) };
+pub fn begin_blocking_home_button(nanoseconds: i64) -> crate::Result<()> {
+    let res = unsafe { sys::appletBeginBlockingHomeButton(nanoseconds as sys::s64) };
     crate::result::check(res)
 }
 
@@ -624,8 +617,8 @@ pub fn request_exit_to_self() -> crate::Result<()> {
 }
 
 /// Sets the delay time before aborting on a GPU error.
-pub fn set_delay_time_to_abort_on_gpu_error(val: u64) -> crate::Result<()> {
-    let res = unsafe { sys::appletSetDelayTimeToAbortOnGpuError(val) };
+pub fn set_delay_time_to_abort_on_gpu_error(nanoseconds: u64) -> crate::Result<()> {
+    let res = unsafe { sys::appletSetDelayTimeToAbortOnGpuError(nanoseconds) };
     crate::result::check(res)
 }
 
@@ -653,34 +646,62 @@ pub fn current_application_id() -> crate::Result<u64> {
     Ok(id)
 }
 
-/// An applet storage object.
+/// A block of data that applets pass to each other.
 ///
-/// `Drop` closes the storage with `appletStorageClose`.
+/// Functions that send a storage take it by value, because libnx closes it
+/// when it is sent. Dropping it calls `appletStorageClose`.
+///
+/// Transfer memory that the other applet still uses when this value is dropped
+/// is not freed, because the allocator must not reuse it.
 pub struct Storage {
     raw: sys::AppletStorage,
     has_tmem: bool,
 }
 
 impl Storage {
+    pub(crate) fn from_raw(raw: sys::AppletStorage) -> Self {
+        Self {
+            raw,
+            has_tmem: false,
+        }
+    }
+
+    pub(crate) fn raw_mut(&mut self) -> &mut sys::AppletStorage {
+        &mut self.raw
+    }
+
     /// Creates a storage of `size` bytes.
-    pub fn new(size: i64) -> crate::Result<Self> {
+    pub fn new(size: usize) -> crate::Result<Self> {
+        // SAFETY: zero is a valid value for this plain struct.
         let mut raw: sys::AppletStorage = unsafe { mem::zeroed() };
-        let res = unsafe { sys::appletCreateStorage(&mut raw, size as sys::s64) };
-        crate::result::check(res)?;
-        Ok(Self { raw, has_tmem: false })
+        // SAFETY: `raw` is writable.
+        crate::result::check(unsafe { sys::appletCreateStorage(&mut raw, size as sys::s64) })?;
+        Ok(Self {
+            raw,
+            has_tmem: false,
+        })
+    }
+
+    /// Creates a storage that holds a copy of `data`.
+    pub fn from_bytes(data: &[u8]) -> crate::Result<Self> {
+        let mut storage = Self::new(data.len())?;
+        storage.write(0, data)?;
+        Ok(storage)
     }
 
     /// Returns the storage size in bytes.
-    pub fn size(&mut self) -> crate::Result<i64> {
+    pub fn size(&mut self) -> crate::Result<usize> {
         let mut size: sys::s64 = 0;
-        let res = unsafe { sys::appletStorageGetSize(&mut self.raw, &mut size) };
-        crate::result::check(res)?;
-        Ok(size as i64)
+        // SAFETY: `raw` is an open storage.
+        crate::result::check(unsafe { sys::appletStorageGetSize(&mut self.raw, &mut size) })?;
+        Ok(size as usize)
     }
 
     /// Writes `data` at `offset`.
-    pub fn write(&mut self, offset: i64, data: &[u8]) -> crate::Result<()> {
-        // length.
+    ///
+    /// The system returns an error when the range is outside the storage.
+    pub fn write(&mut self, offset: usize, data: &[u8]) -> crate::Result<()> {
+        // SAFETY: `data` is readable for its length.
         let res = unsafe {
             sys::appletStorageWrite(
                 &mut self.raw,
@@ -692,9 +713,11 @@ impl Storage {
         crate::result::check(res)
     }
 
-    /// Reads `out.len()` bytes at `offset` into `out`.
-    pub fn read(&mut self, offset: i64, out: &mut [u8]) -> crate::Result<()> {
-        // length.
+    /// Fills `out` with the bytes at `offset`.
+    ///
+    /// The system returns an error when the range is outside the storage.
+    pub fn read(&mut self, offset: usize, out: &mut [u8]) -> crate::Result<()> {
+        // SAFETY: `out` is writable for its length.
         let res = unsafe {
             sys::appletStorageRead(
                 &mut self.raw,
@@ -705,87 +728,176 @@ impl Storage {
         };
         crate::result::check(res)
     }
+
+    /// Gets data for a HandleStorage originally from `appletCreateHandleStorage` input.
+    ///
+    /// Only available on 2.0.0+.
+    ///
+    /// Calls `appletStorageGetHandle`.
+    pub fn handle(&mut self) -> crate::Result<(i64, sys::Handle)> {
+        let mut out: sys::s64 = 0;
+        let mut handle: sys::Handle = 0;
+        let res = unsafe { sys::appletStorageGetHandle(&mut self.raw, &mut out, &mut handle) };
+        crate::result::check(res)?;
+        Ok((out, handle))
+    }
+
+    /// Maps the transfer memory of a handle storage into this process.
+    ///
+    /// Calls `appletStorageMap`. Dropping the result unmaps the memory.
+    ///
+    /// # Panics
+    ///
+    /// Panics if this storage was created here with its own transfer memory,
+    /// for example by [`create_handle_storage_tmem`].
+    pub fn map(&mut self) -> crate::Result<StorageMap<'_>> {
+        assert!(!self.has_tmem, "the storage already owns transfer memory");
+        let mut address: *mut core::ffi::c_void = core::ptr::null_mut();
+        let mut size = 0usize;
+        // SAFETY: `raw` is an open storage without transfer memory state.
+        let res = unsafe { sys::appletStorageMap(&mut self.raw, &mut address, &mut size) };
+        crate::result::check(res)?;
+        Ok(StorageMap {
+            address: NonNull::new(address.cast()),
+            size,
+            storage: self,
+        })
+    }
 }
 
 impl Drop for Storage {
     fn drop(&mut self) {
         if self.has_tmem {
-            // SAFETY: this value owns the storage TransferMemory.
-            unsafe { sys::appletStorageCloseTmem(&mut self.raw) }
+            // SAFETY: this value owns the transfer memory.
+            unsafe { crate::tmem::close(&mut self.raw.tmem) };
         }
-        // SAFETY: this value owns the open storage.
-        unsafe {
-            sys::appletStorageClose(&mut self.raw);
-        }
+        // SAFETY: this value owns the storage. Sending it leaves a closed
+        // service behind, which libnx ignores here.
+        unsafe { sys::appletStorageClose(&mut self.raw) };
     }
 }
 
-/// A mapped view of a [`Storage`] TransferMemory.
+/// The mapped transfer memory of a [`Storage`].
 ///
-/// `Drop` unmaps the TransferMemory with `appletStorageCloseTmem`.
+/// Another process can change the bytes at any time, so they are copied in and
+/// out instead of being borrowed.
 pub struct StorageMap<'a> {
     storage: &'a mut Storage,
-    data: &'a mut [u8],
-}
-
-impl Deref for StorageMap<'_> {
-    type Target = [u8];
-
-    fn deref(&self) -> &[u8] {
-        self.data
-    }
-}
-
-impl DerefMut for StorageMap<'_> {
-    fn deref_mut(&mut self) -> &mut [u8] {
-        self.data
-    }
+    address: Option<NonNull<u8>>,
+    size: usize,
 }
 
 impl StorageMap<'_> {
-    /// Returns the mapped bytes.
-    pub fn as_slice(&self) -> &[u8] {
-        self.data
+    /// Returns the size of the mapping in bytes.
+    pub fn size(&self) -> usize {
+        self.size
     }
 
-    /// Returns the mapped bytes mutably.
-    pub fn as_mut_slice(&mut self) -> &mut [u8] {
-        self.data
+    /// Copies the bytes at `offset` into `out`.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the range is outside the mapping.
+    pub fn read(&self, offset: usize, out: &mut [u8]) {
+        if let Some(address) = self.address {
+            // SAFETY: libnx mapped `size` readable bytes at `address`.
+            unsafe { crate::tmem::read_shared(address, self.size, offset, out) };
+        } else {
+            assert!(out.is_empty(), "memory range is outside the mapping");
+        }
+    }
+
+    /// Copies `data` to `offset`.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the range is outside the mapping.
+    pub fn write(&mut self, offset: usize, data: &[u8]) {
+        if let Some(address) = self.address {
+            // SAFETY: libnx mapped `size` writable bytes at `address`.
+            unsafe { crate::tmem::write_shared(address, self.size, offset, data) };
+        } else {
+            assert!(data.is_empty(), "memory range is outside the mapping");
+        }
     }
 }
 
 impl Drop for StorageMap<'_> {
     fn drop(&mut self) {
-        // SAFETY: the mapping came from `appletStorageMap` and is closed with
-        // `appletStorageCloseTmem` as documented by libnx.
-        unsafe { sys::appletStorageCloseTmem(&mut self.storage.raw) }
-        self.storage.has_tmem = false;
+        // SAFETY: the mapping came from `appletStorageMap`, and libnx documents
+        // this call for unmapping it.
+        unsafe { sys::appletStorageCloseTmem(&mut self.storage.raw) };
     }
 }
-pub fn applet_acquire_caller_applet_capture_shared_buffer(flag: &mut bool, id: &mut sys::s32) -> crate::Result<()> {
-    let res = unsafe { sys::appletAcquireCallerAppletCaptureSharedBuffer(flag, id) };
-    crate::result::check(res)
+
+/// Acquire the CallerApplet CaptureSharedBuffer.
+///
+/// Only available with 4.0.0+.
+///
+/// Calls `appletAcquireCallerAppletCaptureSharedBuffer`.
+pub fn acquire_caller_applet_capture_shared_buffer() -> crate::Result<(bool, i32)> {
+    let mut flag: bool = false;
+    let mut id: sys::s32 = 0;
+    let res = unsafe { sys::appletAcquireCallerAppletCaptureSharedBuffer(&mut flag, &mut id) };
+    crate::result::check(res)?;
+    Ok((flag, id))
 }
-pub fn applet_acquire_last_application_capture_shared_buffer(flag: &mut bool, id: &mut sys::s32) -> crate::Result<()> {
-    let res = unsafe { sys::appletAcquireLastApplicationCaptureSharedBuffer(flag, id) };
-    crate::result::check(res)
+
+/// Acquire the LastApplication CaptureSharedBuffer.
+///
+/// Only available with 4.0.0+.
+///
+/// Calls `appletAcquireLastApplicationCaptureSharedBuffer`.
+pub fn acquire_last_application_capture_shared_buffer() -> crate::Result<(bool, i32)> {
+    let mut flag: bool = false;
+    let mut id: sys::s32 = 0;
+    let res = unsafe { sys::appletAcquireLastApplicationCaptureSharedBuffer(&mut flag, &mut id) };
+    crate::result::check(res)?;
+    Ok((flag, id))
 }
-pub fn applet_acquire_last_foreground_capture_shared_buffer(flag: &mut bool, id: &mut sys::s32) -> crate::Result<()> {
-    let res = unsafe { sys::appletAcquireLastForegroundCaptureSharedBuffer(flag, id) };
-    crate::result::check(res)
+
+/// Acquire the LastForeground CaptureSharedBuffer.
+///
+/// Only available with 4.0.0+.
+///
+/// Calls `appletAcquireLastForegroundCaptureSharedBuffer`.
+pub fn acquire_last_foreground_capture_shared_buffer() -> crate::Result<(bool, i32)> {
+    let mut flag: bool = false;
+    let mut id: sys::s32 = 0;
+    let res = unsafe { sys::appletAcquireLastForegroundCaptureSharedBuffer(&mut flag, &mut id) };
+    crate::result::check(res)?;
+    Ok((flag, id))
 }
-pub fn applet_alarm_setting_notification_disable_app_event_reserve() -> crate::Result<()> {
+
+/// Clears the StorageChannel/saved-ApplicationId used by
+/// `appletAlarmSettingNotificationEnableAppEventReserve`.
+///
+/// Only available on 9.0.0+.
+///
+/// Calls `appletAlarmSettingNotificationDisableAppEventReserve`.
+pub fn alarm_setting_notification_disable_app_event_reserve() -> crate::Result<()> {
     let res = unsafe { sys::appletAlarmSettingNotificationDisableAppEventReserve() };
     crate::result::check(res)
 }
-pub fn applet_alarm_setting_notification_enable_app_event_reserve(s: &mut sys::AppletStorage, application_id: sys::u64_) -> crate::Result<()> {
-    let res = unsafe { sys::appletAlarmSettingNotificationEnableAppEventReserve(s, application_id) };
+
+/// Clears a StorageChannel, pushes the input storage there, and writes the ApplicationId into
+/// state.
+///
+/// Only available on 9.0.0+.
+///
+/// Calls `appletAlarmSettingNotificationEnableAppEventReserve`.
+pub fn alarm_setting_notification_enable_app_event_reserve(
+    mut s: Storage,
+    application_id: sys::u64_,
+) -> crate::Result<()> {
+    let res = unsafe {
+        sys::appletAlarmSettingNotificationEnableAppEventReserve(&mut s.raw, application_id)
+    };
     crate::result::check(res)
 }
+
 /// Pushes an app event notify buffer.
-pub fn applet_alarm_setting_notification_push_app_event_notify(
-    buffer: &[u8],
-) -> crate::Result<()> {
+pub fn alarm_setting_notification_push_app_event_notify(buffer: &[u8]) -> crate::Result<()> {
     let res = unsafe {
         sys::appletAlarmSettingNotificationPushAppEventNotify(
             buffer.as_ptr().cast(),
@@ -794,196 +906,169 @@ pub fn applet_alarm_setting_notification_push_app_event_notify(
     };
     crate::result::check(res)
 }
-pub fn applet_application_active(a: &mut sys::AppletApplication) -> bool {
-    unsafe { sys::appletApplicationActive(a) }
-}
-pub fn applet_application_are_any_library_applets_left(a: &mut sys::AppletApplication, out: &mut bool) -> crate::Result<()> {
-    let res = unsafe { sys::appletApplicationAreAnyLibraryAppletsLeft(a, out) };
-    crate::result::check(res)
-}
-pub fn applet_application_check_finished(a: &mut sys::AppletApplication) -> bool {
-    unsafe { sys::appletApplicationCheckFinished(a) }
-}
-pub fn applet_application_check_rights_environment_available(a: &mut sys::AppletApplication, out: &mut bool) -> crate::Result<()> {
-    let res = unsafe { sys::appletApplicationCheckRightsEnvironmentAvailable(a, out) };
-    crate::result::check(res)
-}
-pub fn applet_application_close(a: &mut sys::AppletApplication) {
-    unsafe { sys::appletApplicationClose(a) };
-}
-pub fn applet_application_get_application_control_property(a: &mut sys::AppletApplication, nacp: &mut sys::NacpStruct) -> crate::Result<()> {
-    let res = unsafe { sys::appletApplicationGetApplicationControlProperty(a, nacp) };
-    crate::result::check(res)
-}
-pub fn applet_application_get_application_id(a: &mut sys::AppletApplication, application_id: &mut sys::u64_) -> crate::Result<()> {
-    let res = unsafe { sys::appletApplicationGetApplicationId(a, application_id) };
-    crate::result::check(res)
-}
-pub fn applet_application_get_application_launch_property(a: &mut sys::AppletApplication, out: &mut sys::AppletApplicationLaunchProperty) -> crate::Result<()> {
-    let res = unsafe { sys::appletApplicationGetApplicationLaunchProperty(a, out) };
-    crate::result::check(res)
-}
-pub fn applet_application_get_application_launch_request_info(a: &mut sys::AppletApplication, out: &mut sys::AppletApplicationLaunchRequestInfo) -> crate::Result<()> {
-    let res = unsafe { sys::appletApplicationGetApplicationLaunchRequestInfo(a, out) };
-    crate::result::check(res)
-}
-pub fn applet_application_get_desirable_uids(a: &mut sys::AppletApplication, uids: &mut sys::AccountUid, count: sys::s32, total_out: &mut sys::s32) -> crate::Result<()> {
-    let res = unsafe { sys::appletApplicationGetDesirableUids(a, uids, count, total_out) };
-    crate::result::check(res)
-}
-pub fn applet_application_get_exit_reason(a: &mut sys::AppletApplication) -> sys::AppletApplicationExitReason {
-    unsafe { sys::appletApplicationGetExitReason(a) }
-}
-pub fn applet_application_get_ns_rights_environment_handle(a: &mut sys::AppletApplication, handle: &mut sys::u64_) -> crate::Result<()> {
-    let res = unsafe { sys::appletApplicationGetNsRightsEnvironmentHandle(a, handle) };
-    crate::result::check(res)
-}
-pub fn applet_application_has_save_data_access_permission(a: &mut sys::AppletApplication, application_id: sys::u64_, out: &mut bool) -> crate::Result<()> {
-    let res = unsafe { sys::appletApplicationHasSaveDataAccessPermission(a, application_id, out) };
-    crate::result::check(res)
-}
-pub fn applet_application_join(a: &mut sys::AppletApplication) {
-    unsafe { sys::appletApplicationJoin(a) };
-}
-pub fn applet_application_push_launch_parameter(a: &mut sys::AppletApplication, kind: sys::AppletLaunchParameterKind, s: &mut sys::AppletStorage) -> crate::Result<()> {
-    let res = unsafe { sys::appletApplicationPushLaunchParameter(a, kind, s) };
-    crate::result::check(res)
-}
-/// Pushes a buffer to the friend invitation storage channel.
-pub fn applet_application_push_to_friend_invitation_storage_channel(
-    a: &mut sys::AppletApplication,
-    uid: sys::AccountUid,
-    buffer: &[u8],
-) -> crate::Result<()> {
-    // SAFETY: `a` and `buffer` are valid for the call.
-    let res = unsafe {
-        sys::appletApplicationPushToFriendInvitationStorageChannel(
-            a,
-            uid,
-            buffer.as_ptr().cast(),
-            buffer.len() as u64,
-        )
-    };
-    crate::result::check(res)
-}
-/// Pushes a buffer to the notification storage channel.
-pub fn applet_application_push_to_notification_storage_channel(
-    a: &mut sys::AppletApplication,
-    buffer: &[u8],
-) -> crate::Result<()> {
-    // SAFETY: `a` and `buffer` are valid for the call.
-    let res = unsafe {
-        sys::appletApplicationPushToNotificationStorageChannel(
-            a,
-            buffer.as_ptr().cast(),
-            buffer.len() as u64,
-        )
-    };
-    crate::result::check(res)
-}
-pub fn applet_application_report_application_exit_timeout(a: &mut sys::AppletApplication) -> crate::Result<()> {
-    let res = unsafe { sys::appletApplicationReportApplicationExitTimeout(a) };
-    crate::result::check(res)
-}
-pub fn applet_application_request_application_soft_reset(a: &mut sys::AppletApplication) -> crate::Result<()> {
-    let res = unsafe { sys::appletApplicationRequestApplicationSoftReset(a) };
-    crate::result::check(res)
-}
-pub fn applet_application_request_exit(a: &mut sys::AppletApplication) -> crate::Result<()> {
-    let res = unsafe { sys::appletApplicationRequestExit(a) };
-    crate::result::check(res)
-}
-pub fn applet_application_request_exit_library_applet_or_terminate(a: &mut sys::AppletApplication, timeout: sys::u64_) -> crate::Result<()> {
-    let res = unsafe { sys::appletApplicationRequestExitLibraryAppletOrTerminate(a, timeout) };
-    crate::result::check(res)
-}
-pub fn applet_application_request_for_application_to_get_foreground(a: &mut sys::AppletApplication) -> crate::Result<()> {
-    let res = unsafe { sys::appletApplicationRequestForApplicationToGetForeground(a) };
-    crate::result::check(res)
-}
-pub fn applet_application_restart_application_timer(a: &mut sys::AppletApplication) -> crate::Result<()> {
-    let res = unsafe { sys::appletApplicationRestartApplicationTimer(a) };
-    crate::result::check(res)
-}
-pub fn applet_application_set_application_attribute(a: &mut sys::AppletApplication, attr: &sys::AppletApplicationAttribute) -> crate::Result<()> {
-    let res = unsafe { sys::appletApplicationSetApplicationAttribute(a, attr) };
-    crate::result::check(res)
-}
-pub fn applet_application_set_users(a: &mut sys::AppletApplication, uids: &sys::AccountUid, count: sys::s32, flag: bool) -> crate::Result<()> {
-    let res = unsafe { sys::appletApplicationSetUsers(a, uids, count, flag) };
-    crate::result::check(res)
-}
-pub fn applet_application_start(a: &mut sys::AppletApplication) -> crate::Result<()> {
-    let res = unsafe { sys::appletApplicationStart(a) };
-    crate::result::check(res)
-}
-pub fn applet_application_terminate(a: &mut sys::AppletApplication) -> crate::Result<()> {
-    let res = unsafe { sys::appletApplicationTerminate(a) };
-    crate::result::check(res)
-}
-pub fn applet_application_terminate_all_library_applets(a: &mut sys::AppletApplication) -> crate::Result<()> {
-    let res = unsafe { sys::appletApplicationTerminateAllLibraryApplets(a) };
-    crate::result::check(res)
-}
-pub fn applet_approve_to_display() -> crate::Result<()> {
+
+/// Approve the display requested by ::`AppletMessage_RequestToDisplay`, see also
+/// `appletSetHandlesRequestToDisplay`.
+///
+/// Calls `appletApproveToDisplay`.
+pub fn approve_to_display() -> crate::Result<()> {
     let res = unsafe { sys::appletApproveToDisplay() };
     crate::result::check(res)
 }
-pub fn applet_are_any_library_applets_left(out: &mut bool) -> crate::Result<()> {
-    let res = unsafe { sys::appletAreAnyLibraryAppletsLeft(out) };
-    crate::result::check(res)
+
+/// AreAnyLibraryAppletsLeft which were created by the current applet.
+///
+/// Calls `appletAreAnyLibraryAppletsLeft`.
+pub fn are_any_library_applets_left() -> crate::Result<bool> {
+    let mut out: bool = false;
+    let res = unsafe { sys::appletAreAnyLibraryAppletsLeft(&mut out) };
+    crate::result::check(res)?;
+    Ok(out)
 }
-pub fn applet_begin_to_observe_hid_input_for_develop() -> crate::Result<()> {
+
+/// Enables HID input for the OverlayApplet, without disabling input for the foreground
+/// applet. Generally `appletBeginToWatchShortHomeButtonMessage` /
+/// appletEndToWatchShortHomeButtonMessage should be used instead.
+///
+/// Only available with `AppletType_OverlayApplet` on 5.0.0+.
+///
+/// Calls `appletBeginToObserveHidInputForDevelop`.
+pub fn begin_to_observe_hid_input_for_develop() -> crate::Result<()> {
     let res = unsafe { sys::appletBeginToObserveHidInputForDevelop() };
     crate::result::check(res)
 }
-pub fn applet_begin_to_watch_short_home_button_message() -> crate::Result<()> {
+
+/// Stops forwarding the input to the foreground app.
+///
+/// Only available with `AppletType_OverlayApplet`.
+///
+/// Calls `appletBeginToWatchShortHomeButtonMessage`.
+pub fn begin_to_watch_short_home_button_message() -> crate::Result<()> {
     let res = unsafe { sys::appletBeginToWatchShortHomeButtonMessage() };
     crate::result::check(res)
 }
-pub fn applet_can_use_application_core(out: &mut bool) -> crate::Result<()> {
-    let res = unsafe { sys::appletCanUseApplicationCore(out) };
+
+/// CanUseApplicationCore.
+///
+/// Only available with `AppletType_LibraryApplet`.
+///
+/// Calls `appletCanUseApplicationCore`.
+pub fn can_use_application_core() -> crate::Result<bool> {
+    let mut out: bool = false;
+    let res = unsafe { sys::appletCanUseApplicationCore(&mut out) };
+    crate::result::check(res)?;
+    Ok(out)
+}
+
+/// Change the MainApplet MasterVolume.
+///
+/// Calls `appletChangeMainAppletMasterVolume`.
+///
+/// libnx does not know what `unknown` means.
+pub fn change_main_applet_master_volume(volume: f32, unknown: sys::u64_) -> crate::Result<()> {
+    let res = unsafe { sys::appletChangeMainAppletMasterVolume(volume, unknown) };
     crate::result::check(res)
 }
-pub fn applet_change_main_applet_master_volume(volume: f32, unk: sys::u64_) -> crate::Result<()> {
-    let res = unsafe { sys::appletChangeMainAppletMasterVolume(volume, unk) };
-    crate::result::check(res)
-}
-pub fn applet_clear_applet_transition_buffer(color: sys::u32_) -> crate::Result<()> {
+
+/// Clear the `AppletTransitionBuffer` with the specified color.
+///
+/// Only available with 3.0.0+.
+///
+/// Calls `appletClearAppletTransitionBuffer`.
+pub fn clear_applet_transition_buffer(color: sys::u32_) -> crate::Result<()> {
     let res = unsafe { sys::appletClearAppletTransitionBuffer(color) };
     crate::result::check(res)
 }
-pub fn applet_clear_capture_buffer(flag: bool, capture_buf: sys::AppletCaptureSharedBuffer, color: sys::u32_) -> crate::Result<()> {
+
+/// Clear the input CaptureSharedBuffer with the specified color.
+///
+/// Only available with 3.0.0+.
+///
+/// Calls `appletClearCaptureBuffer`.
+pub fn clear_capture_buffer(
+    flag: bool,
+    capture_buf: sys::AppletCaptureSharedBuffer,
+    color: sys::u32_,
+) -> crate::Result<()> {
     let res = unsafe { sys::appletClearCaptureBuffer(flag, capture_buf, color) };
     crate::result::check(res)
 }
-pub fn applet_copy_between_capture_buffers(dst_capture_buf: sys::AppletCaptureSharedBuffer, src_capture_buf: sys::AppletCaptureSharedBuffer) -> crate::Result<()> {
+
+/// Copies image data from a CaptureSharedBuffer to another CaptureSharedBuffer.
+///
+/// Only available with 5.0.0+.
+///
+/// Calls `appletCopyBetweenCaptureBuffers`.
+pub fn copy_between_capture_buffers(
+    dst_capture_buf: sys::AppletCaptureSharedBuffer,
+    src_capture_buf: sys::AppletCaptureSharedBuffer,
+) -> crate::Result<()> {
     let res = unsafe { sys::appletCopyBetweenCaptureBuffers(dst_capture_buf, src_capture_buf) };
     crate::result::check(res)
 }
-pub fn applet_create_application(a: &mut sys::AppletApplication, application_id: sys::u64_) -> crate::Result<()> {
-    let res = unsafe { sys::appletCreateApplication(a, application_id) };
-    crate::result::check(res)
+
+/// Creates an Application.
+///
+/// Only available with `AppletType_SystemApplet`.
+///
+/// Calls `appletCreateApplication`.
+pub fn create_application(application_id: sys::u64_) -> crate::Result<Application> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut raw: sys::AppletApplication = unsafe { mem::zeroed() };
+    let res = unsafe { sys::appletCreateApplication(&mut raw, application_id) };
+    crate::result::check(res)?;
+    Ok(Application { raw })
 }
-pub fn applet_create_game_movie_trimmer(srv_out: &mut sys::Service, tmem: &mut sys::TransferMemory) -> crate::Result<()> {
-    let res = unsafe { sys::appletCreateGameMovieTrimmer(srv_out, tmem) };
-    crate::result::check(res)
+
+/// CreateGameMovieTrimmer. Do not use this directly, use `grcTrimGameMovie` instead.
+///
+/// Only available with `AppletType_LibraryApplet` on 4.0.0+.
+///
+/// Calls `appletCreateGameMovieTrimmer`.
+pub fn create_game_movie_trimmer(
+    tmem: &mut crate::tmem::TransferMemory,
+) -> crate::Result<sys::Service> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut raw: sys::Service = unsafe { mem::zeroed() };
+    let res = unsafe { sys::appletCreateGameMovieTrimmer(&mut raw, tmem.raw_mut()) };
+    crate::result::check(res)?;
+    Ok(raw)
 }
-pub fn applet_create_general_storage_for_debug(id: sys::u64_, size: sys::u64_) -> crate::Result<()> {
+
+/// Creates a GeneralStorage with the specified Id and size.
+///
+/// Only available on 18.0.0+.
+///
+/// Calls `appletCreateGeneralStorageForDebug`.
+pub fn create_general_storage_for_debug(id: sys::u64_, size: sys::u64_) -> crate::Result<()> {
     let res = unsafe { sys::appletCreateGeneralStorageForDebug(id, size) };
     crate::result::check(res)
 }
-pub fn applet_create_handle_storage(s: &mut sys::AppletStorage, inval: sys::s64, handle: sys::Handle) -> crate::Result<()> {
-    let res = unsafe { sys::appletCreateHandleStorage(s, inval, handle) };
-    crate::result::check(res)
+
+/// Creates a HandleStorage.
+///
+/// Only available on 2.0.0+.
+///
+/// Calls `appletCreateHandleStorage`.
+///
+/// The other applet gets `value` and `handle` back from [`Storage::handle`].
+pub fn create_handle_storage(value: sys::s64, handle: sys::Handle) -> crate::Result<Storage> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut raw: sys::AppletStorage = unsafe { mem::zeroed() };
+    let res = unsafe { sys::appletCreateHandleStorage(&mut raw, value, handle) };
+    crate::result::check(res)?;
+    Ok(Storage {
+        raw,
+        has_tmem: false,
+    })
 }
+
 /// Creates a handle storage with a TransferMemory allocated by libnx.
 ///
 /// Calls `appletCreateHandleStorageTmem` with a null buffer. `Drop`
 /// closes the TransferMemory and the storage.
-pub fn applet_create_handle_storage_tmem(size: i64) -> crate::Result<Storage> {
+pub fn create_handle_storage_tmem(size: usize) -> crate::Result<Storage> {
     let mut raw: sys::AppletStorage = unsafe { mem::zeroed() };
-    // TransferMemory.
     let res = unsafe {
         sys::appletCreateHandleStorageTmem(&mut raw, core::ptr::null_mut(), size as sys::s64)
     };
@@ -993,40 +1078,64 @@ pub fn applet_create_handle_storage_tmem(size: i64) -> crate::Result<Storage> {
         has_tmem: true,
     })
 }
-pub fn applet_create_library_applet(h: &mut sys::AppletHolder, id: sys::AppletId, mode: sys::LibAppletMode) -> crate::Result<()> {
-    let res = unsafe { sys::appletCreateLibraryApplet(h, id, mode) };
-    crate::result::check(res)
+
+/// Creates the managed display layer.
+///
+/// Calls `appletCreateManagedDisplayLayer`.
+pub fn create_managed_display_layer() -> crate::Result<u64> {
+    let mut out: sys::u64_ = 0;
+    let res = unsafe { sys::appletCreateManagedDisplayLayer(&mut out) };
+    crate::result::check(res)?;
+    Ok(out)
 }
-pub fn applet_create_library_applet_self(h: &mut sys::AppletHolder, id: sys::AppletId, mode: sys::LibAppletMode) -> crate::Result<()> {
-    let res = unsafe { sys::appletCreateLibraryAppletSelf(h, id, mode) };
-    crate::result::check(res)
+
+/// Creates the managed display separable layer.
+///
+/// Only available with 10.0.0+.
+///
+/// Calls `appletCreateManagedDisplaySeparableLayer`.
+pub fn create_managed_display_separable_layer() -> crate::Result<(u64, u64)> {
+    let mut display_layer: sys::u64_ = 0;
+    let mut recording_layer: sys::u64_ = 0;
+    let res = unsafe {
+        sys::appletCreateManagedDisplaySeparableLayer(&mut display_layer, &mut recording_layer)
+    };
+    crate::result::check(res)?;
+    Ok((display_layer, recording_layer))
 }
-pub fn applet_create_managed_display_layer(out: &mut sys::u64_) -> crate::Result<()> {
-    let res = unsafe { sys::appletCreateManagedDisplayLayer(out) };
-    crate::result::check(res)
+
+/// CreateMovieMaker. Do not use this directly, use `grcCreateMovieMaker` instead.
+///
+/// Only available with `AppletType_*Application` on 5.0.0+.
+///
+/// Calls `appletCreateMovieMaker`.
+pub fn create_movie_maker(tmem: &mut crate::tmem::TransferMemory) -> crate::Result<sys::Service> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut raw: sys::Service = unsafe { mem::zeroed() };
+    let res = unsafe { sys::appletCreateMovieMaker(&mut raw, tmem.raw_mut()) };
+    crate::result::check(res)?;
+    Ok(raw)
 }
-pub fn applet_create_managed_display_separable_layer(display_layer: &mut sys::u64_, recording_layer: &mut sys::u64_) -> crate::Result<()> {
-    let res = unsafe { sys::appletCreateManagedDisplaySeparableLayer(display_layer, recording_layer) };
-    crate::result::check(res)
+
+/// Creates a SystemApplication.
+///
+/// Only available with `AppletType_SystemApplet`.
+///
+/// Calls `appletCreateSystemApplication`.
+pub fn create_system_application(system_application_id: sys::u64_) -> crate::Result<Application> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut raw: sys::AppletApplication = unsafe { mem::zeroed() };
+    let res = unsafe { sys::appletCreateSystemApplication(&mut raw, system_application_id) };
+    crate::result::check(res)?;
+    Ok(Application { raw })
 }
-pub fn applet_create_movie_maker(srv_out: &mut sys::Service, tmem: &mut sys::TransferMemory) -> crate::Result<()> {
-    let res = unsafe { sys::appletCreateMovieMaker(srv_out, tmem) };
-    crate::result::check(res)
-}
-pub fn applet_create_system_application(a: &mut sys::AppletApplication, system_application_id: sys::u64_) -> crate::Result<()> {
-    let res = unsafe { sys::appletCreateSystemApplication(a, system_application_id) };
-    crate::result::check(res)
-}
+
 /// Creates a TransferMemory storage with memory allocated by libnx.
 ///
 /// Calls `appletCreateTransferMemoryStorage` with a null buffer. `Drop`
 /// closes the TransferMemory and the storage.
-pub fn applet_create_transfer_memory_storage(
-    size: i64,
-    writable: bool,
-) -> crate::Result<Storage> {
+pub fn create_transfer_memory_storage(size: i64, writable: bool) -> crate::Result<Storage> {
     let mut raw: sys::AppletStorage = unsafe { mem::zeroed() };
-    // TransferMemory.
     let res = unsafe {
         sys::appletCreateTransferMemoryStorage(
             &mut raw,
@@ -1041,18 +1150,26 @@ pub fn applet_create_transfer_memory_storage(
         has_tmem: true,
     })
 }
-pub fn applet_end_to_watch_short_home_button_message() -> crate::Result<()> {
+
+/// Forwards input to the foreground app.
+///
+/// Only available with `AppletType_OverlayApplet`.
+///
+/// Calls `appletEndToWatchShortHomeButtonMessage`.
+pub fn end_to_watch_short_home_button_message() -> crate::Result<()> {
     let res = unsafe { sys::appletEndToWatchShortHomeButtonMessage() };
     crate::result::check(res)
 }
 /// Executes a program with an optional storage buffer.
 ///
-///
 /// # Panics
 ///
 /// Panics if `buffer` is longer than 0x1000 bytes.
-pub fn applet_execute_program(program_index: sys::s32, buffer: &[u8]) -> crate::Result<()> {
-    assert!(buffer.len() <= 0x1000, "storage buffer is longer than 0x1000 bytes");
+pub fn execute_program(program_index: sys::s32, buffer: &[u8]) -> crate::Result<()> {
+    assert!(
+        buffer.len() <= 0x1000,
+        "storage buffer is longer than 0x1000 bytes"
+    );
     let ptr = if buffer.is_empty() {
         core::ptr::null()
     } else {
@@ -1061,19 +1178,37 @@ pub fn applet_execute_program(program_index: sys::s32, buffer: &[u8]) -> crate::
     let res = unsafe { sys::appletExecuteProgram(program_index, ptr, buffer.len()) };
     crate::result::check(res)
 }
-pub fn applet_exit() {
+
+/// Exit applet, called automatically during app exit.
+///
+/// Calls `appletExit`.
+pub fn exit() {
     unsafe { sys::appletExit() };
 }
-pub fn applet_exit_and_request_to_show_thanks_message() -> crate::Result<()> {
+
+/// Exit the application and return to the kiosk demo menu. This terminates the current
+/// process. This will enter an infinite-sleep-loop on success.
+///
+/// Only available with `AppletType_*Application` on 4.0.0+, on kiosk systems (QuestFlag set).
+///
+/// Calls `appletExitAndRequestToShowThanksMessage`.
+pub fn exit_and_request_to_show_thanks_message() -> crate::Result<()> {
     let res = unsafe { sys::appletExitAndRequestToShowThanksMessage() };
     crate::result::check(res)
 }
-pub fn applet_friend_invitation_clear_application_parameter() -> crate::Result<()> {
+
+/// Clears the StorageChannel/saved-ApplicationId used by
+/// `appletFriendInvitationSetApplicationParameter`.
+///
+/// Only available on 9.0.0+.
+///
+/// Calls `appletFriendInvitationClearApplicationParameter`.
+pub fn friend_invitation_clear_application_parameter() -> crate::Result<()> {
     let res = unsafe { sys::appletFriendInvitationClearApplicationParameter() };
     crate::result::check(res)
 }
 /// Pushes a friend invitation application parameter buffer.
-pub fn applet_friend_invitation_push_application_parameter(
+pub fn friend_invitation_push_application_parameter(
     uid: sys::AccountUid,
     buffer: &[u8],
 ) -> crate::Result<()> {
@@ -1086,412 +1221,780 @@ pub fn applet_friend_invitation_push_application_parameter(
     };
     crate::result::check(res)
 }
-pub fn applet_friend_invitation_set_application_parameter(s: &mut sys::AppletStorage, application_id: sys::u64_) -> crate::Result<()> {
-    let res = unsafe { sys::appletFriendInvitationSetApplicationParameter(s, application_id) };
+
+/// Clears a StorageChannel, pushes the input storage there, and writes the ApplicationId into
+/// state.
+///
+/// Only available on 9.0.0+.
+///
+/// Calls `appletFriendInvitationSetApplicationParameter`.
+pub fn friend_invitation_set_application_parameter(
+    mut s: Storage,
+    application_id: sys::u64_,
+) -> crate::Result<()> {
+    let res =
+        unsafe { sys::appletFriendInvitationSetApplicationParameter(&mut s.raw, application_id) };
     crate::result::check(res)
 }
-pub fn applet_get_applet_info() -> *mut sys::AppletInfo {
+
+/// Gets the cached `AppletInfo` loaded during `appletInitialize`. This will return NULL when
+/// the info is not initialized, due to not running as `AppletType_LibraryApplet`, or when any
+/// of the used cmds fail.
+///
+/// Only available with `AppletType_LibraryApplet`.
+///
+/// Calls `appletGetAppletInfo`.
+pub fn applet_info() -> *mut sys::AppletInfo {
     unsafe { sys::appletGetAppletInfo() }
 }
-pub fn applet_get_applet_resource_usage_info(info: &mut sys::AppletResourceUsageInfo) -> crate::Result<()> {
-    let res = unsafe { sys::appletGetAppletResourceUsageInfo(info) };
-    crate::result::check(res)
+
+/// Gets the `AppletResourceUsageInfo`.
+///
+/// Only available on 6.0.0+.
+///
+/// Calls `appletGetAppletResourceUsageInfo`.
+pub fn applet_resource_usage_info() -> crate::Result<sys::AppletResourceUsageInfo> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut info: sys::AppletResourceUsageInfo = unsafe { core::mem::zeroed() };
+    let res = unsafe { sys::appletGetAppletResourceUsageInfo(&mut info) };
+    crate::result::check(res)?;
+    Ok(info)
 }
-pub fn applet_get_application_id_for_logo(application_id: &mut sys::u64_) -> crate::Result<()> {
-    let res = unsafe { sys::appletGetApplicationIdForLogo(application_id) };
-    crate::result::check(res)
+
+/// Gets the ApplicationId for displaying the logo screen during application launch.
+///
+/// Only available with `AppletType_OverlayApplet`.
+///
+/// Calls `appletGetApplicationIdForLogo`.
+pub fn application_id_for_logo() -> crate::Result<u64> {
+    let mut application_id: sys::u64_ = 0;
+    let res = unsafe { sys::appletGetApplicationIdForLogo(&mut application_id) };
+    crate::result::check(res)?;
+    Ok(application_id)
 }
 /// Gets the caller applet capture image (1280x720 RGBA8).
-///
 ///
 /// # Panics
 ///
 /// Panics if `buffer` is not exactly 0x384000 bytes.
-pub fn applet_get_caller_applet_capture_image_ex(
-    buffer: &mut [u8],
-    flag: &mut bool,
-) -> crate::Result<()> {
-    assert_eq!(buffer.len(), 0x384000, "capture image buffer must be 0x384000 bytes");
+pub fn caller_applet_capture_image_ex(buffer: &mut [u8]) -> crate::Result<bool> {
+    let mut flag: bool = false;
+    assert_eq!(
+        buffer.len(),
+        0x384000,
+        "capture image buffer must be 0x384000 bytes"
+    );
     let res = unsafe {
         sys::appletGetCallerAppletCaptureImageEx(
             buffer.as_mut_ptr().cast(),
             buffer.len(),
-            flag,
+            &mut flag,
         )
     };
-    crate::result::check(res)
+    crate::result::check(res)?;
+    Ok(flag)
 }
-pub fn applet_get_caller_applet_identity_info(info: &mut sys::AppletIdentityInfo) -> crate::Result<()> {
-    let res = unsafe { sys::appletGetCallerAppletIdentityInfo(info) };
-    crate::result::check(res)
+
+/// Gets the `AppletIdentityInfo` for the CallerApplet.
+///
+/// Only available with `AppletType_LibraryApplet`.
+///
+/// Calls `appletGetCallerAppletIdentityInfo`.
+pub fn caller_applet_identity_info() -> crate::Result<sys::AppletIdentityInfo> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut info: sys::AppletIdentityInfo = unsafe { core::mem::zeroed() };
+    let res = unsafe { sys::appletGetCallerAppletIdentityInfo(&mut info) };
+    crate::result::check(res)?;
+    Ok(info)
 }
-pub fn applet_get_caller_applet_identity_info_stack(stack: &mut sys::AppletIdentityInfo, count: sys::s32, total_out: &mut sys::s32) -> crate::Result<()> {
-    let res = unsafe { sys::appletGetCallerAppletIdentityInfoStack(stack, count, total_out) };
-    crate::result::check(res)
+
+/// Gets an array of `AppletIdentityInfo` for the CallerStack.
+///
+/// Only available with `AppletType_LibraryApplet` on 3.0.0+.
+///
+/// Calls `appletGetCallerAppletIdentityInfoStack`.
+pub fn caller_applet_identity_info_stack(
+    stack: &mut [sys::AppletIdentityInfo],
+) -> crate::Result<usize> {
+    let mut total: sys::s32 = 0;
+    // SAFETY: the count passed to libnx is the length of the slice it is paired with.
+    let res = unsafe {
+        sys::appletGetCallerAppletIdentityInfoStack(
+            stack.as_mut_ptr(),
+            crate::slice_len(stack),
+            &mut total,
+        )
+    };
+    crate::result::check(res)?;
+    Ok(total as usize)
 }
-pub fn applet_get_current_illuminance(f_lux: &mut f32) -> crate::Result<()> {
-    let res = unsafe { sys::appletGetCurrentIlluminance(f_lux) };
-    crate::result::check(res)
+
+/// Gets the current Illuminance from the light sensor.
+///
+/// Only available with 3.0.0+.
+///
+/// Calls `appletGetCurrentIlluminance`.
+pub fn current_illuminance() -> crate::Result<f32> {
+    let mut f_lux: f32 = 0.0;
+    let res = unsafe { sys::appletGetCurrentIlluminance(&mut f_lux) };
+    crate::result::check(res)?;
+    Ok(f_lux)
 }
-pub fn applet_get_current_illuminance_ex(b_over_limit: &mut bool, f_lux: &mut f32) -> crate::Result<()> {
-    let res = unsafe { sys::appletGetCurrentIlluminanceEx(b_over_limit, f_lux) };
-    crate::result::check(res)
+
+/// Gets the current Illuminance from the light sensor. Same as `appletGetCurrentIlluminance`
+/// except for the additional param.
+///
+/// Only available with 5.0.0+.
+///
+/// Calls `appletGetCurrentIlluminanceEx`.
+pub fn current_illuminance_ex() -> crate::Result<(bool, f32)> {
+    let mut b_over_limit: bool = false;
+    let mut f_lux: f32 = 0.0;
+    let res = unsafe { sys::appletGetCurrentIlluminanceEx(&mut b_over_limit, &mut f_lux) };
+    crate::result::check(res)?;
+    Ok((b_over_limit, f_lux))
 }
-pub fn applet_get_default_display_resolution_change_event(out_event: &mut sys::Event) -> crate::Result<()> {
-    let res = unsafe { sys::appletGetDefaultDisplayResolutionChangeEvent(out_event) };
-    crate::result::check(res)
+
+/// Gets an Event which is signaled when the output from `appletGetDefaultDisplayResolution`
+/// changes.
+///
+/// Only available with 3.0.0+.
+///
+/// Calls `appletGetDefaultDisplayResolutionChangeEvent`.
+pub fn default_display_resolution_change_event() -> crate::Result<crate::sync::Event> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+    let res = unsafe { sys::appletGetDefaultDisplayResolutionChangeEvent(&mut out_event) };
+    crate::result::check(res)?;
+    // SAFETY: libnx filled in the event and this is its only owner.
+    Ok(unsafe { crate::sync::Event::from_raw(out_event) })
 }
-pub fn applet_get_desirable_keyboard_layout(layout: &mut sys::SetKeyboardLayout) -> crate::Result<()> {
-    let res = unsafe { sys::appletGetDesirableKeyboardLayout(layout) };
-    crate::result::check(res)
+
+/// Gets the DesirableKeyboardLayout previously set by `appletSetDesirableKeyboardLayout`. An
+/// error is returned when it's not set.
+///
+/// Only available with `AppletType_LibraryApplet` on 4.0.0+.
+///
+/// Calls `appletGetDesirableKeyboardLayout`.
+pub fn desirable_keyboard_layout() -> crate::Result<sys::SetKeyboardLayout> {
+    let mut layout: sys::SetKeyboardLayout = 0;
+    let res = unsafe { sys::appletGetDesirableKeyboardLayout(&mut layout) };
+    crate::result::check(res)?;
+    Ok(layout)
 }
-pub fn applet_get_display_logical_resolution(width: &mut sys::s32, height: &mut sys::s32) -> crate::Result<()> {
-    let res = unsafe { sys::appletGetDisplayLogicalResolution(width, height) };
-    crate::result::check(res)
+
+/// Gets the DisplayLogicalResolution.
+///
+/// Only available with `AppletType_SystemApplet`, `AppletType_LibraryApplet`, or
+/// `AppletType_OverlayApplet`, on 8.0.0+.
+///
+/// Calls `appletGetDisplayLogicalResolution`.
+pub fn display_logical_resolution() -> crate::Result<(i32, i32)> {
+    let mut width: sys::s32 = 0;
+    let mut height: sys::s32 = 0;
+    let res = unsafe { sys::appletGetDisplayLogicalResolution(&mut width, &mut height) };
+    crate::result::check(res)?;
+    Ok((width, height))
 }
-pub fn applet_get_expected_master_volume(main_applet_volume: &mut f32, library_applet_volume: &mut f32) -> crate::Result<()> {
-    let res = unsafe { sys::appletGetExpectedMasterVolume(main_applet_volume, library_applet_volume) };
-    crate::result::check(res)
+
+/// Gets the ExpectedMasterVolume for MainApplet and `LibraryApplet`.
+///
+/// Calls `appletGetExpectedMasterVolume`.
+pub fn expected_master_volume() -> crate::Result<(f32, f32)> {
+    let mut main_applet_volume: f32 = 0.0;
+    let mut library_applet_volume: f32 = 0.0;
+    let res = unsafe {
+        sys::appletGetExpectedMasterVolume(&mut main_applet_volume, &mut library_applet_volume)
+    };
+    crate::result::check(res)?;
+    Ok((main_applet_volume, library_applet_volume))
 }
-pub fn applet_get_focus_state() -> sys::AppletFocusState {
+
+/// Gets the focus state.
+///
+/// Calls `appletGetFocusState`.
+pub fn focus_state() -> sys::AppletFocusState {
     unsafe { sys::appletGetFocusState() }
 }
-pub fn applet_get_friend_invitation_storage_channel_event(out_event: &mut sys::Event) -> crate::Result<()> {
-    let res = unsafe { sys::appletGetFriendInvitationStorageChannelEvent(out_event) };
-    crate::result::check(res)
+
+/// Gets an Event which is signaled when a new storage is available with
+/// `appletTryPopFromFriendInvitationStorageChannel` where previously no storage was
+/// available, this event is automatically cleared by the system once the last storage is
+/// popped.
+///
+/// Only available with `AppletType_*Application` on 9.0.0+.
+///
+/// Calls `appletGetFriendInvitationStorageChannelEvent`.
+pub fn friend_invitation_storage_channel_event() -> crate::Result<crate::sync::Event> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+    let res = unsafe { sys::appletGetFriendInvitationStorageChannelEvent(&mut out_event) };
+    crate::result::check(res)?;
+    // SAFETY: libnx filled in the event and this is its only owner.
+    Ok(unsafe { crate::sync::Event::from_raw(out_event) })
 }
-pub fn applet_get_gpu_error_detected_system_event(out_event: &mut sys::Event) -> crate::Result<()> {
-    let res = unsafe { sys::appletGetGpuErrorDetectedSystemEvent(out_event) };
-    crate::result::check(res)
+
+/// Gets an Event which is signaled for GpuErrorDetected.
+///
+/// Only available with `AppletType_*Application` on 8.0.0+, or with
+/// `AppletType_LibraryApplet` on 9.0.0+.
+///
+/// Calls `appletGetGpuErrorDetectedSystemEvent`.
+pub fn gpu_error_detected_system_event() -> crate::Result<crate::sync::Event> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+    let res = unsafe { sys::appletGetGpuErrorDetectedSystemEvent(&mut out_event) };
+    crate::result::check(res)?;
+    // SAFETY: libnx filled in the event and this is its only owner.
+    Ok(unsafe { crate::sync::Event::from_raw(out_event) })
 }
-pub fn applet_get_hdcp_authentication_failed_event(out_event: &mut sys::Event) -> crate::Result<()> {
-    let res = unsafe { sys::appletGetHdcpAuthenticationFailedEvent(out_event) };
-    crate::result::check(res)
+
+/// Gets an Event which is signaled for HdcpAuthenticationFailed.
+///
+/// Only available with `AppletType_SystemApplet` on 4.0.0+, or on 15.0.0+ with
+/// `AppletType_LibraryApplet`/`AppletType_OverlayApplet`.
+///
+/// Calls `appletGetHdcpAuthenticationFailedEvent`.
+pub fn hdcp_authentication_failed_event() -> crate::Result<crate::sync::Event> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+    let res = unsafe { sys::appletGetHdcpAuthenticationFailedEvent(&mut out_event) };
+    crate::result::check(res)?;
+    // SAFETY: libnx filled in the event and this is its only owner.
+    Ok(unsafe { crate::sync::Event::from_raw(out_event) })
 }
-pub fn applet_get_hdcp_authentication_state_change_event(out_event: &mut sys::Event) -> crate::Result<()> {
-    let res = unsafe { sys::appletGetHdcpAuthenticationStateChangeEvent(out_event) };
-    crate::result::check(res)
+
+/// Gets an Event which is signaled when the output from `appletGetHdcpAuthenticationState`
+/// changes.
+///
+/// Only available with 4.0.0+.
+///
+/// Calls `appletGetHdcpAuthenticationStateChangeEvent`.
+pub fn hdcp_authentication_state_change_event() -> crate::Result<crate::sync::Event> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+    let res = unsafe { sys::appletGetHdcpAuthenticationStateChangeEvent(&mut out_event) };
+    crate::result::check(res)?;
+    // SAFETY: libnx filled in the event and this is its only owner.
+    Ok(unsafe { crate::sync::Event::from_raw(out_event) })
 }
-pub fn applet_get_health_warning_disappeared_system_event(out_event: &mut sys::Event) -> crate::Result<()> {
-    let res = unsafe { sys::appletGetHealthWarningDisappearedSystemEvent(out_event) };
-    crate::result::check(res)
+
+/// Gets the health warning disappeared system event.
+///
+/// Only available with `AppletType_*Application` on 9.0.0+.
+///
+/// Calls `appletGetHealthWarningDisappearedSystemEvent`.
+pub fn health_warning_disappeared_system_event() -> crate::Result<crate::sync::Event> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+    let res = unsafe { sys::appletGetHealthWarningDisappearedSystemEvent(&mut out_event) };
+    crate::result::check(res)?;
+    // SAFETY: libnx filled in the event and this is its only owner.
+    Ok(unsafe { crate::sync::Event::from_raw(out_event) })
 }
-pub fn applet_get_home_button_double_click_enabled(out: &mut bool) -> crate::Result<()> {
-    let res = unsafe { sys::appletGetHomeButtonDoubleClickEnabled(out) };
-    crate::result::check(res)
+
+/// Gets whether HomeButtonDoubleClick is enabled.
+///
+/// Only available with `AppletType_SystemApplet`, `AppletType_LibraryApplet`, or
+/// `AppletType_OverlayApplet`, on 8.0.0+.
+///
+/// Calls `appletGetHomeButtonDoubleClickEnabled`.
+pub fn home_button_double_click_enabled() -> crate::Result<bool> {
+    let mut out: bool = false;
+    let res = unsafe { sys::appletGetHomeButtonDoubleClickEnabled(&mut out) };
+    crate::result::check(res)?;
+    Ok(out)
 }
-pub fn applet_get_home_button_reader_lock_accessor(a: &mut sys::AppletLockAccessor) -> crate::Result<()> {
-    let res = unsafe { sys::appletGetHomeButtonReaderLockAccessor(a) };
-    crate::result::check(res)
+
+/// Gets a `AppletLockAccessor` for HomeButtonReader.
+///
+/// Calls `appletGetHomeButtonReaderLockAccessor`.
+pub fn home_button_reader_lock_accessor() -> crate::Result<LockAccessor> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut raw: sys::AppletLockAccessor = unsafe { mem::zeroed() };
+    let res = unsafe { sys::appletGetHomeButtonReaderLockAccessor(&mut raw) };
+    crate::result::check(res)?;
+    Ok(LockAccessor { raw })
 }
-pub fn applet_get_home_button_writer_lock_accessor(a: &mut sys::AppletLockAccessor) -> crate::Result<()> {
-    let res = unsafe { sys::appletGetHomeButtonWriterLockAccessor(a) };
-    crate::result::check(res)
+
+/// Gets a `AppletLockAccessor` for HomeButtonWriter.
+///
+/// Only available with `AppletType_SystemApplet`, or on 15.0.0+ with
+/// `AppletType_LibraryApplet`.
+///
+/// Calls `appletGetHomeButtonWriterLockAccessor`.
+pub fn home_button_writer_lock_accessor() -> crate::Result<LockAccessor> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut raw: sys::AppletLockAccessor = unsafe { mem::zeroed() };
+    let res = unsafe { sys::appletGetHomeButtonWriterLockAccessor(&mut raw) };
+    crate::result::check(res)?;
+    Ok(LockAccessor { raw })
 }
-pub fn applet_get_idle_time_detection_extension(ext: &mut sys::AppletIdleTimeDetectionExtension) -> crate::Result<()> {
-    let res = unsafe { sys::appletGetIdleTimeDetectionExtension(ext) };
-    crate::result::check(res)
+
+/// Gets the value set by `appletSetIdleTimeDetectionExtension`.
+///
+/// Calls `appletGetIdleTimeDetectionExtension`.
+pub fn idle_time_detection_extension() -> crate::Result<sys::AppletIdleTimeDetectionExtension> {
+    let mut ext: sys::AppletIdleTimeDetectionExtension = 0;
+    let res = unsafe { sys::appletGetIdleTimeDetectionExtension(&mut ext) };
+    crate::result::check(res)?;
+    Ok(ext)
 }
 /// Gets the last application capture image (1280x720 RGBA8).
-///
 ///
 /// # Panics
 ///
 /// Panics if `buffer` is not exactly 0x384000 bytes.
-pub fn applet_get_last_application_capture_image_ex(
-    buffer: &mut [u8],
-    flag: &mut bool,
-) -> crate::Result<()> {
-    assert_eq!(buffer.len(), 0x384000, "capture image buffer must be 0x384000 bytes");
+pub fn last_application_capture_image_ex(buffer: &mut [u8]) -> crate::Result<bool> {
+    let mut flag: bool = false;
+    assert_eq!(
+        buffer.len(),
+        0x384000,
+        "capture image buffer must be 0x384000 bytes"
+    );
     let res = unsafe {
         sys::appletGetLastApplicationCaptureImageEx(
             buffer.as_mut_ptr().cast(),
             buffer.len(),
-            flag,
+            &mut flag,
         )
     };
-    crate::result::check(res)
+    crate::result::check(res)?;
+    Ok(flag)
 }
-pub fn applet_get_last_application_exit_reason(out: &mut sys::s32) -> crate::Result<()> {
-    let res = unsafe { sys::appletGetLastApplicationExitReason(out) };
-    crate::result::check(res)
+
+/// Gets the last application exit reason.
+///
+/// Only available with `AppletType_*Application` on 11.0.0+.
+///
+/// Calls `appletGetLastApplicationExitReason`.
+pub fn last_application_exit_reason() -> crate::Result<i32> {
+    let mut out: sys::s32 = 0;
+    let res = unsafe { sys::appletGetLastApplicationExitReason(&mut out) };
+    crate::result::check(res)?;
+    Ok(out)
 }
 /// Gets the last foreground capture image (1280x720 RGBA8).
-///
 ///
 /// # Panics
 ///
 /// Panics if `buffer` is not exactly 0x384000 bytes.
-pub fn applet_get_last_foreground_capture_image_ex(
-    buffer: &mut [u8],
-    flag: &mut bool,
-) -> crate::Result<()> {
-    assert_eq!(buffer.len(), 0x384000, "capture image buffer must be 0x384000 bytes");
+pub fn last_foreground_capture_image_ex(buffer: &mut [u8]) -> crate::Result<bool> {
+    let mut flag: bool = false;
+    assert_eq!(
+        buffer.len(),
+        0x384000,
+        "capture image buffer must be 0x384000 bytes"
+    );
     let res = unsafe {
         sys::appletGetLastForegroundCaptureImageEx(
             buffer.as_mut_ptr().cast(),
             buffer.len(),
-            flag,
+            &mut flag,
         )
     };
-    crate::result::check(res)
+    crate::result::check(res)?;
+    Ok(flag)
 }
-pub fn applet_get_launch_storage_info_for_debug(app_storage_id: &mut sys::NcmStorageId, update_storage_id: &mut sys::NcmStorageId) -> crate::Result<()> {
-    let res = unsafe { sys::appletGetLaunchStorageInfoForDebug(app_storage_id, update_storage_id) };
-    crate::result::check(res)
+
+/// Gets the LaunchStorageInfo.
+///
+/// Only available with `AppletType_*Application` on 2.0.0+, or with
+/// `AppletType_LibraryApplet` on 9.0.0+.
+///
+/// Calls `appletGetLaunchStorageInfoForDebug`.
+pub fn launch_storage_info_for_debug() -> crate::Result<(sys::NcmStorageId, sys::NcmStorageId)> {
+    let mut app_storage_id: sys::NcmStorageId = 0;
+    let mut update_storage_id: sys::NcmStorageId = 0;
+    let res = unsafe {
+        sys::appletGetLaunchStorageInfoForDebug(&mut app_storage_id, &mut update_storage_id)
+    };
+    crate::result::check(res)?;
+    Ok((app_storage_id, update_storage_id))
 }
-pub fn applet_get_library_applet_info(info: &mut sys::LibAppletInfo) -> crate::Result<()> {
-    let res = unsafe { sys::appletGetLibraryAppletInfo(info) };
-    crate::result::check(res)
+
+/// Gets the `LibAppletInfo` for the current `LibraryApplet`.
+///
+/// Only available with `AppletType_LibraryApplet`.
+///
+/// Calls `appletGetLibraryAppletInfo`.
+pub fn library_applet_info() -> crate::Result<sys::LibAppletInfo> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut info: sys::LibAppletInfo = unsafe { core::mem::zeroed() };
+    let res = unsafe { sys::appletGetLibraryAppletInfo(&mut info) };
+    crate::result::check(res)?;
+    Ok(info)
 }
-pub fn applet_get_main_applet_application_control_property(nacp: &mut sys::NacpStruct) -> crate::Result<()> {
-    let res = unsafe { sys::appletGetMainAppletApplicationControlProperty(nacp) };
-    crate::result::check(res)
+
+/// Gets the `NacpStruct` for the MainApplet.
+///
+/// Only available with `AppletType_LibraryApplet` on 2.0.0+.
+///
+/// Calls `appletGetMainAppletApplicationControlProperty`.
+pub fn main_applet_application_control_property() -> crate::Result<sys::NacpStruct> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut nacp: sys::NacpStruct = unsafe { core::mem::zeroed() };
+    let res = unsafe { sys::appletGetMainAppletApplicationControlProperty(&mut nacp) };
+    crate::result::check(res)?;
+    Ok(nacp)
 }
-pub fn applet_get_main_applet_available_users(uids: &mut sys::AccountUid, count: sys::s32, flag: &mut bool, total_out: &mut sys::s32) -> crate::Result<()> {
-    let res = unsafe { sys::appletGetMainAppletAvailableUsers(uids, count, flag, total_out) };
-    crate::result::check(res)
+
+/// Gets an array of userIds for the MainApplet AvailableUsers.
+///
+/// Only available with `AppletType_LibraryApplet` on 6.0.0+.
+///
+/// Calls `appletGetMainAppletAvailableUsers`.
+pub fn main_applet_available_users(uids: &mut [sys::AccountUid]) -> crate::Result<(bool, usize)> {
+    let mut flag: bool = false;
+    let mut total: sys::s32 = 0;
+    // SAFETY: the count passed to libnx is the length of the slice it is paired with.
+    let res = unsafe {
+        sys::appletGetMainAppletAvailableUsers(
+            uids.as_mut_ptr(),
+            crate::slice_len(uids),
+            &mut flag,
+            &mut total,
+        )
+    };
+    crate::result::check(res)?;
+    Ok((flag, total as usize))
 }
-pub fn applet_get_main_applet_identity_info(info: &mut sys::AppletIdentityInfo) -> crate::Result<()> {
-    let res = unsafe { sys::appletGetMainAppletIdentityInfo(info) };
-    crate::result::check(res)
+
+/// Gets the `AppletIdentityInfo` for the MainApplet.
+///
+/// Only available with `AppletType_LibraryApplet`.
+///
+/// Calls `appletGetMainAppletIdentityInfo`.
+pub fn main_applet_identity_info() -> crate::Result<sys::AppletIdentityInfo> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut info: sys::AppletIdentityInfo = unsafe { core::mem::zeroed() };
+    let res = unsafe { sys::appletGetMainAppletIdentityInfo(&mut info) };
+    crate::result::check(res)?;
+    Ok(info)
 }
-pub fn applet_get_main_applet_storage_id(storage_id: &mut sys::NcmStorageId) -> crate::Result<()> {
-    let res = unsafe { sys::appletGetMainAppletStorageId(storage_id) };
-    crate::result::check(res)
+
+/// Gets the `NcmStorageId` for the MainApplet.
+///
+/// Only available with `AppletType_LibraryApplet` on 2.0.0+.
+///
+/// Calls `appletGetMainAppletStorageId`.
+pub fn main_applet_storage_id() -> crate::Result<sys::NcmStorageId> {
+    let mut storage_id: sys::NcmStorageId = 0;
+    let res = unsafe { sys::appletGetMainAppletStorageId(&mut storage_id) };
+    crate::result::check(res)?;
+    Ok(storage_id)
 }
-pub fn applet_get_message(msg: &mut sys::u32_) -> crate::Result<()> {
-    let res = unsafe { sys::appletGetMessage(msg) };
-    crate::result::check(res)
+
+/// Gets a notification message, see `AppletMessage`.
+///
+/// Calls `appletGetMessage`.
+pub fn message() -> crate::Result<u32> {
+    let mut msg: sys::u32_ = 0;
+    let res = unsafe { sys::appletGetMessage(&mut msg) };
+    crate::result::check(res)?;
+    Ok(msg)
 }
-pub fn applet_get_message_event() -> *mut sys::Event {
+
+/// Gets the event associated with notification messages.
+///
+/// Calls `appletGetMessageEvent`.
+pub fn message_event() -> *mut sys::Event {
     unsafe { sys::appletGetMessageEvent() }
 }
-pub fn applet_get_next_return_destination_applet_identity_info(info: &mut sys::AppletIdentityInfo) -> crate::Result<()> {
-    let res = unsafe { sys::appletGetNextReturnDestinationAppletIdentityInfo(info) };
-    crate::result::check(res)
+
+/// Gets the `AppletIdentityInfo` for the NextReturnDestinationApplet.
+///
+/// Only available with `AppletType_LibraryApplet` on 4.0.0+.
+///
+/// Calls `appletGetNextReturnDestinationAppletIdentityInfo`.
+pub fn next_return_destination_applet_identity_info() -> crate::Result<sys::AppletIdentityInfo> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut info: sys::AppletIdentityInfo = unsafe { core::mem::zeroed() };
+    let res = unsafe { sys::appletGetNextReturnDestinationAppletIdentityInfo(&mut info) };
+    crate::result::check(res)?;
+    Ok(info)
 }
-pub fn applet_get_notification_storage_channel_event(out_event: &mut sys::Event) -> crate::Result<()> {
-    let res = unsafe { sys::appletGetNotificationStorageChannelEvent(out_event) };
-    crate::result::check(res)
+
+/// Gets an Event which is signaled when a new storage is available with
+/// `appletTryPopFromNotificationStorageChannel` where previously no storage was available,
+/// this event is automatically cleared by the system once the last storage is popped.
+///
+/// Only available with `AppletType_*Application` on 9.0.0+.
+///
+/// Calls `appletGetNotificationStorageChannelEvent`.
+pub fn notification_storage_channel_event() -> crate::Result<crate::sync::Event> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+    let res = unsafe { sys::appletGetNotificationStorageChannelEvent(&mut out_event) };
+    crate::result::check(res)?;
+    // SAFETY: libnx filled in the event and this is its only owner.
+    Ok(unsafe { crate::sync::Event::from_raw(out_event) })
 }
-pub fn applet_get_pop_extra_storage_event(out_event: &mut sys::Event) -> crate::Result<()> {
-    let res = unsafe { sys::appletGetPopExtraStorageEvent(out_event) };
-    crate::result::check(res)
+
+/// Gets an Event which is signaled when a new storage is available with
+/// `appletPopExtraStorage` where previously no storage was available, this event is
+/// automatically cleared by the system once the last storage is popped.
+///
+/// Only available with `AppletType_LibraryApplet`.
+///
+/// Calls `appletGetPopExtraStorageEvent`.
+pub fn pop_extra_storage_event() -> crate::Result<crate::sync::Event> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+    let res = unsafe { sys::appletGetPopExtraStorageEvent(&mut out_event) };
+    crate::result::check(res)?;
+    // SAFETY: libnx filled in the event and this is its only owner.
+    Ok(unsafe { crate::sync::Event::from_raw(out_event) })
 }
-pub fn applet_get_pop_from_general_channel_event(out_event: &mut sys::Event) -> crate::Result<()> {
-    let res = unsafe { sys::appletGetPopFromGeneralChannelEvent(out_event) };
-    crate::result::check(res)
+
+/// Gets an Event which is signaled when a new storage is available with
+/// `appletPopFromGeneralChannel` where previously no storage was available, this event is
+/// automatically cleared by the system once the last storage is popped.
+///
+/// Only available with `AppletType_SystemApplet`, or on 15.0.0+ with
+/// `AppletType_LibraryApplet`.
+///
+/// Calls `appletGetPopFromGeneralChannelEvent`.
+pub fn pop_from_general_channel_event() -> crate::Result<crate::sync::Event> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+    let res = unsafe { sys::appletGetPopFromGeneralChannelEvent(&mut out_event) };
+    crate::result::check(res)?;
+    // SAFETY: libnx filled in the event and this is its only owner.
+    Ok(unsafe { crate::sync::Event::from_raw(out_event) })
 }
-pub fn applet_get_pop_in_data_event(out_event: &mut sys::Event) -> crate::Result<()> {
-    let res = unsafe { sys::appletGetPopInDataEvent(out_event) };
-    crate::result::check(res)
+
+/// Gets an Event which is signaled when a new storage is available with `appletPopInData`
+/// where previously no storage was available, this event is automatically cleared by the
+/// system once the last storage is popped.
+///
+/// Only available with `AppletType_LibraryApplet`.
+///
+/// Calls `appletGetPopInDataEvent`.
+pub fn pop_in_data_event() -> crate::Result<crate::sync::Event> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+    let res = unsafe { sys::appletGetPopInDataEvent(&mut out_event) };
+    crate::result::check(res)?;
+    // SAFETY: libnx filled in the event and this is its only owner.
+    Ok(unsafe { crate::sync::Event::from_raw(out_event) })
 }
-pub fn applet_get_pop_interactive_in_data_event(out_event: &mut sys::Event) -> crate::Result<()> {
-    let res = unsafe { sys::appletGetPopInteractiveInDataEvent(out_event) };
-    crate::result::check(res)
+
+/// Gets an Event which is signaled when a new storage is available with
+/// `appletPopInteractiveInData` where previously no storage was available, this event is
+/// automatically cleared by the system once the last storage is popped.
+///
+/// Only available with `AppletType_LibraryApplet`.
+///
+/// Calls `appletGetPopInteractiveInDataEvent`.
+pub fn pop_interactive_in_data_event() -> crate::Result<crate::sync::Event> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+    let res = unsafe { sys::appletGetPopInteractiveInDataEvent(&mut out_event) };
+    crate::result::check(res)?;
+    // SAFETY: libnx filled in the event and this is its only owner.
+    Ok(unsafe { crate::sync::Event::from_raw(out_event) })
 }
-pub fn applet_get_previous_program_index(program_index: &mut sys::s32) -> crate::Result<()> {
-    let res = unsafe { sys::appletGetPreviousProgramIndex(program_index) };
-    crate::result::check(res)
+
+/// Gets the ProgramIndex of the program which launched this program.
+///
+/// Only available with `AppletType_*Application` on 5.0.0+.
+///
+/// Calls `appletGetPreviousProgramIndex`.
+pub fn previous_program_index() -> crate::Result<i32> {
+    let mut program_index: sys::s32 = 0;
+    let res = unsafe { sys::appletGetPreviousProgramIndex(&mut program_index) };
+    crate::result::check(res)?;
+    Ok(program_index)
 }
-pub fn applet_get_program_total_active_time(active_time: &mut sys::u64_) -> crate::Result<()> {
-    let res = unsafe { sys::appletGetProgramTotalActiveTime(active_time) };
-    crate::result::check(res)
+
+/// Gets the total time in nanoseconds that the current process was actively running (not
+/// suspended), relative to when `appletInitialize` was last used.
+///
+/// Only available with 6.0.0+.
+///
+/// Calls `appletGetProgramTotalActiveTime`.
+pub fn program_total_active_time() -> crate::Result<u64> {
+    let mut active_time: sys::u64_ = 0;
+    let res = unsafe { sys::appletGetProgramTotalActiveTime(&mut active_time) };
+    crate::result::check(res)?;
+    Ok(active_time)
 }
-pub fn applet_get_reader_lock_accessor_ex(a: &mut sys::AppletLockAccessor, inval: sys::u32_) -> crate::Result<()> {
-    let res = unsafe { sys::appletGetReaderLockAccessorEx(a, inval) };
-    crate::result::check(res)
+
+/// Gets a Reader `AppletLockAccessor`.
+///
+/// Only available with 2.0.0+.
+///
+/// Calls `appletGetReaderLockAccessorEx`.
+///
+/// `lock_id` must be 0-3; 0 is the HOME Button lock.
+pub fn reader_lock_accessor_ex(lock_id: sys::u32_) -> crate::Result<LockAccessor> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut raw: sys::AppletLockAccessor = unsafe { mem::zeroed() };
+    let res = unsafe { sys::appletGetReaderLockAccessorEx(&mut raw, lock_id) };
+    crate::result::check(res)?;
+    Ok(LockAccessor { raw })
 }
-pub fn applet_get_service_session_applet_common_functions() -> *mut sys::Service {
+
+/// Gets the Service object for IAppletCommonFunctions. Only initialized with
+/// `AppletType_SystemApplet`, `AppletType_LibraryApplet`, or `AppletType_OverlayApplet`, on
+/// 7.0.0+.
+///
+/// Calls `appletGetServiceSession_AppletCommonFunctions`.
+pub fn service_session_applet_common_functions() -> *mut sys::Service {
     unsafe { sys::appletGetServiceSession_AppletCommonFunctions() }
 }
-pub fn applet_get_service_session_application_creator() -> *mut sys::Service {
+
+/// Gets the Service object for IApplicationCreator. Only initialized with
+/// `AppletType_SystemApplet`.
+///
+/// Calls `appletGetServiceSession_ApplicationCreator`.
+pub fn service_session_application_creator() -> *mut sys::Service {
     unsafe { sys::appletGetServiceSession_ApplicationCreator() }
 }
-pub fn applet_get_service_session_audio_controller() -> *mut sys::Service {
+
+/// Gets the Service object for IAudioController.
+///
+/// Calls `appletGetServiceSession_AudioController`.
+pub fn service_session_audio_controller() -> *mut sys::Service {
     unsafe { sys::appletGetServiceSession_AudioController() }
 }
-pub fn applet_get_service_session_common_state_getter() -> *mut sys::Service {
+
+/// Gets the Service object for ICommonStateGetter.
+///
+/// Calls `appletGetServiceSession_CommonStateGetter`.
+pub fn service_session_common_state_getter() -> *mut sys::Service {
     unsafe { sys::appletGetServiceSession_CommonStateGetter() }
 }
-pub fn applet_get_service_session_debug_functions() -> *mut sys::Service {
+
+/// Gets the Service object for IDebugFunctions.
+///
+/// Calls `appletGetServiceSession_DebugFunctions`.
+pub fn service_session_debug_functions() -> *mut sys::Service {
     unsafe { sys::appletGetServiceSession_DebugFunctions() }
 }
-pub fn applet_get_service_session_display_controller() -> *mut sys::Service {
+
+/// Gets the Service object for IDisplayController.
+///
+/// Calls `appletGetServiceSession_DisplayController`.
+pub fn service_session_display_controller() -> *mut sys::Service {
     unsafe { sys::appletGetServiceSession_DisplayController() }
 }
-pub fn applet_get_service_session_functions() -> *mut sys::Service {
+
+/// Gets the Service object for I*Functions, specific to each AppletType
+/// (IApplicationFunctions for `AppletType_*Application`). Not initialized with
+/// `AppletType_LibraryApplet` pre-15.0.0. On 15.0.0+ with `AppletType_LibraryApplet` this
+/// returns the object for IHomeMenuFunctions.
+///
+/// Calls `appletGetServiceSession_Functions`.
+pub fn service_session_functions() -> *mut sys::Service {
     unsafe { sys::appletGetServiceSession_Functions() }
 }
-pub fn applet_get_service_session_global_state_controller() -> *mut sys::Service {
+
+/// Gets the Service object for IGlobalStateController. Only initialized with
+/// `AppletType_SystemApplet`, or on 15.0.0+ with
+/// `AppletType_LibraryApplet`/`AppletType_OverlayApplet`.
+///
+/// Calls `appletGetServiceSession_GlobalStateController`.
+pub fn service_session_global_state_controller() -> *mut sys::Service {
     unsafe { sys::appletGetServiceSession_GlobalStateController() }
 }
-pub fn applet_get_service_session_library_applet_creator() -> *mut sys::Service {
+
+/// Gets the Service object for ILibraryAppletCreator.
+///
+/// Calls `appletGetServiceSession_LibraryAppletCreator`.
+pub fn service_session_library_applet_creator() -> *mut sys::Service {
     unsafe { sys::appletGetServiceSession_LibraryAppletCreator() }
 }
-pub fn applet_get_service_session_library_applet_self_accessor() -> *mut sys::Service {
+
+/// Gets the Service object for ILibraryAppletSelfAccessor. Only initialized with
+/// `AppletType_LibraryApplet`.
+///
+/// Calls `appletGetServiceSession_LibraryAppletSelfAccessor`.
+pub fn service_session_library_applet_self_accessor() -> *mut sys::Service {
     unsafe { sys::appletGetServiceSession_LibraryAppletSelfAccessor() }
 }
-pub fn applet_get_service_session_process_winding_controller() -> *mut sys::Service {
+
+/// Gets the Service object for IProcessWindingController. Only initialized with
+/// `AppletType_LibraryApplet`.
+///
+/// Calls `appletGetServiceSession_ProcessWindingController`.
+pub fn service_session_process_winding_controller() -> *mut sys::Service {
     unsafe { sys::appletGetServiceSession_ProcessWindingController() }
 }
-pub fn applet_get_service_session_proxy() -> *mut sys::Service {
+
+/// Gets the Service object for the actual "appletOE"/"appletAE" service session.
+///
+/// Calls `appletGetServiceSession_Proxy`.
+pub fn service_session_proxy() -> *mut sys::Service {
     unsafe { sys::appletGetServiceSession_Proxy() }
 }
-pub fn applet_get_service_session_self_controller() -> *mut sys::Service {
+
+/// Gets the Service object for ISelfController.
+///
+/// Calls `appletGetServiceSession_SelfController`.
+pub fn service_session_self_controller() -> *mut sys::Service {
     unsafe { sys::appletGetServiceSession_SelfController() }
 }
-pub fn applet_get_service_session_window_controller() -> *mut sys::Service {
+
+/// Gets the Service object for IWindowController.
+///
+/// Calls `appletGetServiceSession_WindowController`.
+pub fn service_session_window_controller() -> *mut sys::Service {
     unsafe { sys::appletGetServiceSession_WindowController() }
 }
-pub fn applet_get_system_shared_buffer_handle(_shared_buffer_handle: &mut sys::u64_) -> crate::Result<()> {
-    let res = unsafe { sys::appletGetSystemSharedBufferHandle(_shared_buffer_handle) };
-    crate::result::check(res)
+
+/// Same as `appletGetSystemSharedLayerHandle` except this just gets the SharedBufferHandle.
+///
+/// Only available with 5.0.0+. Not usable with `AppletType_*Application`.
+///
+/// Calls `appletGetSystemSharedBufferHandle`.
+pub fn system_shared_buffer_handle() -> crate::Result<u64> {
+    let mut _shared_buffer_handle: sys::u64_ = 0;
+    let res = unsafe { sys::appletGetSystemSharedBufferHandle(&mut _shared_buffer_handle) };
+    crate::result::check(res)?;
+    Ok(_shared_buffer_handle)
 }
-pub fn applet_get_system_shared_layer_handle(_shared_buffer_handle: &mut sys::u64_, _shared_layer_handle: &mut sys::u64_) -> crate::Result<()> {
-    let res = unsafe { sys::appletGetSystemSharedLayerHandle(_shared_buffer_handle, _shared_layer_handle) };
-    crate::result::check(res)
-}
-pub fn applet_get_writer_lock_accessor_ex(a: &mut sys::AppletLockAccessor, inval: sys::u32_) -> crate::Result<()> {
-    let res = unsafe { sys::appletGetWriterLockAccessorEx(a, inval) };
-    crate::result::check(res)
-}
-pub fn applet_gpu_error_handler_close(g: &mut sys::AppletGpuErrorHandler) {
-    unsafe { sys::appletGpuErrorHandlerClose(g) };
-}
-pub fn applet_gpu_error_handler_finish_manual_gpu_error_handling(g: &mut sys::AppletGpuErrorHandler) -> crate::Result<()> {
-    let res = unsafe { sys::appletGpuErrorHandlerFinishManualGpuErrorHandling(g) };
-    crate::result::check(res)
-}
-pub fn applet_gpu_error_handler_get_manual_gpu_error_detection_system_event(g: &mut sys::AppletGpuErrorHandler, out_event: &mut sys::Event) -> crate::Result<()> {
-    let res = unsafe { sys::appletGpuErrorHandlerGetManualGpuErrorDetectionSystemEvent(g, out_event) };
-    crate::result::check(res)
-}
-/// Gets manual GPU error info into `buffer` and returns the output value.
-pub fn applet_gpu_error_handler_get_manual_gpu_error_info(
-    g: &mut sys::AppletGpuErrorHandler,
-    buffer: &mut [u8],
-) -> crate::Result<u64> {
-    let mut out = 0u64;
-    // length.
+
+/// Gets the System SharedBufferHandle and SharedLayerHandle.
+///
+/// Only available with 4.0.0+. Not usable with `AppletType_*Application`.
+///
+/// Calls `appletGetSystemSharedLayerHandle`.
+pub fn system_shared_layer_handle() -> crate::Result<(u64, u64)> {
+    let mut _shared_buffer_handle: sys::u64_ = 0;
+    let mut _shared_layer_handle: sys::u64_ = 0;
     let res = unsafe {
-        sys::appletGpuErrorHandlerGetManualGpuErrorInfo(
-            g,
-            buffer.as_mut_ptr().cast(),
-            buffer.len(),
-            &mut out,
-        )
+        sys::appletGetSystemSharedLayerHandle(&mut _shared_buffer_handle, &mut _shared_layer_handle)
     };
     crate::result::check(res)?;
-    Ok(out)
+    Ok((_shared_buffer_handle, _shared_layer_handle))
 }
-pub fn applet_gpu_error_handler_get_manual_gpu_error_info_size(g: &mut sys::AppletGpuErrorHandler, out: &mut sys::u64_) -> crate::Result<()> {
-    let res = unsafe { sys::appletGpuErrorHandlerGetManualGpuErrorInfoSize(g, out) };
-    crate::result::check(res)
-}
-pub fn applet_holder_active(h: &mut sys::AppletHolder) -> bool {
-    unsafe { sys::appletHolderActive(h) }
-}
-pub fn applet_holder_check_finished(h: &mut sys::AppletHolder) -> bool {
-    unsafe { sys::appletHolderCheckFinished(h) }
-}
-pub fn applet_holder_close(h: &mut sys::AppletHolder) {
-    unsafe { sys::appletHolderClose(h) };
-}
-pub fn applet_holder_get_exit_reason(h: &mut sys::AppletHolder) -> sys::LibAppletExitReason {
-    unsafe { sys::appletHolderGetExitReason(h) }
-}
-pub fn applet_holder_get_indirect_layer_consumer_handle(h: &mut sys::AppletHolder, out: &mut sys::u64_) -> crate::Result<()> {
-    let res = unsafe { sys::appletHolderGetIndirectLayerConsumerHandle(h, out) };
-    crate::result::check(res)
-}
-pub fn applet_holder_get_library_applet_info(h: &mut sys::AppletHolder, info: &mut sys::LibAppletInfo) -> crate::Result<()> {
-    let res = unsafe { sys::appletHolderGetLibraryAppletInfo(h, info) };
-    crate::result::check(res)
-}
-/// Returns a wait token for the holder pop interactive out data event.
+
+/// Gets a Writer `AppletLockAccessor`.
 ///
-/// Calls `appletHolderGetPopInteractiveOutDataEvent` and then libnx's
-/// `waiterForEvent`. The token borrows the holder and returns `None` when
-/// libnx has no event.
-pub fn applet_holder_get_pop_interactive_out_data_event(
-    h: &mut sys::AppletHolder,
-) -> crate::Result<Option<crate::sync::WaitToken<'_>>> {
-    let mut event: *mut sys::Event = core::ptr::null_mut();
-    let res = unsafe { sys::appletHolderGetPopInteractiveOutDataEvent(h, &mut event) };
+/// Only available with 7.0.0+. On older sysvers, this is only available with
+/// `AppletType_SystemApplet` on 2.0.0+.
+///
+/// Calls `appletGetWriterLockAccessorEx`.
+///
+/// `lock_id` must be 0-3; 0 is the HOME Button lock.
+pub fn writer_lock_accessor_ex(lock_id: sys::u32_) -> crate::Result<LockAccessor> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut raw: sys::AppletLockAccessor = unsafe { mem::zeroed() };
+    let res = unsafe { sys::appletGetWriterLockAccessorEx(&mut raw, lock_id) };
     crate::result::check(res)?;
-    if event.is_null() {
-        return Ok(None);
-    }
-    // SAFETY: the event belongs to the holder and lives while `h` is
-    // borrowed.
-    let raw = unsafe { sys::nxrs_inline_waiterForEvent(event) };
-    Ok(Some(crate::sync::WaitToken::from_waitable(raw)))
+    Ok(LockAccessor { raw })
 }
-pub fn applet_holder_join(h: &mut sys::AppletHolder) {
-    unsafe { sys::appletHolderJoin(h) };
-}
-pub fn applet_holder_jump(h: &mut sys::AppletHolder) -> crate::Result<()> {
-    let res = unsafe { sys::appletHolderJump(h) };
-    crate::result::check(res)
-}
-pub fn applet_holder_pop_interactive_out_data(h: &mut sys::AppletHolder, s: &mut sys::AppletStorage) -> crate::Result<()> {
-    let res = unsafe { sys::appletHolderPopInteractiveOutData(h, s) };
-    crate::result::check(res)
-}
-pub fn applet_holder_pop_out_data(h: &mut sys::AppletHolder, s: &mut sys::AppletStorage) -> crate::Result<()> {
-    let res = unsafe { sys::appletHolderPopOutData(h, s) };
-    crate::result::check(res)
-}
-pub fn applet_holder_preset_library_applet_gpu_time_slice_zero(h: &mut sys::AppletHolder) -> crate::Result<()> {
-    let res = unsafe { sys::appletHolderPresetLibraryAppletGpuTimeSliceZero(h) };
-    crate::result::check(res)
-}
-pub fn applet_holder_push_extra_storage(h: &mut sys::AppletHolder, s: &mut sys::AppletStorage) -> crate::Result<()> {
-    let res = unsafe { sys::appletHolderPushExtraStorage(h, s) };
-    crate::result::check(res)
-}
-pub fn applet_holder_push_in_data(h: &mut sys::AppletHolder, s: &mut sys::AppletStorage) -> crate::Result<()> {
-    let res = unsafe { sys::appletHolderPushInData(h, s) };
-    crate::result::check(res)
-}
-pub fn applet_holder_push_interactive_in_data(h: &mut sys::AppletHolder, s: &mut sys::AppletStorage) -> crate::Result<()> {
-    let res = unsafe { sys::appletHolderPushInteractiveInData(h, s) };
-    crate::result::check(res)
-}
-pub fn applet_holder_request_exit(h: &mut sys::AppletHolder) -> crate::Result<()> {
-    let res = unsafe { sys::appletHolderRequestExit(h) };
-    crate::result::check(res)
-}
-pub fn applet_holder_request_exit_or_terminate(h: &mut sys::AppletHolder, timeout: sys::u64_) -> crate::Result<()> {
-    let res = unsafe { sys::appletHolderRequestExitOrTerminate(h, timeout) };
-    crate::result::check(res)
-}
-pub fn applet_holder_set_out_of_focus_application_suspending_enabled(h: &mut sys::AppletHolder, flag: bool) -> crate::Result<()> {
-    let res = unsafe { sys::appletHolderSetOutOfFocusApplicationSuspendingEnabled(h, flag) };
-    crate::result::check(res)
-}
-pub fn applet_holder_start(h: &mut sys::AppletHolder) -> crate::Result<()> {
-    let res = unsafe { sys::appletHolderStart(h) };
-    crate::result::check(res)
-}
-pub fn applet_holder_terminate(h: &mut sys::AppletHolder) -> crate::Result<()> {
-    let res = unsafe { sys::appletHolderTerminate(h) };
-    crate::result::check(res)
-}
-pub fn applet_holder_wait_interactive_out(h: &mut sys::AppletHolder) -> bool {
-    unsafe { sys::appletHolderWaitInteractiveOut(h) }
-}
+
 /// Registers an applet status hook.
-///
 ///
 /// # Safety
 ///
 /// `cookie` must stay at a fixed address until it is unhooked with
 /// `applet_unhook`. `callback` must be valid while it is hooked, and `param`
 /// must stay valid for the callback.
-pub unsafe fn applet_hook(
+pub unsafe fn hook(
     cookie: &mut sys::AppletHookCookie,
     callback: sys::AppletHookFn,
     param: *mut core::ffi::c_void,
@@ -1499,73 +2002,181 @@ pub unsafe fn applet_hook(
     // SAFETY: the caller guarantees lifetime and validity of the arguments.
     unsafe { sys::appletHook(cookie, callback, param) }
 }
-pub fn applet_initialize() -> crate::Result<()> {
+
+/// Initialize applet, called automatically during app startup.
+///
+/// Calls `appletInitialize`.
+pub fn initialize() -> crate::Result<()> {
     let res = unsafe { sys::appletInitialize() };
     crate::result::check(res)
 }
-pub fn applet_initialize_application_copyright_frame_buffer() -> crate::Result<()> {
+
+/// Initializes the ApplicationCopyrightFrameBuffer, with dimensions 1280x720 + the tmem for
+/// it. This is used as an overlay for screenshots.
+///
+/// Only available with `AppletType_*Application` on 5.0.0+.
+///
+/// Calls `appletInitializeApplicationCopyrightFrameBuffer`.
+pub fn initialize_application_copyright_frame_buffer() -> crate::Result<()> {
     let res = unsafe { sys::appletInitializeApplicationCopyrightFrameBuffer() };
     crate::result::check(res)
 }
-pub fn applet_initialize_game_play_recording() -> crate::Result<()> {
+
+/// Initializes video recording. This allocates a 0x6000000-byte buffer for the
+/// TransferMemory, cleanup is handled automatically during app exit in `appletExit`. Only
+/// available with `AppletType_Application` on 3.0.0+, hence errors from this can be ignored.
+/// Video recording is only fully available system-side with 4.0.0+. Only usable when running
+/// under an application which supports video recording. Using this is only needed when the
+/// host application control.nacp has VideoCaptureMode set to Enabled, with Automatic
+/// appletInitializeGamePlayRecording is not needed.
+///
+/// Calls `appletInitializeGamePlayRecording`.
+pub fn initialize_game_play_recording() -> crate::Result<()> {
     let res = unsafe { sys::appletInitializeGamePlayRecording() };
     crate::result::check(res)
 }
-pub fn applet_invalidate_transition_layer() -> crate::Result<()> {
+
+/// Invalidates transition layer.
+///
+/// Calls `appletInvalidateTransitionLayer`.
+pub fn invalidate_transition_layer() -> crate::Result<()> {
     let res = unsafe { sys::appletInvalidateTransitionLayer() };
     crate::result::check(res)
 }
-pub fn applet_is_auto_power_down_requested(out: &mut bool) -> crate::Result<()> {
-    let res = unsafe { sys::appletIsAutoPowerDownRequested(out) };
-    crate::result::check(res)
+
+/// IsAutoPowerDownRequested. Uses an idle:sys cmd internally.
+///
+/// Only available with `AppletType_SystemApplet` on 7.0.0+, or on 15.0.0+ with
+/// `AppletType_LibraryApplet`/`AppletType_OverlayApplet`.
+///
+/// Calls `appletIsAutoPowerDownRequested`.
+pub fn is_auto_power_down_requested() -> crate::Result<bool> {
+    let mut out: bool = false;
+    let res = unsafe { sys::appletIsAutoPowerDownRequested(&mut out) };
+    crate::result::check(res)?;
+    Ok(out)
 }
-pub fn applet_is_auto_sleep_disabled(out: &mut bool) -> crate::Result<()> {
-    let res = unsafe { sys::appletIsAutoSleepDisabled(out) };
-    crate::result::check(res)
+
+/// Gets AutoSleepDisabled.
+///
+/// Only available with 5.0.0+.
+///
+/// Calls `appletIsAutoSleepDisabled`.
+pub fn is_auto_sleep_disabled() -> crate::Result<bool> {
+    let mut out: bool = false;
+    let res = unsafe { sys::appletIsAutoSleepDisabled(&mut out) };
+    crate::result::check(res)?;
+    Ok(out)
 }
-pub fn applet_is_force_terminate_application_disabled_for_debug(out: &mut bool) -> crate::Result<()> {
-    let res = unsafe { sys::appletIsForceTerminateApplicationDisabledForDebug(out) };
-    crate::result::check(res)
+
+/// Returns whether it is force terminate application disabled for debug.
+///
+/// Only available with `AppletType_SystemApplet` on 9.0.0+, or on 15.0.0+ with
+/// `AppletType_LibraryApplet`.
+///
+/// Calls `appletIsForceTerminateApplicationDisabledForDebug`.
+pub fn is_force_terminate_application_disabled_for_debug() -> crate::Result<bool> {
+    let mut out: bool = false;
+    let res = unsafe { sys::appletIsForceTerminateApplicationDisabledForDebug(&mut out) };
+    crate::result::check(res)?;
+    Ok(out)
 }
-pub fn applet_is_game_play_recording_supported(flag: &mut bool) -> crate::Result<()> {
-    let res = unsafe { sys::appletIsGamePlayRecordingSupported(flag) };
-    crate::result::check(res)
+
+/// Gets whether video recording is supported. See also `appletInitializeGamePlayRecording`.
+///
+/// Calls `appletIsGamePlayRecordingSupported`.
+pub fn is_game_play_recording_supported() -> crate::Result<bool> {
+    let mut flag: bool = false;
+    let res = unsafe { sys::appletIsGamePlayRecordingSupported(&mut flag) };
+    crate::result::check(res)?;
+    Ok(flag)
 }
-pub fn applet_is_health_warning_required(out: &mut bool) -> crate::Result<()> {
-    let res = unsafe { sys::appletIsHealthWarningRequired(out) };
-    crate::result::check(res)
+
+/// Returns whether it is health warning required.
+///
+/// Only available with `AppletType_OverlayApplet` on 10.0.0+.
+///
+/// Calls `appletIsHealthWarningRequired`.
+pub fn is_health_warning_required() -> crate::Result<bool> {
+    let mut out: bool = false;
+    let res = unsafe { sys::appletIsHealthWarningRequired(&mut out) };
+    crate::result::check(res)?;
+    Ok(out)
 }
-pub fn applet_is_home_button_short_pressed_blocked(out: &mut bool) -> crate::Result<()> {
-    let res = unsafe { sys::appletIsHomeButtonShortPressedBlocked(out) };
-    crate::result::check(res)
+
+/// Returns whether it is home button short pressed blocked.
+///
+/// Only available with `AppletType_SystemApplet`, `AppletType_LibraryApplet`, or
+/// `AppletType_OverlayApplet`, on 10.0.0+.
+///
+/// Calls `appletIsHomeButtonShortPressedBlocked`.
+pub fn is_home_button_short_pressed_blocked() -> crate::Result<bool> {
+    let mut out: bool = false;
+    let res = unsafe { sys::appletIsHomeButtonShortPressedBlocked(&mut out) };
+    crate::result::check(res)?;
+    Ok(out)
 }
-pub fn applet_is_illuminance_available(out: &mut bool) -> crate::Result<()> {
-    let res = unsafe { sys::appletIsIlluminanceAvailable(out) };
-    crate::result::check(res)
+
+/// Gets whether Illuminance is available.
+///
+/// Only available with 3.0.0+.
+///
+/// Calls `appletIsIlluminanceAvailable`.
+pub fn is_illuminance_available() -> crate::Result<bool> {
+    let mut out: bool = false;
+    let res = unsafe { sys::appletIsIlluminanceAvailable(&mut out) };
+    crate::result::check(res)?;
+    Ok(out)
 }
-pub fn applet_is_sleep_enabled(out: &mut bool) -> crate::Result<()> {
-    let res = unsafe { sys::appletIsSleepEnabled(out) };
-    crate::result::check(res)
+
+/// Returns whether it is sleep enabled.
+///
+/// Only available with `AppletType_SystemApplet` on 11.0.0+, or on 15.0.0+ with
+/// `AppletType_LibraryApplet`.
+///
+/// Calls `appletIsSleepEnabled`.
+pub fn is_sleep_enabled() -> crate::Result<bool> {
+    let mut out: bool = false;
+    let res = unsafe { sys::appletIsSleepEnabled(&mut out) };
+    crate::result::check(res)?;
+    Ok(out)
 }
-pub fn applet_is_system_buffer_sharing_enabled() -> crate::Result<()> {
+
+/// Checks whether SystemBufferSharing is enabled, throwing an error otherwise.
+///
+/// Only available with 4.0.0+. Not usable with `AppletType_*Application`.
+///
+/// Calls `appletIsSystemBufferSharingEnabled`.
+pub fn is_system_buffer_sharing_enabled() -> crate::Result<()> {
     let res = unsafe { sys::appletIsSystemBufferSharingEnabled() };
     crate::result::check(res)
 }
-pub fn applet_is_vr_mode_curtain_required(out: &mut bool) -> crate::Result<()> {
-    let res = unsafe { sys::appletIsVrModeCurtainRequired(out) };
-    crate::result::check(res)
+
+/// Returns whether it is vr mode curtain required.
+///
+/// Only available with `AppletType_SystemApplet`, `AppletType_LibraryApplet`, or
+/// `AppletType_OverlayApplet`, on 11.0.0+.
+///
+/// Calls `appletIsVrModeCurtainRequired`.
+pub fn is_vr_mode_curtain_required() -> crate::Result<bool> {
+    let mut out: bool = false;
+    let res = unsafe { sys::appletIsVrModeCurtainRequired(&mut out) };
+    crate::result::check(res)?;
+    Ok(out)
 }
 /// Jumps to a sub application program for development.
-///
 ///
 /// # Panics
 ///
 /// Panics if `buffer` is longer than 0x1000 bytes.
-pub fn applet_jump_to_sub_application_program_for_development(
+pub fn jump_to_sub_application_program_for_development(
     application_id: sys::u64_,
     buffer: &[u8],
 ) -> crate::Result<()> {
-    assert!(buffer.len() <= 0x1000, "storage buffer is longer than 0x1000 bytes");
+    assert!(
+        buffer.len() <= 0x1000,
+        "storage buffer is longer than 0x1000 bytes"
+    );
     let ptr = if buffer.is_empty() {
         core::ptr::null()
     } else {
@@ -1576,154 +2187,426 @@ pub fn applet_jump_to_sub_application_program_for_development(
     };
     crate::result::check(res)
 }
-pub fn applet_launch_dev_menu() -> crate::Result<()> {
+
+/// Launches DevMenu and the dev Overlay-applet. This will enter an infinite-sleep-loop on
+/// success.
+///
+/// Only available with `AppletType_SystemApplet` on 8.0.0+, or on 15.0.0+ with
+/// `AppletType_LibraryApplet`.
+///
+/// This verifies that DebugMode is enabled, then uses a ns cmd. That cmd then loads the
+/// system-settings for these two ProgramIds (which normally only exist on devunits), and
+/// verifies that these programs are installed + launches them.
+///
+/// Calls `appletLaunchDevMenu`.
+pub fn launch_dev_menu() -> crate::Result<()> {
     let res = unsafe { sys::appletLaunchDevMenu() };
     crate::result::check(res)
 }
-pub fn applet_load_and_apply_idle_policy_settings() -> crate::Result<()> {
+
+/// LoadAndApplyIdlePolicySettings. Uses an idle:sys cmd internally.
+///
+/// Only available with `AppletType_SystemApplet`, or on 15.0.0+ with
+/// `AppletType_LibraryApplet`/`AppletType_OverlayApplet`.
+///
+/// Calls `appletLoadAndApplyIdlePolicySettings`.
+pub fn load_and_apply_idle_policy_settings() -> crate::Result<()> {
     let res = unsafe { sys::appletLoadAndApplyIdlePolicySettings() };
     crate::result::check(res)
 }
-pub fn applet_lock_accessor_close(a: &mut sys::AppletLockAccessor) {
-    unsafe { sys::appletLockAccessorClose(a) };
-}
-pub fn applet_lock_accessor_lock(a: &mut sys::AppletLockAccessor) -> crate::Result<()> {
-    let res = unsafe { sys::appletLockAccessorLock(a) };
-    crate::result::check(res)
-}
-pub fn applet_lock_accessor_try_lock(a: &mut sys::AppletLockAccessor, flag: &mut bool) -> crate::Result<()> {
-    let res = unsafe { sys::appletLockAccessorTryLock(a, flag) };
-    crate::result::check(res)
-}
-pub fn applet_lock_accessor_unlock(a: &mut sys::AppletLockAccessor) -> crate::Result<()> {
-    let res = unsafe { sys::appletLockAccessorUnlock(a) };
-    crate::result::check(res)
-}
-pub fn applet_lock_foreground() -> crate::Result<()> {
+
+/// Locks the foreground.
+///
+/// Only available with `AppletType_SystemApplet`, or on 15.0.0+ with
+/// `AppletType_LibraryApplet`.
+///
+/// Calls `appletLockForeground`.
+pub fn lock_foreground() -> crate::Result<()> {
     let res = unsafe { sys::appletLockForeground() };
     crate::result::check(res)
 }
-pub fn applet_notify_cec_settings_changed() -> crate::Result<()> {
+
+/// NotifyCecSettingsChanged. Uses an omm cmd internally.
+///
+/// Only available with `AppletType_SystemApplet` on 2.0.0+, or on 15.0.0+ with
+/// `AppletType_LibraryApplet`/`AppletType_OverlayApplet`.
+///
+/// Calls `appletNotifyCecSettingsChanged`.
+pub fn notify_cec_settings_changed() -> crate::Result<()> {
     let res = unsafe { sys::appletNotifyCecSettingsChanged() };
     crate::result::check(res)
 }
-pub fn applet_open_main_application(a: &mut sys::AppletApplication) -> crate::Result<()> {
-    let res = unsafe { sys::appletOpenMainApplication(a) };
+
+/// Open an `AppletApplication` for the currently running Application.
+///
+/// Only available on 1.0.0-9.2.0.
+///
+/// Calls `appletOpenMainApplication`.
+pub fn open_main_application() -> crate::Result<Application> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut raw: sys::AppletApplication = unsafe { mem::zeroed() };
+    let res = unsafe { sys::appletOpenMainApplication(&mut raw) };
+    crate::result::check(res)?;
+    Ok(Application { raw })
+}
+
+/// Opens an `AppletGpuErrorHandler`.
+///
+/// The cached value loaded from `setsysGetDebugModeFlag` must be 1, otherwise an error is
+/// returned.
+///
+/// Only available with 11.0.0+.
+///
+/// Calls `appletOpenMyGpuErrorHandler`.
+pub fn open_my_gpu_error_handler() -> crate::Result<GpuErrorHandler> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut raw: sys::AppletGpuErrorHandler = unsafe { mem::zeroed() };
+    let res = unsafe { sys::appletOpenMyGpuErrorHandler(&mut raw) };
+    crate::result::check(res)?;
+    Ok(GpuErrorHandler { raw })
+}
+
+/// Overrides auto sleep time and dimming time.
+///
+/// Calls `appletOverrideAutoSleepTimeAndDimmingTime`.
+pub fn override_auto_sleep_time_and_dimming_time(
+    inval0: sys::s32,
+    inval1: sys::s32,
+    inval2: sys::s32,
+    inval3: sys::s32,
+) -> crate::Result<()> {
+    let res =
+        unsafe { sys::appletOverrideAutoSleepTimeAndDimmingTime(inval0, inval1, inval2, inval3) };
     crate::result::check(res)
 }
-pub fn applet_open_my_gpu_error_handler(g: &mut sys::AppletGpuErrorHandler) -> crate::Result<()> {
-    let res = unsafe { sys::appletOpenMyGpuErrorHandler(g) };
-    crate::result::check(res)
-}
-pub fn applet_override_auto_sleep_time_and_dimming_time(inval0: sys::s32, inval1: sys::s32, inval2: sys::s32, inval3: sys::s32) -> crate::Result<()> {
-    let res = unsafe { sys::appletOverrideAutoSleepTimeAndDimmingTime(inval0, inval1, inval2, inval3) };
-    crate::result::check(res)
-}
-pub fn applet_perform_system_button_pressing(type_: sys::AppletSystemButtonType) -> crate::Result<()> {
+
+/// Perform SystemButtonPressing with the specified `AppletSystemButtonType`.
+///
+/// Calls `appletPerformSystemButtonPressing`.
+pub fn perform_system_button_pressing(type_: sys::AppletSystemButtonType) -> crate::Result<()> {
     let res = unsafe { sys::appletPerformSystemButtonPressing(type_) };
     crate::result::check(res)
 }
-pub fn applet_pop_context(s: &mut sys::AppletStorage) -> crate::Result<()> {
-    let res = unsafe { sys::appletPopContext(s) };
-    crate::result::check(res)
+
+/// Pops a storage from the ContextStack. Normally this should only be used when
+/// AppletInfo::caller_flag is true.
+///
+/// Only available with `AppletType_LibraryApplet`.
+///
+/// Calls `appletPopContext`.
+pub fn pop_context() -> crate::Result<Storage> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut raw: sys::AppletStorage = unsafe { mem::zeroed() };
+    let res = unsafe { sys::appletPopContext(&mut raw) };
+    crate::result::check(res)?;
+    Ok(Storage {
+        raw,
+        has_tmem: false,
+    })
 }
-pub fn applet_pop_extra_storage(s: &mut sys::AppletStorage) -> crate::Result<()> {
-    let res = unsafe { sys::appletPopExtraStorage(s) };
-    crate::result::check(res)
+
+/// Pops a storage from current-`LibraryApplet` Extra input.
+///
+/// Only available with `AppletType_LibraryApplet`.
+///
+/// Calls `appletPopExtraStorage`.
+pub fn pop_extra_storage() -> crate::Result<Storage> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut raw: sys::AppletStorage = unsafe { mem::zeroed() };
+    let res = unsafe { sys::appletPopExtraStorage(&mut raw) };
+    crate::result::check(res)?;
+    Ok(Storage {
+        raw,
+        has_tmem: false,
+    })
 }
-pub fn applet_pop_floating_application_for_development(a: &mut sys::AppletApplication) -> crate::Result<()> {
-    let res = unsafe { sys::appletPopFloatingApplicationForDevelopment(a) };
-    crate::result::check(res)
+
+/// Pops floating application for development.
+///
+/// Only available with `AppletType_SystemApplet`. Should not be used if no
+/// FloatingApplication is available.
+///
+/// Calls `appletPopFloatingApplicationForDevelopment`.
+pub fn pop_floating_application_for_development() -> crate::Result<Application> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut raw: sys::AppletApplication = unsafe { mem::zeroed() };
+    let res = unsafe { sys::appletPopFloatingApplicationForDevelopment(&mut raw) };
+    crate::result::check(res)?;
+    Ok(Application { raw })
 }
-pub fn applet_pop_from_general_channel(s: &mut sys::AppletStorage) -> crate::Result<()> {
-    let res = unsafe { sys::appletPopFromGeneralChannel(s) };
-    crate::result::check(res)
+
+/// Pops a storage from the general channel.
+///
+/// Only available with `AppletType_SystemApplet`, or on 15.0.0+ with
+/// `AppletType_LibraryApplet`.
+///
+/// Calls `appletPopFromGeneralChannel`.
+pub fn pop_from_general_channel() -> crate::Result<Storage> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut raw: sys::AppletStorage = unsafe { mem::zeroed() };
+    let res = unsafe { sys::appletPopFromGeneralChannel(&mut raw) };
+    crate::result::check(res)?;
+    Ok(Storage {
+        raw,
+        has_tmem: false,
+    })
 }
-pub fn applet_pop_in_data(s: &mut sys::AppletStorage) -> crate::Result<()> {
-    let res = unsafe { sys::appletPopInData(s) };
-    crate::result::check(res)
+
+/// Pops a storage from current-`LibraryApplet` input.
+///
+/// Only available with `AppletType_LibraryApplet`.
+///
+/// Calls `appletPopInData`.
+pub fn pop_in_data() -> crate::Result<Storage> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut raw: sys::AppletStorage = unsafe { mem::zeroed() };
+    let res = unsafe { sys::appletPopInData(&mut raw) };
+    crate::result::check(res)?;
+    Ok(Storage {
+        raw,
+        has_tmem: false,
+    })
 }
-pub fn applet_pop_interactive_in_data(s: &mut sys::AppletStorage) -> crate::Result<()> {
-    let res = unsafe { sys::appletPopInteractiveInData(s) };
-    crate::result::check(res)
+
+/// Pops a storage from current-`LibraryApplet` Interactive input.
+///
+/// Only available with `AppletType_LibraryApplet`.
+///
+/// Calls `appletPopInteractiveInData`.
+pub fn pop_interactive_in_data() -> crate::Result<Storage> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut raw: sys::AppletStorage = unsafe { mem::zeroed() };
+    let res = unsafe { sys::appletPopInteractiveInData(&mut raw) };
+    crate::result::check(res)?;
+    Ok(Storage {
+        raw,
+        has_tmem: false,
+    })
 }
-pub fn applet_pop_launch_parameter(s: &mut sys::AppletStorage, kind: sys::AppletLaunchParameterKind) -> crate::Result<()> {
-    let res = unsafe { sys::appletPopLaunchParameter(s, kind) };
-    crate::result::check(res)
+
+/// Pops a LaunchParameter AppletStorage, the storage will be removed from sysmodule state
+/// during this.
+///
+/// Only available with `AppletType_*Application`.
+///
+/// Calls `appletPopLaunchParameter`.
+pub fn pop_launch_parameter(kind: sys::AppletLaunchParameterKind) -> crate::Result<Storage> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut raw: sys::AppletStorage = unsafe { mem::zeroed() };
+    let res = unsafe { sys::appletPopLaunchParameter(&mut raw, kind) };
+    crate::result::check(res)?;
+    Ok(Storage {
+        raw,
+        has_tmem: false,
+    })
 }
-pub fn applet_pop_launch_requested_application(a: &mut sys::AppletApplication) -> crate::Result<()> {
-    let res = unsafe { sys::appletPopLaunchRequestedApplication(a) };
-    crate::result::check(res)
+
+/// Pops a `AppletApplication` for a requested Application launch.
+///
+/// Only available with `AppletType_SystemApplet`.
+///
+/// Calls `appletPopLaunchRequestedApplication`.
+pub fn pop_launch_requested_application() -> crate::Result<Application> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut raw: sys::AppletApplication = unsafe { mem::zeroed() };
+    let res = unsafe { sys::appletPopLaunchRequestedApplication(&mut raw) };
+    crate::result::check(res)?;
+    Ok(Application { raw })
 }
-pub fn applet_pop_request_launch_application_for_debug(uids: &mut sys::AccountUid, count: sys::s32, application_id: &mut sys::u64_, total_out: &mut sys::s32) -> crate::Result<()> {
-    let res = unsafe { sys::appletPopRequestLaunchApplicationForDebug(uids, count, application_id, total_out) };
-    crate::result::check(res)
+
+/// Pops request launch application for debug.
+///
+/// Only available with `AppletType_SystemApplet` on 6.0.0+, or on 15.0.0+ with
+/// `AppletType_LibraryApplet`.
+///
+/// Calls `appletPopRequestLaunchApplicationForDebug`.
+pub fn pop_request_launch_application_for_debug(
+    uids: &mut [sys::AccountUid],
+) -> crate::Result<(u64, usize)> {
+    let mut application_id: sys::u64_ = 0;
+    let mut total: sys::s32 = 0;
+    // SAFETY: the count passed to libnx is the length of the slice it is paired with.
+    let res = unsafe {
+        sys::appletPopRequestLaunchApplicationForDebug(
+            uids.as_mut_ptr(),
+            crate::slice_len(uids),
+            &mut application_id,
+            &mut total,
+        )
+    };
+    crate::result::check(res)?;
+    Ok((application_id, total as usize))
 }
-pub fn applet_prepare_for_jit() -> crate::Result<()> {
+
+/// Launches the jit-sysmodule when it was not previously launched by this cmd. Returns 0 when
+/// it was previously launched.
+///
+/// Only available with `AppletType_*Application` on 5.0.0+.
+///
+/// Calls `appletPrepareForJit`.
+pub fn prepare_for_jit() -> crate::Result<()> {
     let res = unsafe { sys::appletPrepareForJit() };
     crate::result::check(res)
 }
-pub fn applet_process_message(msg: sys::u32_) -> bool {
+
+/// Processes the current applet status using the specified msg.
+///
+/// Calls `appletProcessMessage`.
+pub fn process_message(msg: sys::u32_) -> bool {
     unsafe { sys::appletProcessMessage(msg) }
 }
-pub fn applet_push_context(s: &mut sys::AppletStorage) -> crate::Result<()> {
-    let res = unsafe { sys::appletPushContext(s) };
+
+/// Pushes a storage to the ContextStack. Normally this should only be used when
+/// AppletInfo::caller_flag is true.
+///
+/// Only available with `AppletType_LibraryApplet`.
+///
+/// Calls `appletPushContext`.
+pub fn push_context(mut s: Storage) -> crate::Result<()> {
+    let res = unsafe { sys::appletPushContext(&mut s.raw) };
     crate::result::check(res)
 }
-pub fn applet_push_interactive_out_data(s: &mut sys::AppletStorage) -> crate::Result<()> {
-    let res = unsafe { sys::appletPushInteractiveOutData(s) };
+
+/// Pushes a storage for current-`LibraryApplet` Interactive output.
+///
+/// Only available with `AppletType_LibraryApplet`.
+///
+/// Calls `appletPushInteractiveOutData`.
+pub fn push_interactive_out_data(mut s: Storage) -> crate::Result<()> {
+    let res = unsafe { sys::appletPushInteractiveOutData(&mut s.raw) };
     crate::result::check(res)
 }
-pub fn applet_push_out_data(s: &mut sys::AppletStorage) -> crate::Result<()> {
-    let res = unsafe { sys::appletPushOutData(s) };
+
+/// Pushes a storage for current-`LibraryApplet` output.
+///
+/// Only available with `AppletType_LibraryApplet`.
+///
+/// Calls `appletPushOutData`.
+pub fn push_out_data(mut s: Storage) -> crate::Result<()> {
+    let res = unsafe { sys::appletPushOutData(&mut s.raw) };
     crate::result::check(res)
 }
-pub fn applet_push_to_applet_bound_channel(s: &mut sys::AppletStorage) -> crate::Result<()> {
-    let res = unsafe { sys::appletPushToAppletBoundChannel(s) };
+
+/// This is similar to `appletPushToAppletBoundChannelForDebug` (no DebugMode check), except
+/// the used channel is loaded from elsewhere and must be in the range 31-32.
+///
+/// Only available with `AppletType_SystemApplet`, `AppletType_LibraryApplet`, or
+/// `AppletType_OverlayApplet`, on 9.0.0+.
+///
+/// Calls `appletPushToAppletBoundChannel`.
+pub fn push_to_applet_bound_channel(mut s: Storage) -> crate::Result<()> {
+    let res = unsafe { sys::appletPushToAppletBoundChannel(&mut s.raw) };
     crate::result::check(res)
 }
-pub fn applet_push_to_applet_bound_channel_for_debug(s: &mut sys::AppletStorage, channel: sys::s32) -> crate::Result<()> {
-    let res = unsafe { sys::appletPushToAppletBoundChannelForDebug(s, channel) };
+
+/// The channel must match the value already stored in state when the state value is non-zero,
+/// otherwise an error is returned. When the state value is 0, the channel is written into
+/// state. Then the input storage is pushed to the StorageChannel.
+///
+/// Only available on 9.0.0+. DebugMode must be enabled.
+///
+/// Calls `appletPushToAppletBoundChannelForDebug`.
+pub fn push_to_applet_bound_channel_for_debug(
+    mut s: Storage,
+    channel: sys::s32,
+) -> crate::Result<()> {
+    let res = unsafe { sys::appletPushToAppletBoundChannelForDebug(&mut s.raw, channel) };
     crate::result::check(res)
 }
-pub fn applet_push_to_general_channel(s: &mut sys::AppletStorage) -> crate::Result<()> {
-    let res = unsafe { sys::appletPushToGeneralChannel(s) };
+
+/// Pushes a storage to the general channel. Used for sending requests to SystemApplet.
+///
+/// Calls `appletPushToGeneralChannel`.
+pub fn push_to_general_channel(mut s: Storage) -> crate::Result<()> {
+    let res = unsafe { sys::appletPushToGeneralChannel(&mut s.raw) };
     crate::result::check(res)
 }
-pub fn applet_query_application_play_statistics(stats: &mut sys::PdmApplicationPlayStatistics, application_ids: &sys::u64_, count: sys::s32, total_out: &mut sys::s32) -> crate::Result<()> {
-    let res = unsafe { sys::appletQueryApplicationPlayStatistics(stats, application_ids, count, total_out) };
-    crate::result::check(res)
+
+/// Gets ApplicationPlayStatistics.
+///
+/// Only available with `AppletType_*Application` on 5.0.0+.
+///
+/// The input ApplicationIds must be allowed via control.nacp with the current host
+/// application. The minimum allowed ApplicationId is the ApplicationId for the current
+/// application.
+///
+/// Calls `appletQueryApplicationPlayStatistics`.
+pub fn query_application_play_statistics(
+    stats: &mut [sys::PdmApplicationPlayStatistics],
+    application_ids: &[sys::u64_],
+) -> crate::Result<usize> {
+    assert!(
+        stats.len() >= application_ids.len(),
+        "stats must have room for one entry per id"
+    );
+    let mut total: sys::s32 = 0;
+    // SAFETY: the count passed to libnx is the length of the slice it is paired with.
+    let res = unsafe {
+        sys::appletQueryApplicationPlayStatistics(
+            stats.as_mut_ptr(),
+            application_ids.as_ptr(),
+            crate::slice_len(application_ids),
+            &mut total,
+        )
+    };
+    crate::result::check(res)?;
+    Ok(total as usize)
 }
-pub fn applet_query_application_play_statistics_by_uid(uid: sys::AccountUid, stats: &mut sys::PdmApplicationPlayStatistics, application_ids: &sys::u64_, count: sys::s32, total_out: &mut sys::s32) -> crate::Result<()> {
-    let res = unsafe { sys::appletQueryApplicationPlayStatisticsByUid(uid, stats, application_ids, count, total_out) };
-    crate::result::check(res)
+
+/// Same as `appletQueryApplicationPlayStatistics` except this gets playstats specific to the
+/// input userId.
+///
+/// Only available with `AppletType_*Application` on 6.0.0+.
+///
+/// Calls `appletQueryApplicationPlayStatisticsByUid`.
+pub fn query_application_play_statistics_by_uid(
+    uid: sys::AccountUid,
+    stats: &mut [sys::PdmApplicationPlayStatistics],
+    application_ids: &[sys::u64_],
+) -> crate::Result<usize> {
+    assert!(
+        stats.len() >= application_ids.len(),
+        "stats must have room for one entry per id"
+    );
+    let mut total: sys::s32 = 0;
+    // SAFETY: the count passed to libnx is the length of the slice it is paired with.
+    let res = unsafe {
+        sys::appletQueryApplicationPlayStatisticsByUid(
+            uid,
+            stats.as_mut_ptr(),
+            application_ids.as_ptr(),
+            crate::slice_len(application_ids),
+            &mut total,
+        )
+    };
+    crate::result::check(res)?;
+    Ok(total as usize)
 }
 /// Reads the general storage for debug into `buffer`.
-pub fn applet_read_general_storage_for_debug(
+pub fn read_general_storage_for_debug(
     buffer: &mut [u8],
     id: sys::u64_,
     offset: sys::u64_,
-    out_size: &mut sys::u64_,
-) -> crate::Result<()> {
-    // writable.
+) -> crate::Result<u64> {
+    let mut out_size: sys::u64_ = 0;
     let res = unsafe {
         sys::appletReadGeneralStorageForDebug(
             buffer.as_mut_ptr().cast(),
             buffer.len(),
             id,
             offset,
-            out_size,
+            &mut out_size,
         )
     };
-    crate::result::check(res)
+    crate::result::check(res)?;
+    Ok(out_size)
 }
 /// Reads the theme storage into `buffer`.
-pub fn applet_read_theme_storage(
+pub fn read_theme_storage(
     buffer: &mut [u8],
     offset: sys::u64_,
     transfer_size: &mut sys::u64_,
 ) -> crate::Result<()> {
-    // writable.
     let res = unsafe {
         sys::appletReadThemeStorage(
             buffer.as_mut_ptr().cast(),
@@ -1734,42 +2617,108 @@ pub fn applet_read_theme_storage(
     };
     crate::result::check(res)
 }
-pub fn applet_release_caller_applet_capture_shared_buffer() -> crate::Result<()> {
+
+/// Release the CallerApplet CaptureSharedBuffer.
+///
+/// Only available with 4.0.0+.
+///
+/// Calls `appletReleaseCallerAppletCaptureSharedBuffer`.
+pub fn release_caller_applet_capture_shared_buffer() -> crate::Result<()> {
     let res = unsafe { sys::appletReleaseCallerAppletCaptureSharedBuffer() };
     crate::result::check(res)
 }
-pub fn applet_release_last_application_capture_shared_buffer() -> crate::Result<()> {
+
+/// Release the LastApplication CaptureSharedBuffer.
+///
+/// Only available with 4.0.0+.
+///
+/// Calls `appletReleaseLastApplicationCaptureSharedBuffer`.
+pub fn release_last_application_capture_shared_buffer() -> crate::Result<()> {
     let res = unsafe { sys::appletReleaseLastApplicationCaptureSharedBuffer() };
     crate::result::check(res)
 }
-pub fn applet_release_last_foreground_capture_shared_buffer() -> crate::Result<()> {
+
+/// Release the LastForeground CaptureSharedBuffer.
+///
+/// Only available with 4.0.0+.
+///
+/// Calls `appletReleaseLastForegroundCaptureSharedBuffer`.
+pub fn release_last_foreground_capture_shared_buffer() -> crate::Result<()> {
     let res = unsafe { sys::appletReleaseLastForegroundCaptureSharedBuffer() };
     crate::result::check(res)
 }
-pub fn applet_report_user_is_active() -> crate::Result<()> {
+
+/// Reports that the user is active, for idle detection (screen dimming / auto-sleep). This is
+/// equivalent to when the user uses HID input.
+///
+/// Only available with 2.0.0+.
+///
+/// Calls `appletReportUserIsActive`.
+pub fn report_user_is_active() -> crate::Result<()> {
     let res = unsafe { sys::appletReportUserIsActive() };
     crate::result::check(res)
 }
-pub fn applet_request_flush_game_playing_movie_for_debug() -> crate::Result<()> {
+
+/// Requests to save the video recording, as if the Capture-button was held.
+///
+/// Only available with `AppletType_*Application` on 4.0.0+.
+///
+/// Calls `appletRequestFlushGamePlayingMovieForDebug`.
+pub fn request_flush_game_playing_movie_for_debug() -> crate::Result<()> {
     let res = unsafe { sys::appletRequestFlushGamePlayingMovieForDebug() };
     crate::result::check(res)
 }
-pub fn applet_request_launch_application(application_id: sys::u64_, s: &mut sys::AppletStorage) -> crate::Result<()> {
-    let res = unsafe { sys::appletRequestLaunchApplication(application_id, s) };
-    crate::result::check(res)
-}
-pub fn applet_request_launch_application_for_quest(application_id: sys::u64_, s: &mut sys::AppletStorage, attr: &sys::AppletApplicationAttributeForQuest) -> crate::Result<()> {
-    let res = unsafe { sys::appletRequestLaunchApplicationForQuest(application_id, s, attr) };
-    crate::result::check(res)
-}
-/// Requests to launch an application with users and an argument buffer.
+
+/// Requests to launch the specified application.
 ///
+/// Only available with `AppletType_*Application`, or `AppletType_LibraryApplet` on 5.0.0+.
+///
+/// Calls `appletRequestLaunchApplication`.
+///
+/// `parameter` is an optional launch parameter for the application.
+pub fn request_launch_application(
+    application_id: sys::u64_,
+    parameter: Option<Storage>,
+) -> crate::Result<()> {
+    let mut parameter = parameter;
+    let raw = parameter
+        .as_mut()
+        .map_or(core::ptr::null_mut(), |parameter| {
+            core::ptr::from_mut(&mut parameter.raw)
+        });
+    let res = unsafe { sys::appletRequestLaunchApplication(application_id, raw) };
+    crate::result::check(res)
+}
+
+/// Requests to launch the specified application, for kiosk systems.
+///
+/// Only available with `AppletType_*Application` on 3.0.0+.
+///
+/// Calls `appletRequestLaunchApplicationForQuest`.
+///
+/// `parameter` is an optional launch parameter for the application.
+pub fn request_launch_application_for_quest(
+    application_id: sys::u64_,
+    parameter: Option<Storage>,
+    attr: &sys::AppletApplicationAttributeForQuest,
+) -> crate::Result<()> {
+    let mut parameter = parameter;
+    let raw = parameter
+        .as_mut()
+        .map_or(core::ptr::null_mut(), |parameter| {
+            core::ptr::from_mut(&mut parameter.raw)
+        });
+    let res = unsafe { sys::appletRequestLaunchApplicationForQuest(application_id, raw, attr) };
+    crate::result::check(res)
+}
+
+/// Requests to launch an application with users and an argument buffer.
 ///
 /// # Panics
 ///
 /// Panics if `uids` has more than `ACC_USER_LIST_SIZE` entries or if
 /// `buffer` is longer than 0x1000 bytes.
-pub fn applet_request_launch_application_with_user_and_argument_for_debug(
+pub fn request_launch_application_with_user_and_argument_for_debug(
     application_id: sys::u64_,
     uids: &[sys::AccountUid],
     flag: bool,
@@ -1779,7 +2728,10 @@ pub fn applet_request_launch_application_with_user_and_argument_for_debug(
         uids.len() <= sys::ACC_USER_LIST_SIZE as usize,
         "too many users"
     );
-    assert!(buffer.len() <= 0x1000, "storage buffer is longer than 0x1000 bytes");
+    assert!(
+        buffer.len() <= 0x1000,
+        "storage buffer is longer than 0x1000 bytes"
+    );
     let uids_ptr = if uids.is_empty() {
         core::ptr::null()
     } else {
@@ -1790,7 +2742,6 @@ pub fn applet_request_launch_application_with_user_and_argument_for_debug(
     } else {
         buffer.as_ptr().cast()
     };
-    // `buf_ptr` is readable for `buffer.len()` bytes or null.
     let res = unsafe {
         sys::appletRequestLaunchApplicationWithUserAndArgumentForDebug(
             application_id,
@@ -1803,18 +2754,27 @@ pub fn applet_request_launch_application_with_user_and_argument_for_debug(
     };
     crate::result::check(res)
 }
-pub fn applet_reserve_resource_for_movie_operation() -> crate::Result<()> {
+
+/// ReserveResourceForMovieOperation. Must be used at some point prior to
+/// `appletCreateGameMovieTrimmer`.
+///
+/// Only available with `AppletType_LibraryApplet` on 5.0.0+.
+///
+/// Calls `appletReserveResourceForMovieOperation`.
+pub fn reserve_resource_for_movie_operation() -> crate::Result<()> {
     let res = unsafe { sys::appletReserveResourceForMovieOperation() };
     crate::result::check(res)
 }
 /// Restarts the current application with an optional storage buffer.
 ///
-///
 /// # Panics
 ///
 /// Panics if `buffer` is longer than 0x1000 bytes.
-pub fn applet_restart_program(buffer: &[u8]) -> crate::Result<()> {
-    assert!(buffer.len() <= 0x1000, "storage buffer is longer than 0x1000 bytes");
+pub fn restart_program(buffer: &[u8]) -> crate::Result<()> {
+    assert!(
+        buffer.len() <= 0x1000,
+        "storage buffer is longer than 0x1000 bytes"
+    );
     let ptr = if buffer.is_empty() {
         core::ptr::null()
     } else {
@@ -1823,48 +2783,78 @@ pub fn applet_restart_program(buffer: &[u8]) -> crate::Result<()> {
     let res = unsafe { sys::appletRestartProgram(ptr, buffer.len()) };
     crate::result::check(res)
 }
-pub fn applet_save_current_screenshot(option: sys::AlbumReportOption) -> crate::Result<()> {
+
+/// SaveCurrentScreenshot.
+///
+/// Only available with 11.0.0+.
+///
+/// Calls `appletSaveCurrentScreenshot`.
+pub fn save_current_screenshot(option: sys::AlbumReportOption) -> crate::Result<()> {
     let res = unsafe { sys::appletSaveCurrentScreenshot(option) };
     crate::result::check(res)
 }
-pub fn applet_set_album_image_orientation(orientation: sys::AlbumImageOrientation) -> crate::Result<()> {
+
+/// Sets the Album screenshot ImageOrientation.
+///
+/// Only available with 3.0.0+.
+///
+/// Calls `appletSetAlbumImageOrientation`.
+pub fn set_album_image_orientation(orientation: sys::AlbumImageOrientation) -> crate::Result<()> {
     let res = unsafe { sys::appletSetAlbumImageOrientation(orientation) };
     crate::result::check(res)
 }
-pub fn applet_set_album_image_taken_notification_enabled(flag: bool) -> crate::Result<()> {
+
+/// Sets whether ::`AppletMessage_AlbumScreenShotTaken` is enabled.
+///
+/// Only available with 7.0.0+.
+///
+/// Calls `appletSetAlbumImageTakenNotificationEnabled`.
+pub fn set_album_image_taken_notification_enabled(flag: bool) -> crate::Result<()> {
     let res = unsafe { sys::appletSetAlbumImageTakenNotificationEnabled(flag) };
     crate::result::check(res)
 }
-pub fn applet_set_applet_gpu_time_slice(val: sys::s64) -> crate::Result<()> {
-    let res = unsafe { sys::appletSetAppletGpuTimeSlice(val) };
+
+/// Sets the `AppletGpuTimeSlice`.
+///
+/// Only available with 7.0.0+.
+///
+/// Calls `appletSetAppletGpuTimeSlice`.
+pub fn set_applet_gpu_time_slice(time_slice: sys::s64) -> crate::Result<()> {
+    let res = unsafe { sys::appletSetAppletGpuTimeSlice(time_slice) };
     crate::result::check(res)
 }
-pub fn applet_set_applet_window_visibility(flag: bool) -> crate::Result<()> {
+
+/// Sets the current applet WindowVisibility.
+///
+/// Only available with 7.0.0+.
+///
+/// Calls `appletSetAppletWindowVisibility`.
+pub fn set_applet_window_visibility(flag: bool) -> crate::Result<()> {
     let res = unsafe { sys::appletSetAppletWindowVisibility(flag) };
     crate::result::check(res)
 }
 /// Sets the application album user data.
 ///
-///
 /// # Panics
 ///
 /// Panics if `buffer` is longer than 0x400 bytes.
-pub fn applet_set_application_album_user_data(buffer: &[u8]) -> crate::Result<()> {
-    assert!(buffer.len() <= 0x400, "user data is longer than 0x400 bytes");
-    let res = unsafe {
-        sys::appletSetApplicationAlbumUserData(buffer.as_ptr().cast(), buffer.len())
-    };
+pub fn set_application_album_user_data(buffer: &[u8]) -> crate::Result<()> {
+    assert!(
+        buffer.len() <= 0x400,
+        "user data is longer than 0x400 bytes"
+    );
+    let res =
+        unsafe { sys::appletSetApplicationAlbumUserData(buffer.as_ptr().cast(), buffer.len()) };
     crate::result::check(res)
 }
 /// Sets the RGBA8 application copyright image.
-///
 ///
 /// # Panics
 ///
 /// Panics if a coordinate is negative, a dimension is not positive, or if
 /// `buffer` has fewer than `width * height * 4` bytes.
 #[allow(clippy::too_many_arguments)]
-pub fn applet_set_application_copyright_image(
+pub fn set_application_copyright_image(
     buffer: &[u8],
     x: sys::s32,
     y: sys::s32,
@@ -1873,7 +2863,10 @@ pub fn applet_set_application_copyright_image(
     mode: sys::AppletWindowOriginMode,
 ) -> crate::Result<()> {
     assert!(x >= 0 && y >= 0, "coordinates must not be negative");
-    assert!(width >= 1 && height >= 1, "image dimensions must be positive");
+    assert!(
+        width >= 1 && height >= 1,
+        "image dimensions must be positive"
+    );
     let needed = (width as usize)
         .checked_mul(height as usize)
         .and_then(|v| v.checked_mul(4))
@@ -1892,253 +2885,1025 @@ pub fn applet_set_application_copyright_image(
     };
     crate::result::check(res)
 }
-pub fn applet_set_application_copyright_visibility(visible: bool) -> crate::Result<()> {
+
+/// Sets the visibility for the image set by `appletSetApplicationCopyrightImage`, in
+/// screenshots.
+///
+/// Only available with `AppletType_*Application` on 5.0.0+.
+///
+/// Calls `appletSetApplicationCopyrightVisibility`.
+pub fn set_application_copyright_visibility(visible: bool) -> crate::Result<()> {
     let res = unsafe { sys::appletSetApplicationCopyrightVisibility(visible) };
     crate::result::check(res)
 }
-pub fn applet_set_application_memory_reservation(val: sys::u64_) -> crate::Result<()> {
-    let res = unsafe { sys::appletSetApplicationMemoryReservation(val) };
+
+/// `SetApplicationMemoryReservation`.
+///
+/// Only available with `AppletType_LibraryApplet` on 10.0.0+.
+///
+/// An Application must be currently running.
+///
+/// Calls `appletSetApplicationMemoryReservation`.
+pub fn set_application_memory_reservation(size: sys::u64_) -> crate::Result<()> {
+    let res = unsafe { sys::appletSetApplicationMemoryReservation(size) };
     crate::result::check(res)
 }
-pub fn applet_set_auto_sleep_disabled(flag: bool) -> crate::Result<()> {
+
+/// Sets AutoSleepDisabled.
+///
+/// Only available with 5.0.0+.
+///
+/// Calls `appletSetAutoSleepDisabled`.
+pub fn set_auto_sleep_disabled(flag: bool) -> crate::Result<()> {
     let res = unsafe { sys::appletSetAutoSleepDisabled(flag) };
     crate::result::check(res)
 }
-pub fn applet_set_auto_sleep_time_and_dimming_time_enabled(flag: bool) -> crate::Result<()> {
+
+/// Sets AutoSleepTimeAndDimmingTimeEnabled.
+///
+/// Only available with `AppletType_OverlayApplet` on 2.0.0+.
+///
+/// Calls `appletSetAutoSleepTimeAndDimmingTimeEnabled`.
+pub fn set_auto_sleep_time_and_dimming_time_enabled(flag: bool) -> crate::Result<()> {
     let res = unsafe { sys::appletSetAutoSleepTimeAndDimmingTimeEnabled(flag) };
     crate::result::check(res)
 }
-pub fn applet_set_cpu_boost_request_priority(priority: sys::s32) -> crate::Result<()> {
+
+/// `SetCpuBoostRequestPriority`.
+///
+/// Only available with `AppletType_SystemApplet`, `AppletType_LibraryApplet`, or
+/// `AppletType_OverlayApplet`, on 11.0.0+.
+///
+/// Calls `appletSetCpuBoostRequestPriority`.
+pub fn set_cpu_boost_request_priority(priority: sys::s32) -> crate::Result<()> {
     let res = unsafe { sys::appletSetCpuBoostRequestPriority(priority) };
     crate::result::check(res)
 }
-pub fn applet_set_default_home_button_long_press_time(val: sys::s64) -> crate::Result<()> {
-    let res = unsafe { sys::appletSetDefaultHomeButtonLongPressTime(val) };
+
+/// Sets the DefaultHomeButtonLongPressTime.
+///
+/// Only available with `AppletType_SystemApplet` on 3.0.0+, or on 15.0.0+ with
+/// `AppletType_LibraryApplet`/`AppletType_OverlayApplet`.
+///
+/// Calls `appletSetDefaultHomeButtonLongPressTime`.
+pub fn set_default_home_button_long_press_time(time: sys::s64) -> crate::Result<()> {
+    let res = unsafe { sys::appletSetDefaultHomeButtonLongPressTime(time) };
     crate::result::check(res)
 }
-pub fn applet_set_desirable_keyboard_layout(layout: sys::SetKeyboardLayout) -> crate::Result<()> {
+
+/// Sets the DesirableKeyboardLayout.
+///
+/// Only available with 4.0.0+.
+///
+/// Calls `appletSetDesirableKeyboardLayout`.
+pub fn set_desirable_keyboard_layout(layout: sys::SetKeyboardLayout) -> crate::Result<()> {
     let res = unsafe { sys::appletSetDesirableKeyboardLayout(layout) };
     crate::result::check(res)
 }
-pub fn applet_set_display_magnification(x: f32, y: f32, width: f32, height: f32) -> crate::Result<()> {
+
+/// Sets the DisplayMagnification. This is essentially layer image crop, for everything
+/// non-Overlay.
+///
+/// Only available with `AppletType_SystemApplet`, `AppletType_LibraryApplet`, or
+/// `AppletType_OverlayApplet`, on 8.0.0+.
+///
+/// Calls `appletSetDisplayMagnification`.
+pub fn set_display_magnification(x: f32, y: f32, width: f32, height: f32) -> crate::Result<()> {
     let res = unsafe { sys::appletSetDisplayMagnification(x, y, width, height) };
     crate::result::check(res)
 }
-pub fn applet_set_expected_master_volume(main_applet_volume: f32, library_applet_volume: f32) -> crate::Result<()> {
-    let res = unsafe { sys::appletSetExpectedMasterVolume(main_applet_volume, library_applet_volume) };
+
+/// Sets the ExpectedMasterVolume for MainApplet and `LibraryApplet`.
+///
+/// Calls `appletSetExpectedMasterVolume`.
+pub fn set_expected_master_volume(
+    main_applet_volume: f32,
+    library_applet_volume: f32,
+) -> crate::Result<()> {
+    let res =
+        unsafe { sys::appletSetExpectedMasterVolume(main_applet_volume, library_applet_volume) };
     crate::result::check(res)
 }
-pub fn applet_set_focus_handling_mode(mode: sys::AppletFocusHandlingMode) -> crate::Result<()> {
+
+/// Sets the current `AppletFocusHandlingMode`.
+///
+/// Should only be called with `AppletType_Application`.
+///
+/// Calls `appletSetFocusHandlingMode`.
+pub fn set_focus_handling_mode(mode: sys::AppletFocusHandlingMode) -> crate::Result<()> {
     let res = unsafe { sys::appletSetFocusHandlingMode(mode) };
     crate::result::check(res)
 }
-pub fn applet_set_game_play_recording_state(state: bool) -> crate::Result<()> {
+
+/// Disable/enable video recording. Only available after `appletInitializeGamePlayRecording`
+/// was used. See also `appletInitializeGamePlayRecording`.
+///
+/// Calls `appletSetGamePlayRecordingState`.
+pub fn set_game_play_recording_state(state: bool) -> crate::Result<()> {
     let res = unsafe { sys::appletSetGamePlayRecordingState(state) };
     crate::result::check(res)
 }
-pub fn applet_set_gpu_time_slice_boost(val: sys::u64_) -> crate::Result<()> {
-    let res = unsafe { sys::appletSetGpuTimeSliceBoost(val) };
+
+/// Sets the GpuTimeSliceBoost.
+///
+/// Only available with `AppletType_OverlayApplet`.
+///
+/// Calls `appletSetGpuTimeSliceBoost`.
+pub fn set_gpu_time_slice_boost(boost: sys::u64_) -> crate::Result<()> {
+    let res = unsafe { sys::appletSetGpuTimeSliceBoost(boost) };
     crate::result::check(res)
 }
-pub fn applet_set_handles_request_to_display(flag: bool) -> crate::Result<()> {
+
+/// Sets whether ::`AppletMessage_RequestToDisplay` is enabled.
+///
+/// Calls `appletSetHandlesRequestToDisplay`.
+pub fn set_handles_request_to_display(flag: bool) -> crate::Result<()> {
     let res = unsafe { sys::appletSetHandlesRequestToDisplay(flag) };
     crate::result::check(res)
 }
-pub fn applet_set_handling_home_button_short_pressed_enabled(flag: bool) -> crate::Result<()> {
+
+/// Sets HandlingHomeButtonShortPressedEnabled.
+///
+/// Only available with `AppletType_OverlayApplet` on 8.0.0+. Or with
+/// non-`AppletType_OverlayApplet` on 9.1.0+.
+///
+/// Calls `appletSetHandlingHomeButtonShortPressedEnabled`.
+pub fn set_handling_home_button_short_pressed_enabled(flag: bool) -> crate::Result<()> {
     let res = unsafe { sys::appletSetHandlingHomeButtonShortPressedEnabled(flag) };
     crate::result::check(res)
 }
-pub fn applet_set_hdcp_authentication_activated(flag: bool) -> crate::Result<()> {
+
+/// `SetHdcpAuthenticationActivated`.
+///
+/// Only available with `AppletType_*Application` on 9.0.0+.
+///
+/// Calls `appletSetHdcpAuthenticationActivated`.
+pub fn set_hdcp_authentication_activated(flag: bool) -> crate::Result<()> {
     let res = unsafe { sys::appletSetHdcpAuthenticationActivated(flag) };
     crate::result::check(res)
 }
-pub fn applet_set_health_warning_showing_state(flag: bool) -> crate::Result<()> {
+
+/// `SetHealthWarningShowingState`.
+///
+/// Only available with `AppletType_OverlayApplet` on 9.0.0+.
+///
+/// Calls `appletSetHealthWarningShowingState`.
+pub fn set_health_warning_showing_state(flag: bool) -> crate::Result<()> {
     let res = unsafe { sys::appletSetHealthWarningShowingState(flag) };
     crate::result::check(res)
 }
-pub fn applet_set_home_button_double_click_enabled(flag: bool) -> crate::Result<()> {
+
+/// Sets whether HomeButtonDoubleClick is enabled.
+///
+/// Only available with `AppletType_SystemApplet`, `AppletType_LibraryApplet`, or
+/// `AppletType_OverlayApplet`, on 8.0.0+.
+///
+/// Calls `appletSetHomeButtonDoubleClickEnabled`.
+pub fn set_home_button_double_click_enabled(flag: bool) -> crate::Result<()> {
     let res = unsafe { sys::appletSetHomeButtonDoubleClickEnabled(flag) };
     crate::result::check(res)
 }
-pub fn applet_set_idle_time_detection_extension(ext: sys::AppletIdleTimeDetectionExtension) -> crate::Result<()> {
+
+/// Sets the IdleTimeDetectionExtension.
+///
+/// Calls `appletSetIdleTimeDetectionExtension`.
+pub fn set_idle_time_detection_extension(
+    ext: sys::AppletIdleTimeDetectionExtension,
+) -> crate::Result<()> {
     let res = unsafe { sys::appletSetIdleTimeDetectionExtension(ext) };
     crate::result::check(res)
 }
-pub fn applet_set_input_detection_policy(policy: sys::AppletInputDetectionPolicy) -> crate::Result<()> {
+
+/// Sets the `AppletInputDetectionPolicy`.
+///
+/// Only available with 9.0.0+.
+///
+/// Calls `appletSetInputDetectionPolicy`.
+pub fn set_input_detection_policy(policy: sys::AppletInputDetectionPolicy) -> crate::Result<()> {
     let res = unsafe { sys::appletSetInputDetectionPolicy(policy) };
     crate::result::check(res)
 }
-pub fn applet_set_input_detection_source_set(val: sys::u32_) -> crate::Result<()> {
-    let res = unsafe { sys::appletSetInputDetectionSourceSet(val) };
+
+/// Sets the InputDetectionSourceSet.
+///
+/// Calls `appletSetInputDetectionSourceSet`.
+pub fn set_input_detection_source_set(sources: sys::u32_) -> crate::Result<()> {
+    let res = unsafe { sys::appletSetInputDetectionSourceSet(sources) };
     crate::result::check(res)
 }
-pub fn applet_set_last_application_exit_reason(reason: sys::s32) -> crate::Result<()> {
+
+/// `SetLastApplicationExitReason`.
+///
+/// Only available with `AppletType_SystemApplet` on 11.0.0+, or on 15.0.0+ with
+/// `AppletType_LibraryApplet`.
+///
+/// Calls `appletSetLastApplicationExitReason`.
+pub fn set_last_application_exit_reason(reason: sys::s32) -> crate::Result<()> {
     let res = unsafe { sys::appletSetLastApplicationExitReason(reason) };
     crate::result::check(res)
 }
-pub fn applet_set_managed_display_layer_separation_mode(mode: sys::u32_) -> crate::Result<()> {
+
+/// `SetManagedDisplayLayerSeparationMode`.
+///
+/// Only available with 10.0.0+.
+///
+/// Calls `appletSetManagedDisplayLayerSeparationMode`.
+pub fn set_managed_display_layer_separation_mode(mode: sys::u32_) -> crate::Result<()> {
     let res = unsafe { sys::appletSetManagedDisplayLayerSeparationMode(mode) };
     crate::result::check(res)
 }
-pub fn applet_set_screen_shot_applet_identity_info(info: &mut sys::AppletIdentityInfo) -> crate::Result<()> {
+
+/// Sets the `AppletIdentityInfo` for screenshots.
+///
+/// Calls `appletSetScreenShotAppletIdentityInfo`.
+pub fn set_screen_shot_applet_identity_info(
+    info: &mut sys::AppletIdentityInfo,
+) -> crate::Result<()> {
     let res = unsafe { sys::appletSetScreenShotAppletIdentityInfo(info) };
     crate::result::check(res)
 }
-pub fn applet_set_screen_shot_permission_globally(flag: bool) -> crate::Result<()> {
+
+/// Sets ScreenShotPermissionGlobally.
+///
+/// Only available with `AppletType_OverlayApplet` on 3.0.0+.
+///
+/// Calls `appletSetScreenShotPermissionGlobally`.
+pub fn set_screen_shot_permission_globally(flag: bool) -> crate::Result<()> {
     let res = unsafe { sys::appletSetScreenShotPermissionGlobally(flag) };
     crate::result::check(res)
 }
-pub fn applet_set_terminate_result(res: sys::Result) -> crate::Result<()> {
+
+/// `SetTerminateResult`.
+///
+/// Only available with `AppletType_*Application`. Or with `AppletType_SystemApplet`,
+/// `AppletType_LibraryApplet`, or `AppletType_OverlayApplet`, on 9.0.0+.
+///
+/// Calls `appletSetTerminateResult`.
+pub fn set_terminate_result(res: sys::Result) -> crate::Result<()> {
     let res = unsafe { sys::appletSetTerminateResult(res) };
     crate::result::check(res)
 }
-pub fn applet_set_transparent_volume_rate(val: f32) -> crate::Result<()> {
-    let res = unsafe { sys::appletSetTransparentVolumeRate(val) };
+
+/// Sets the TransparentVolumeRate.
+///
+/// Calls `appletSetTransparentVolumeRate`.
+pub fn set_transparent_volume_rate(rate: f32) -> crate::Result<()> {
+    let res = unsafe { sys::appletSetTransparentVolumeRate(rate) };
     crate::result::check(res)
 }
-pub fn applet_set_wireless_priority_mode(mode: sys::AppletWirelessPriorityMode) -> crate::Result<()> {
+
+/// Sets the WirelessPriorityMode.
+///
+/// Only available with 4.0.0+.
+///
+/// Calls `appletSetWirelessPriorityMode`.
+pub fn set_wireless_priority_mode(mode: sys::AppletWirelessPriorityMode) -> crate::Result<()> {
     let res = unsafe { sys::appletSetWirelessPriorityMode(mode) };
     crate::result::check(res)
 }
-pub fn applet_should_set_gpu_time_slice_manually(out: &mut bool) -> crate::Result<()> {
+
+/// Returns whether it should set gpu time slice manually.
+///
+/// Only available with `AppletType_LibraryApplet` on 10.0.0+.
+///
+/// Calls `appletShouldSetGpuTimeSliceManually`.
+pub fn should_set_gpu_time_slice_manually(out: &mut bool) -> crate::Result<()> {
     let res = unsafe { sys::appletShouldSetGpuTimeSliceManually(out) };
     crate::result::check(res)
 }
-pub fn applet_should_sleep_on_boot(out: &mut bool) -> crate::Result<()> {
-    let res = unsafe { sys::appletShouldSleepOnBoot(out) };
-    crate::result::check(res)
+
+/// ShouldSleepOnBoot. Uses an omm cmd internally.
+///
+/// Only available with `AppletType_SystemApplet` on 3.0.0+, or on 15.0.0+ with
+/// `AppletType_LibraryApplet`/`AppletType_OverlayApplet`.
+///
+/// Calls `appletShouldSleepOnBoot`.
+pub fn should_sleep_on_boot() -> crate::Result<bool> {
+    let mut out: bool = false;
+    let res = unsafe { sys::appletShouldSleepOnBoot(&mut out) };
+    crate::result::check(res)?;
+    Ok(out)
 }
-pub fn applet_start_reboot_sequence() -> crate::Result<()> {
+
+/// Start the system-reboot sequence.
+///
+/// Only available with `AppletType_SystemApplet`, or on 15.0.0+ with
+/// `AppletType_LibraryApplet`/`AppletType_OverlayApplet`.
+///
+/// Calls `appletStartRebootSequence`.
+pub fn start_reboot_sequence() -> crate::Result<()> {
     let res = unsafe { sys::appletStartRebootSequence() };
     crate::result::check(res)
 }
-pub fn applet_start_reboot_sequence_for_overlay() -> crate::Result<()> {
+
+/// Start the system-reboot sequence. This will enter an infinite-sleep-loop on success.
+///
+/// Only available with `AppletType_OverlayApplet` on 6.0.0+.
+///
+/// Calls `appletStartRebootSequenceForOverlay`.
+pub fn start_reboot_sequence_for_overlay() -> crate::Result<()> {
     let res = unsafe { sys::appletStartRebootSequenceForOverlay() };
     crate::result::check(res)
 }
-pub fn applet_start_shutdown_sequence() -> crate::Result<()> {
+
+/// Start the system-shutdown sequence.
+///
+/// Only available with `AppletType_SystemApplet`, or on 15.0.0+ with
+/// `AppletType_LibraryApplet`/`AppletType_OverlayApplet`.
+///
+/// Calls `appletStartShutdownSequence`.
+pub fn start_shutdown_sequence() -> crate::Result<()> {
     let res = unsafe { sys::appletStartShutdownSequence() };
     crate::result::check(res)
 }
-pub fn applet_start_shutdown_sequence_for_overlay() -> crate::Result<()> {
+
+/// Start the system-shutdown sequence. This will enter an infinite-sleep-loop on success.
+///
+/// Only available with `AppletType_OverlayApplet` on 6.0.0+.
+///
+/// Calls `appletStartShutdownSequenceForOverlay`.
+pub fn start_shutdown_sequence_for_overlay() -> crate::Result<()> {
     let res = unsafe { sys::appletStartShutdownSequenceForOverlay() };
     crate::result::check(res)
 }
-pub fn applet_start_sleep_sequence(flag: bool) -> crate::Result<()> {
+
+/// Start the sequence for entering sleep-mode.
+///
+/// Only available with `AppletType_SystemApplet`, or on 15.0.0+ with
+/// `AppletType_LibraryApplet`/`AppletType_OverlayApplet`.
+///
+/// Calls `appletStartSleepSequence`.
+pub fn start_sleep_sequence(flag: bool) -> crate::Result<()> {
     let res = unsafe { sys::appletStartSleepSequence(flag) };
     crate::result::check(res)
 }
-pub fn applet_storage_close_tmem(s: &mut sys::AppletStorage) {
-    unsafe { sys::appletStorageCloseTmem(s) };
-}
-pub fn applet_storage_get_handle(s: &mut sys::AppletStorage, out: &mut sys::s64, handle: &mut sys::Handle) -> crate::Result<()> {
-    let res = unsafe { sys::appletStorageGetHandle(s, out, handle) };
-    crate::result::check(res)
-}
-/// Maps a TransferMemory storage and returns a guard that unmaps it.
+
+/// Takes a screenshot of the current applet Layer into the specified CaptureSharedBuffer.
 ///
-/// Calls `appletStorageMap`. `Drop` calls `appletStorageCloseTmem`.
-pub fn applet_storage_map(s: &mut Storage) -> crate::Result<StorageMap<'_>> {
-    let mut addr: *mut core::ffi::c_void = core::ptr::null_mut();
-    let mut size = 0usize;
-    // SAFETY: `s.raw` is an open storage and both out pointers are writable.
-    let res = unsafe { sys::appletStorageMap(&mut s.raw, &mut addr, &mut size) };
-    crate::result::check(res)?;
-    let data = if size == 0 {
-        // SAFETY: a zero-length slice may use a dangling aligned pointer.
-        unsafe {
-            core::slice::from_raw_parts_mut(core::ptr::NonNull::<u8>::dangling().as_ptr(), 0)
-        }
-    } else {
-        assert!(!addr.is_null(), "libnx returned a null mapping");
-        // SAFETY: libnx mapped `size` writable bytes at `addr`.
-        unsafe { core::slice::from_raw_parts_mut(addr.cast::<u8>(), size) }
-    };
-    Ok(StorageMap { storage: s, data })
-}
-pub fn applet_take_screen_shot_of_own_layer(flag: bool, capture_buf: sys::AppletCaptureSharedBuffer) -> crate::Result<()> {
+/// Only available with 2.0.0+.
+///
+/// Calls `appletTakeScreenShotOfOwnLayer`.
+pub fn take_screen_shot_of_own_layer(
+    flag: bool,
+    capture_buf: sys::AppletCaptureSharedBuffer,
+) -> crate::Result<()> {
     let res = unsafe { sys::appletTakeScreenShotOfOwnLayer(flag, capture_buf) };
     crate::result::check(res)
 }
-pub fn applet_take_screen_shot_of_own_layer_ex(flag0: bool, immediately: bool, capture_buf: sys::AppletCaptureSharedBuffer) -> crate::Result<()> {
-    let res = unsafe { sys::appletTakeScreenShotOfOwnLayerEx(flag0, immediately, capture_buf) };
+
+/// Takes a screenshot of the current applet Layer into the specified CaptureSharedBuffer.
+/// Same as `appletTakeScreenShotOfOwnLayer` except for the additional immediately param.
+///
+/// Only available with 6.0.0+.
+///
+/// Calls `appletTakeScreenShotOfOwnLayerEx`.
+///
+/// libnx does not know what `unknown` means.
+pub fn take_screen_shot_of_own_layer_ex(
+    unknown: bool,
+    immediately: bool,
+    capture_buf: sys::AppletCaptureSharedBuffer,
+) -> crate::Result<()> {
+    let res = unsafe { sys::appletTakeScreenShotOfOwnLayerEx(unknown, immediately, capture_buf) };
     crate::result::check(res)
 }
-pub fn applet_terminate_all_library_applets() -> crate::Result<()> {
+
+/// TerminateAllLibraryApplets which were created by the current applet.
+///
+/// Calls `appletTerminateAllLibraryApplets`.
+pub fn terminate_all_library_applets() -> crate::Result<()> {
     let res = unsafe { sys::appletTerminateAllLibraryApplets() };
     crate::result::check(res)
 }
-pub fn applet_terminate_application_and_set_reason(reason: sys::Result) -> crate::Result<()> {
+
+/// Terminates application and set reason.
+///
+/// Only available with `AppletType_OverlayApplet` on 2.0.0+.
+///
+/// Calls `appletTerminateApplicationAndSetReason`.
+pub fn terminate_application_and_set_reason(reason: sys::Result) -> crate::Result<()> {
     let res = unsafe { sys::appletTerminateApplicationAndSetReason(reason) };
     crate::result::check(res)
 }
-pub fn applet_try_pop_from_applet_bound_channel(s: &mut sys::AppletStorage) -> crate::Result<()> {
-    let res = unsafe { sys::appletTryPopFromAppletBoundChannel(s) };
-    crate::result::check(res)
+
+/// This is similar to `appletTryPopFromAppletBoundChannelForDebug` (no DebugMode check),
+/// except the used channel is loaded from elsewhere and must be in the range 31-32.
+///
+/// Only available with `AppletType_SystemApplet`, `AppletType_LibraryApplet`, or
+/// `AppletType_OverlayApplet`, on 9.0.0+.
+///
+/// Calls `appletTryPopFromAppletBoundChannel`.
+pub fn try_pop_from_applet_bound_channel() -> crate::Result<Storage> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut raw: sys::AppletStorage = unsafe { mem::zeroed() };
+    let res = unsafe { sys::appletTryPopFromAppletBoundChannel(&mut raw) };
+    crate::result::check(res)?;
+    Ok(Storage {
+        raw,
+        has_tmem: false,
+    })
 }
-pub fn applet_try_pop_from_applet_bound_channel_for_debug(s: &mut sys::AppletStorage, channel: sys::s32) -> crate::Result<()> {
-    let res = unsafe { sys::appletTryPopFromAppletBoundChannelForDebug(s, channel) };
-    crate::result::check(res)
+
+/// The channel must not be 0 and must match the value previously saved by
+/// `appletPushToAppletBoundChannelForDebug`, otherwise errors are returned. Then the output
+/// storage is popped from the StorageChannel.
+///
+/// Only available on 9.0.0+. DebugMode must be enabled.
+///
+/// Calls `appletTryPopFromAppletBoundChannelForDebug`.
+pub fn try_pop_from_applet_bound_channel_for_debug(channel: sys::s32) -> crate::Result<Storage> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut raw: sys::AppletStorage = unsafe { mem::zeroed() };
+    let res = unsafe { sys::appletTryPopFromAppletBoundChannelForDebug(&mut raw, channel) };
+    crate::result::check(res)?;
+    Ok(Storage {
+        raw,
+        has_tmem: false,
+    })
 }
-pub fn applet_try_pop_from_friend_invitation_storage_channel(s: &mut sys::AppletStorage) -> crate::Result<()> {
-    let res = unsafe { sys::appletTryPopFromFriendInvitationStorageChannel(s) };
-    crate::result::check(res)
+
+/// Pops a storage from the FriendInvitation StorageChannel.
+///
+/// Only available with `AppletType_*Application` on 9.0.0+.
+///
+/// Calls `appletTryPopFromFriendInvitationStorageChannel`.
+pub fn try_pop_from_friend_invitation_storage_channel() -> crate::Result<Storage> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut raw: sys::AppletStorage = unsafe { mem::zeroed() };
+    let res = unsafe { sys::appletTryPopFromFriendInvitationStorageChannel(&mut raw) };
+    crate::result::check(res)?;
+    Ok(Storage {
+        raw,
+        has_tmem: false,
+    })
 }
-pub fn applet_try_pop_from_notification_storage_channel(s: &mut sys::AppletStorage) -> crate::Result<()> {
-    let res = unsafe { sys::appletTryPopFromNotificationStorageChannel(s) };
-    crate::result::check(res)
+
+/// Pops a storage from the Notification StorageChannel.
+///
+/// Only available with `AppletType_*Application` on 9.0.0+.
+///
+/// Calls `appletTryPopFromNotificationStorageChannel`.
+pub fn try_pop_from_notification_storage_channel() -> crate::Result<Storage> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut raw: sys::AppletStorage = unsafe { mem::zeroed() };
+    let res = unsafe { sys::appletTryPopFromNotificationStorageChannel(&mut raw) };
+    crate::result::check(res)?;
+    Ok(Storage {
+        raw,
+        has_tmem: false,
+    })
 }
-pub fn applet_unhook(cookie: &mut sys::AppletHookCookie) {
-    unsafe { sys::appletUnhook(cookie) };
-}
-pub fn applet_unlock_foreground() -> crate::Result<()> {
+
+/// Unlocks the foreground.
+///
+/// Only available with `AppletType_SystemApplet`, or on 15.0.0+ with
+/// `AppletType_LibraryApplet`.
+///
+/// Calls `appletUnlockForeground`.
+pub fn unlock_foreground() -> crate::Result<()> {
     let res = unsafe { sys::appletUnlockForeground() };
     crate::result::check(res)
 }
-pub fn applet_unpop_extra_storage(s: &mut sys::AppletStorage) -> crate::Result<()> {
-    let res = unsafe { sys::appletUnpopExtraStorage(s) };
+
+/// Unpop a storage for current-`LibraryApplet` Extra input.
+///
+/// Only available with `AppletType_LibraryApplet`.
+///
+/// Calls `appletUnpopExtraStorage`.
+pub fn unpop_extra_storage(mut s: Storage) -> crate::Result<()> {
+    let res = unsafe { sys::appletUnpopExtraStorage(&mut s.raw) };
     crate::result::check(res)
 }
-pub fn applet_unpop_in_data(s: &mut sys::AppletStorage) -> crate::Result<()> {
-    let res = unsafe { sys::appletUnpopInData(s) };
+
+/// Unpop a storage for current-`LibraryApplet` input.
+///
+/// Only available with `AppletType_LibraryApplet`.
+///
+/// Calls `appletUnpopInData`.
+pub fn unpop_in_data(mut s: Storage) -> crate::Result<()> {
+    let res = unsafe { sys::appletUnpopInData(&mut s.raw) };
     crate::result::check(res)
 }
-pub fn applet_unreserve_resource_for_movie_operation() -> crate::Result<()> {
+
+/// UnreserveResourceForMovieOperation. Must be used at some point after all finished with
+/// GameMovieTrimmer usage (`appletCreateGameMovieTrimmer`).
+///
+/// Only available with `AppletType_LibraryApplet` on 5.0.0+.
+///
+/// Calls `appletUnreserveResourceForMovieOperation`.
+pub fn unreserve_resource_for_movie_operation() -> crate::Result<()> {
     let res = unsafe { sys::appletUnreserveResourceForMovieOperation() };
     crate::result::check(res)
 }
-pub fn applet_update_caller_applet_capture_image() -> crate::Result<()> {
+
+/// Update the CallerApplet CaptureImage.
+///
+/// Calls `appletUpdateCallerAppletCaptureImage`.
+pub fn update_caller_applet_capture_image() -> crate::Result<()> {
     let res = unsafe { sys::appletUpdateCallerAppletCaptureImage() };
     crate::result::check(res)
 }
-pub fn applet_update_default_display_resolution() -> crate::Result<()> {
+
+/// UpdateDefaultDisplayResolution. Uses an omm cmd internally.
+///
+/// Only available with `AppletType_SystemApplet` on 3.0.0+, or on 15.0.0+ with
+/// `AppletType_LibraryApplet`/`AppletType_OverlayApplet`.
+///
+/// Calls `appletUpdateDefaultDisplayResolution`.
+pub fn update_default_display_resolution() -> crate::Result<()> {
     let res = unsafe { sys::appletUpdateDefaultDisplayResolution() };
     crate::result::check(res)
 }
-pub fn applet_update_last_foreground_capture_image() -> crate::Result<()> {
+
+/// Update the LastForeground CaptureImage.
+///
+/// Calls `appletUpdateLastForegroundCaptureImage`.
+pub fn update_last_foreground_capture_image() -> crate::Result<()> {
     let res = unsafe { sys::appletUpdateLastForegroundCaptureImage() };
     crate::result::check(res)
 }
 /// Writes the general storage for debug from `buffer`.
-pub fn applet_write_general_storage_for_debug(
+pub fn write_general_storage_for_debug(
     buffer: &[u8],
     id: sys::u64_,
     offset: sys::u64_,
 ) -> crate::Result<()> {
     let res = unsafe {
-        sys::appletWriteGeneralStorageForDebug(
-            buffer.as_ptr().cast(),
-            buffer.len(),
-            id,
-            offset,
-        )
+        sys::appletWriteGeneralStorageForDebug(buffer.as_ptr().cast(), buffer.len(), id, offset)
     };
     crate::result::check(res)
 }
 /// Writes the theme storage from `buffer`.
-pub fn applet_write_theme_storage(buffer: &[u8], offset: sys::u64_) -> crate::Result<()> {
-    let res = unsafe {
-        sys::appletWriteThemeStorage(buffer.as_ptr().cast(), buffer.len(), offset)
-    };
+pub fn write_theme_storage(buffer: &[u8], offset: sys::u64_) -> crate::Result<()> {
+    let res = unsafe { sys::appletWriteThemeStorage(buffer.as_ptr().cast(), buffer.len(), offset) };
     crate::result::check(res)
+}
+
+/// A running or created application.
+///
+/// Get one from [`create_application`], [`open_main_application`] or one of the
+/// `pop_*_application` functions. Only system applets and a few other applet
+/// types may use this. Dropping it calls `appletApplicationClose`.
+pub struct Application {
+    raw: sys::AppletApplication,
+}
+
+impl Application {
+    /// Returns whether the AppletApplication object was initialized.
+    ///
+    /// Calls `appletApplicationActive`.
+    pub fn is_active(&mut self) -> bool {
+        unsafe { sys::appletApplicationActive(&mut self.raw) }
+    }
+
+    /// AreAnyLibraryAppletsLeft which were created by the Application.
+    ///
+    /// Calls `appletApplicationAreAnyLibraryAppletsLeft`.
+    pub fn are_any_library_applets_left(&mut self) -> crate::Result<bool> {
+        let mut out: bool = false;
+        let res =
+            unsafe { sys::appletApplicationAreAnyLibraryAppletsLeft(&mut self.raw, &mut out) };
+        crate::result::check(res)?;
+        Ok(out)
+    }
+
+    /// Waits on the Application StateChangedEvent with timeout=0, and returns whether it was
+    /// successful.
+    ///
+    /// Calls `appletApplicationCheckFinished`.
+    pub fn check_finished(&mut self) -> bool {
+        unsafe { sys::appletApplicationCheckFinished(&mut self.raw) }
+    }
+
+    /// Checks rights environment available.
+    ///
+    /// Only available on 6.0.0+.
+    ///
+    /// Calls `appletApplicationCheckRightsEnvironmentAvailable`.
+    pub fn check_rights_environment_available(&mut self) -> crate::Result<bool> {
+        let mut out: bool = false;
+        let res = unsafe {
+            sys::appletApplicationCheckRightsEnvironmentAvailable(&mut self.raw, &mut out)
+        };
+        crate::result::check(res)?;
+        Ok(out)
+    }
+
+    /// Gets the `NacpStruct` for the Application.
+    ///
+    /// Calls `appletApplicationGetApplicationControlProperty`.
+    pub fn application_control_property(&mut self) -> crate::Result<sys::NacpStruct> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut nacp: sys::NacpStruct = unsafe { core::mem::zeroed() };
+        let res = unsafe {
+            sys::appletApplicationGetApplicationControlProperty(&mut self.raw, &mut nacp)
+        };
+        crate::result::check(res)?;
+        Ok(nacp)
+    }
+
+    /// Gets the ApplicationId for the Application.
+    ///
+    /// Calls `appletApplicationGetApplicationId`.
+    pub fn application_id(&mut self) -> crate::Result<u64> {
+        let mut application_id: sys::u64_ = 0;
+        let res =
+            unsafe { sys::appletApplicationGetApplicationId(&mut self.raw, &mut application_id) };
+        crate::result::check(res)?;
+        Ok(application_id)
+    }
+
+    /// Gets the `AppletApplicationLaunchProperty` for the Application.
+    ///
+    /// Only available on 2.0.0+. Not usable when the `AppletApplication` is for an
+    /// `AppletType_SystemApplication`.
+    ///
+    /// Calls `appletApplicationGetApplicationLaunchProperty`.
+    pub fn application_launch_property(
+        &mut self,
+    ) -> crate::Result<sys::AppletApplicationLaunchProperty> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out: sys::AppletApplicationLaunchProperty = unsafe { core::mem::zeroed() };
+        let res =
+            unsafe { sys::appletApplicationGetApplicationLaunchProperty(&mut self.raw, &mut out) };
+        crate::result::check(res)?;
+        Ok(out)
+    }
+
+    /// Gets the `AppletApplicationLaunchRequestInfo` for the Application.
+    ///
+    /// Only available on 6.0.0+.
+    ///
+    /// Calls `appletApplicationGetApplicationLaunchRequestInfo`.
+    pub fn application_launch_request_info(
+        &mut self,
+    ) -> crate::Result<sys::AppletApplicationLaunchRequestInfo> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out: sys::AppletApplicationLaunchRequestInfo = unsafe { core::mem::zeroed() };
+        let res = unsafe {
+            sys::appletApplicationGetApplicationLaunchRequestInfo(&mut self.raw, &mut out)
+        };
+        crate::result::check(res)?;
+        Ok(out)
+    }
+
+    /// Gets an array of userIds for the Application DesirableUids.
+    ///
+    /// Only available on 6.0.0+.
+    ///
+    /// qlaunch only uses 1 userId with this.
+    ///
+    /// Calls `appletApplicationGetDesirableUids`.
+    pub fn desirable_uids(&mut self, uids: &mut [sys::AccountUid]) -> crate::Result<usize> {
+        let mut total: sys::s32 = 0;
+        // SAFETY: the count passed to libnx is the length of the slice it is paired with.
+        let res = unsafe {
+            sys::appletApplicationGetDesirableUids(
+                &mut self.raw,
+                uids.as_mut_ptr(),
+                crate::slice_len(uids),
+                &mut total,
+            )
+        };
+        crate::result::check(res)?;
+        Ok(total as usize)
+    }
+
+    /// Gets the `AppletApplicationExitReason` set by `appletApplicationJoin`.
+    ///
+    /// Calls `appletApplicationGetExitReason`.
+    pub fn exit_reason(&mut self) -> sys::AppletApplicationExitReason {
+        unsafe { sys::appletApplicationGetExitReason(&mut self.raw) }
+    }
+
+    /// Gets the ns rights environment handle.
+    ///
+    /// Only available on 6.0.0+.
+    ///
+    /// Calls `appletApplicationGetNsRightsEnvironmentHandle`.
+    pub fn ns_rights_environment_handle(&mut self) -> crate::Result<u64> {
+        let mut handle: sys::u64_ = 0;
+        let res = unsafe {
+            sys::appletApplicationGetNsRightsEnvironmentHandle(&mut self.raw, &mut handle)
+        };
+        crate::result::check(res)?;
+        Ok(handle)
+    }
+
+    /// Gets whether the savedata specified by the input ApplicationId is accessible.
+    ///
+    /// Only available on 8.0.0+.
+    ///
+    /// Calls `appletApplicationHasSaveDataAccessPermission`.
+    pub fn has_save_data_access_permission(
+        &mut self,
+        application_id: sys::u64_,
+    ) -> crate::Result<bool> {
+        let mut out: bool = false;
+        let res = unsafe {
+            sys::appletApplicationHasSaveDataAccessPermission(
+                &mut self.raw,
+                application_id,
+                &mut out,
+            )
+        };
+        crate::result::check(res)?;
+        Ok(out)
+    }
+
+    /// Waits for the Application to exit.
+    ///
+    /// Calls `appletApplicationJoin`.
+    pub fn join(&mut self) {
+        unsafe { sys::appletApplicationJoin(&mut self.raw) };
+    }
+
+    /// Pushes a LaunchParameter AppletStorage to the Application.
+    ///
+    /// Calls `appletApplicationPushLaunchParameter`.
+    pub fn push_launch_parameter(
+        &mut self,
+        kind: sys::AppletLaunchParameterKind,
+        mut s: Storage,
+    ) -> crate::Result<()> {
+        let res =
+            unsafe { sys::appletApplicationPushLaunchParameter(&mut self.raw, kind, &mut s.raw) };
+        crate::result::check(res)
+    }
+
+    /// Pushes a buffer to the friend invitation storage channel.
+    pub fn push_to_friend_invitation_storage_channel(
+        &mut self,
+        uid: sys::AccountUid,
+        buffer: &[u8],
+    ) -> crate::Result<()> {
+        // SAFETY: `a` and `buffer` are valid for the call.
+        let res = unsafe {
+            sys::appletApplicationPushToFriendInvitationStorageChannel(
+                &mut self.raw,
+                uid,
+                buffer.as_ptr().cast(),
+                buffer.len() as u64,
+            )
+        };
+        crate::result::check(res)
+    }
+
+    /// Pushes a buffer to the notification storage channel.
+    pub fn push_to_notification_storage_channel(&mut self, buffer: &[u8]) -> crate::Result<()> {
+        // SAFETY: `a` and `buffer` are valid for the call.
+        let res = unsafe {
+            sys::appletApplicationPushToNotificationStorageChannel(
+                &mut self.raw,
+                buffer.as_ptr().cast(),
+                buffer.len() as u64,
+            )
+        };
+        crate::result::check(res)
+    }
+
+    /// Reports application exit timeout.
+    ///
+    /// Only available on 6.0.0+.
+    ///
+    /// Calls `appletApplicationReportApplicationExitTimeout`.
+    pub fn report_application_exit_timeout(&mut self) -> crate::Result<()> {
+        let res = unsafe { sys::appletApplicationReportApplicationExitTimeout(&mut self.raw) };
+        crate::result::check(res)
+    }
+
+    /// Requests the application soft reset.
+    ///
+    /// Only available on 10.0.0+.
+    ///
+    /// Calls `appletApplicationRequestApplicationSoftReset`.
+    pub fn request_application_soft_reset(&mut self) -> crate::Result<()> {
+        let res = unsafe { sys::appletApplicationRequestApplicationSoftReset(&mut self.raw) };
+        crate::result::check(res)
+    }
+
+    /// Requests the Application to exit.
+    ///
+    /// Calls `appletApplicationRequestExit`.
+    pub fn request_exit(&mut self) -> crate::Result<()> {
+        let res = unsafe { sys::appletApplicationRequestExit(&mut self.raw) };
+        crate::result::check(res)
+    }
+
+    /// Calls the same func as `appletHolderRequestExitOrTerminate` with the output
+    /// IAppletAccessor from the GetCurrentLibraryApplet cmd.
+    ///
+    /// Calls `appletApplicationRequestExitLibraryAppletOrTerminate`.
+    pub fn request_exit_library_applet_or_terminate(
+        &mut self,
+        timeout: sys::u64_,
+    ) -> crate::Result<()> {
+        let res = unsafe {
+            sys::appletApplicationRequestExitLibraryAppletOrTerminate(&mut self.raw, timeout)
+        };
+        crate::result::check(res)
+    }
+
+    /// Requests the for application to get foreground.
+    ///
+    /// Calls `appletApplicationRequestForApplicationToGetForeground`.
+    pub fn request_for_application_to_get_foreground(&mut self) -> crate::Result<()> {
+        let res =
+            unsafe { sys::appletApplicationRequestForApplicationToGetForeground(&mut self.raw) };
+        crate::result::check(res)
+    }
+
+    /// RestartApplicationTimer.
+    ///
+    /// Only available on 10.0.0+.
+    ///
+    /// Calls `appletApplicationRestartApplicationTimer`.
+    pub fn restart_application_timer(&mut self) -> crate::Result<()> {
+        let res = unsafe { sys::appletApplicationRestartApplicationTimer(&mut self.raw) };
+        crate::result::check(res)
+    }
+
+    /// Sets the `AppletApplicationAttribute` for the Application.
+    ///
+    /// Only available on 8.0.0+.
+    ///
+    /// Calls `appletApplicationSetApplicationAttribute`.
+    pub fn set_application_attribute(
+        &mut self,
+        attr: &sys::AppletApplicationAttribute,
+    ) -> crate::Result<()> {
+        let res = unsafe { sys::appletApplicationSetApplicationAttribute(&mut self.raw, attr) };
+        crate::result::check(res)
+    }
+
+    /// SetUsers for the Application.
+    ///
+    /// Only available on 6.0.0+.
+    ///
+    /// Calls `appletApplicationSetUsers`.
+    pub fn set_users(&mut self, uids: &[sys::AccountUid], flag: bool) -> crate::Result<()> {
+        // SAFETY: the count passed to libnx is the length of the slice it is paired with.
+        let res = unsafe {
+            sys::appletApplicationSetUsers(
+                &mut self.raw,
+                uids.as_ptr(),
+                crate::slice_len(uids),
+                flag,
+            )
+        };
+        crate::result::check(res)
+    }
+
+    /// Starts the Application.
+    ///
+    /// Calls `appletApplicationStart`.
+    pub fn start(&mut self) -> crate::Result<()> {
+        let res = unsafe { sys::appletApplicationStart(&mut self.raw) };
+        crate::result::check(res)
+    }
+
+    /// Terminate the Application.
+    ///
+    /// Calls `appletApplicationTerminate`.
+    pub fn terminate(&mut self) -> crate::Result<()> {
+        let res = unsafe { sys::appletApplicationTerminate(&mut self.raw) };
+        crate::result::check(res)
+    }
+
+    /// TerminateAllLibraryApplets which were created by the Application.
+    ///
+    /// Calls `appletApplicationTerminateAllLibraryApplets`.
+    pub fn terminate_all_library_applets(&mut self) -> crate::Result<()> {
+        let res = unsafe { sys::appletApplicationTerminateAllLibraryApplets(&mut self.raw) };
+        crate::result::check(res)
+    }
+}
+
+impl Drop for Application {
+    fn drop(&mut self) {
+        // SAFETY: this value owns the application session.
+        unsafe { sys::appletApplicationClose(&mut self.raw) };
+    }
+}
+
+/// Access to a lock that the system shares between applets.
+///
+/// Dropping it calls `appletLockAccessorClose`, which does not unlock the lock.
+pub struct LockAccessor {
+    raw: sys::AppletLockAccessor,
+}
+
+impl LockAccessor {
+    /// Lock a LockAccessor.
+    ///
+    /// Calls `appletLockAccessorLock`.
+    pub fn lock(&mut self) -> crate::Result<()> {
+        let res = unsafe { sys::appletLockAccessorLock(&mut self.raw) };
+        crate::result::check(res)
+    }
+
+    /// TryLock a LockAccessor.
+    ///
+    /// Calls `appletLockAccessorTryLock`.
+    pub fn try_lock(&mut self) -> crate::Result<bool> {
+        let mut flag: bool = false;
+        let res = unsafe { sys::appletLockAccessorTryLock(&mut self.raw, &mut flag) };
+        crate::result::check(res)?;
+        Ok(flag)
+    }
+
+    /// Unlock a LockAccessor.
+    ///
+    /// Calls `appletLockAccessorUnlock`.
+    pub fn unlock(&mut self) -> crate::Result<()> {
+        let res = unsafe { sys::appletLockAccessorUnlock(&mut self.raw) };
+        crate::result::check(res)
+    }
+}
+
+impl Drop for LockAccessor {
+    fn drop(&mut self) {
+        // SAFETY: this value owns the lock session.
+        unsafe { sys::appletLockAccessorClose(&mut self.raw) };
+    }
+}
+
+/// Handles GPU errors by hand.
+///
+/// Get one from [`open_my_gpu_error_handler`]. Dropping it calls
+/// `appletGpuErrorHandlerClose`.
+pub struct GpuErrorHandler {
+    raw: sys::AppletGpuErrorHandler,
+}
+
+impl GpuErrorHandler {
+    /// FinishManualGpuErrorHandling.
+    ///
+    /// Calls `appletGpuErrorHandlerFinishManualGpuErrorHandling`.
+    pub fn finish_manual_gpu_error_handling(&mut self) -> crate::Result<()> {
+        let res = unsafe { sys::appletGpuErrorHandlerFinishManualGpuErrorHandling(&mut self.raw) };
+        crate::result::check(res)
+    }
+
+    /// Gets the manual gpu error detection system event.
+    ///
+    /// Calls `appletGpuErrorHandlerGetManualGpuErrorDetectionSystemEvent`.
+    pub fn manual_gpu_error_detection_system_event(&mut self) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+        let res = unsafe {
+            sys::appletGpuErrorHandlerGetManualGpuErrorDetectionSystemEvent(
+                &mut self.raw,
+                &mut out_event,
+            )
+        };
+        crate::result::check(res)?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(out_event) })
+    }
+
+    /// Gets manual GPU error info into `buffer` and returns the output value.
+    pub fn manual_gpu_error_info(&mut self, buffer: &mut [u8]) -> crate::Result<u64> {
+        let mut out = 0u64;
+        let res = unsafe {
+            sys::appletGpuErrorHandlerGetManualGpuErrorInfo(
+                &mut self.raw,
+                buffer.as_mut_ptr().cast(),
+                buffer.len(),
+                &mut out,
+            )
+        };
+        crate::result::check(res)?;
+        Ok(out)
+    }
+
+    /// Gets the size of the info available with `appletGpuErrorHandlerGetManualGpuErrorInfo`.
+    ///
+    /// Calls `appletGpuErrorHandlerGetManualGpuErrorInfoSize`.
+    pub fn manual_gpu_error_info_size(&mut self) -> crate::Result<u64> {
+        let mut out: sys::u64_ = 0;
+        let res =
+            unsafe { sys::appletGpuErrorHandlerGetManualGpuErrorInfoSize(&mut self.raw, &mut out) };
+        crate::result::check(res)?;
+        Ok(out)
+    }
+}
+
+impl Drop for GpuErrorHandler {
+    fn drop(&mut self) {
+        // SAFETY: this value owns the handler session.
+        unsafe { sys::appletGpuErrorHandlerClose(&mut self.raw) };
+    }
+}
+
+/// Removes an applet status hook.
+///
+/// Calls `appletUnhook`.
+///
+/// # Safety
+///
+/// `cookie` must have been registered with [`hook`] and not removed yet.
+pub unsafe fn unhook(cookie: &mut sys::AppletHookCookie) {
+    // SAFETY: the caller guarantees that `cookie` is registered.
+    unsafe { sys::appletUnhook(cookie) };
 }

@@ -4,8 +4,7 @@
 //! [`PortSession`] wraps a port session and closes in `Drop`.
 //!
 //! A port session borrows its send and receive buffers until it is dropped.
-//! The event binding method is not wrapped because an event handle needs its
-//! own owner.
+//! [`PortSession::bind_port_event`] returns an owned event.
 //!
 //! # Examples
 //!
@@ -18,9 +17,9 @@
 //! # Ok::<(), nxrs::Error>(())
 //! ```
 
+use crate::guard::Guard;
 use core::marker::PhantomData;
 use core::mem;
-use crate::guard::Guard;
 use nxrs_sys as sys;
 
 static OPEN: Guard = Guard::new();
@@ -35,8 +34,7 @@ impl Uart {
     ///
     /// Returns `None` when another [`Uart`] guard is already alive.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !OPEN.acquire()
-        {
+        if !OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `uart` guard.
@@ -84,9 +82,7 @@ impl Uart {
         baud_rate: u32,
     ) -> crate::Result<bool> {
         let mut out = false;
-        let res = unsafe {
-            sys::uartIsSupportedBaudRateForDev(port, baud_rate, &mut out)
-        };
+        let res = unsafe { sys::uartIsSupportedBaudRateForDev(port, baud_rate, &mut out) };
         crate::result::check(res)?;
         Ok(out)
     }
@@ -98,9 +94,7 @@ impl Uart {
         flow_control_mode: sys::UartFlowControlMode,
     ) -> crate::Result<bool> {
         let mut out = false;
-        let res = unsafe {
-            sys::uartIsSupportedFlowControlMode(port, flow_control_mode, &mut out)
-        };
+        let res = unsafe { sys::uartIsSupportedFlowControlMode(port, flow_control_mode, &mut out) };
         crate::result::check(res)?;
         Ok(out)
     }
@@ -113,13 +107,8 @@ impl Uart {
         flow_control_mode: sys::UartFlowControlMode,
     ) -> crate::Result<bool> {
         let mut out = false;
-        let res = unsafe {
-            sys::uartIsSupportedFlowControlModeForDev(
-                port,
-                flow_control_mode,
-                &mut out,
-            )
-        };
+        let res =
+            unsafe { sys::uartIsSupportedFlowControlModeForDev(port, flow_control_mode, &mut out) };
         crate::result::check(res)?;
         Ok(out)
     }
@@ -131,9 +120,7 @@ impl Uart {
         port_event_type: sys::UartPortEventType,
     ) -> crate::Result<bool> {
         let mut out = false;
-        let res = unsafe {
-            sys::uartIsSupportedPortEvent(port, port_event_type, &mut out)
-        };
+        let res = unsafe { sys::uartIsSupportedPortEvent(port, port_event_type, &mut out) };
         crate::result::check(res)?;
         Ok(out)
     }
@@ -146,9 +133,7 @@ impl Uart {
         port_event_type: sys::UartPortEventType,
     ) -> crate::Result<bool> {
         let mut out = false;
-        let res = unsafe {
-            sys::uartIsSupportedPortEventForDev(port, port_event_type, &mut out)
-        };
+        let res = unsafe { sys::uartIsSupportedPortEventForDev(port, port_event_type, &mut out) };
         crate::result::check(res)?;
         Ok(out)
     }
@@ -160,9 +145,7 @@ impl Uart {
         device_variation: u32,
     ) -> crate::Result<bool> {
         let mut out = false;
-        let res = unsafe {
-            sys::uartIsSupportedDeviceVariation(port, device_variation, &mut out)
-        };
+        let res = unsafe { sys::uartIsSupportedDeviceVariation(port, device_variation, &mut out) };
         crate::result::check(res)?;
         Ok(out)
     }
@@ -175,13 +158,8 @@ impl Uart {
         device_variation: u32,
     ) -> crate::Result<bool> {
         let mut out = false;
-        let res = unsafe {
-            sys::uartIsSupportedDeviceVariationForDev(
-                port,
-                device_variation,
-                &mut out,
-            )
-        };
+        let res =
+            unsafe { sys::uartIsSupportedDeviceVariationForDev(port, device_variation, &mut out) };
         crate::result::check(res)?;
         Ok(out)
     }
@@ -235,7 +213,6 @@ impl<'a> PortSession<'a> {
         receive_buffer: &'a mut [u8],
     ) -> crate::Result<bool> {
         let mut out = false;
-        // session is open. The session borrows them for `'a`.
         let res = unsafe {
             sys::uartPortSessionOpenPort(
                 &mut self.raw,
@@ -276,7 +253,6 @@ impl<'a> PortSession<'a> {
         receive_buffer: &'a mut [u8],
     ) -> crate::Result<bool> {
         let mut out = false;
-        // session is open. The session borrows them for `'a`.
         let res = unsafe {
             sys::uartPortSessionOpenPortForDev(
                 &mut self.raw,
@@ -302,9 +278,7 @@ impl<'a> PortSession<'a> {
     /// Gets the writable length.
     pub fn writable_length(&mut self) -> crate::Result<u64> {
         let mut out: u64 = 0;
-        let res = unsafe {
-            sys::uartPortSessionGetWritableLength(&mut self.raw, &mut out)
-        };
+        let res = unsafe { sys::uartPortSessionGetWritableLength(&mut self.raw, &mut out) };
         crate::result::check(res)?;
         Ok(out)
     }
@@ -314,14 +288,8 @@ impl<'a> PortSession<'a> {
     /// Returns the output size.
     pub fn send(&mut self, data: &[u8]) -> crate::Result<u64> {
         let mut out: u64 = 0;
-        // the session is open.
         let res = unsafe {
-            sys::uartPortSessionSend(
-                &mut self.raw,
-                data.as_ptr().cast(),
-                data.len(),
-                &mut out,
-            )
+            sys::uartPortSessionSend(&mut self.raw, data.as_ptr().cast(), data.len(), &mut out)
         };
         crate::result::check(res)?;
         Ok(out)
@@ -330,9 +298,7 @@ impl<'a> PortSession<'a> {
     /// Gets the readable length.
     pub fn readable_length(&mut self) -> crate::Result<u64> {
         let mut out: u64 = 0;
-        let res = unsafe {
-            sys::uartPortSessionGetReadableLength(&mut self.raw, &mut out)
-        };
+        let res = unsafe { sys::uartPortSessionGetReadableLength(&mut self.raw, &mut out) };
         crate::result::check(res)?;
         Ok(out)
     }
@@ -342,7 +308,6 @@ impl<'a> PortSession<'a> {
     /// Returns the output size.
     pub fn receive(&mut self, data: &mut [u8]) -> crate::Result<u64> {
         let mut out: u64 = 0;
-        // the session is open.
         let res = unsafe {
             sys::uartPortSessionReceive(
                 &mut self.raw,
@@ -379,10 +344,39 @@ impl Drop for PortSession<'_> {
         }
     }
 }
-pub fn uart_get_service_session() -> *mut sys::Service {
-    unsafe { sys::uartGetServiceSession() }
+
+impl Uart {
+    /// Gets the Service object for the actual uart service session.
+    ///
+    /// Calls `uartGetServiceSession`.
+    pub fn service_session(&self) -> *mut sys::Service {
+        unsafe { sys::uartGetServiceSession() }
+    }
 }
-pub fn uart_port_session_bind_port_event(s: &mut sys::UartPortSession, port_event_type: sys::UartPortEventType, threshold: sys::s64, out: &mut bool, out_event: &mut sys::Event) -> crate::Result<()> {
-    let res = unsafe { sys::uartPortSessionBindPortEvent(s, port_event_type, threshold, out, out_event) };
-    crate::result::check(res)
+
+impl PortSession<'_> {
+    /// Binds the port event.
+    ///
+    /// Calls `uartPortSessionBindPortEvent`.
+    pub fn bind_port_event(
+        &mut self,
+        port_event_type: sys::UartPortEventType,
+        threshold: sys::s64,
+    ) -> crate::Result<(bool, crate::sync::Event)> {
+        let mut out: bool = false;
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+        let res = unsafe {
+            sys::uartPortSessionBindPortEvent(
+                &mut self.raw,
+                port_event_type,
+                threshold,
+                &mut out,
+                &mut out_event,
+            )
+        };
+        crate::result::check(res)?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok((out, unsafe { crate::sync::Event::from_raw(out_event) }))
+    }
 }

@@ -16,9 +16,9 @@
 //! # Ok::<(), nxrs::Error>(())
 //! ```
 
+use crate::guard::Guard;
 use core::marker::PhantomData;
 use core::mem;
-use crate::guard::Guard;
 use nxrs_sys as sys;
 
 static OPEN: Guard = Guard::new();
@@ -33,8 +33,7 @@ impl Clkrst {
     ///
     /// Returns `None` when another [`Clkrst`] guard is already alive.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !OPEN.acquire()
-        {
+        if !OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `clkrst` guard.
@@ -47,9 +46,15 @@ impl Clkrst {
     }
 
     /// Opens a clock session for `module_id`.
-    pub fn open_session(&self, module_id: sys::PcvModuleId, unk: u32) -> crate::Result<Session<'_>> {
+    ///
+    /// libnx does not know what `unknown` means.
+    pub fn open_session(
+        &self,
+        module_id: sys::PcvModuleId,
+        unknown: u32,
+    ) -> crate::Result<Session<'_>> {
         let mut raw: sys::ClkrstSession = unsafe { mem::zeroed() };
-        let res = unsafe { sys::clkrstOpenSession(&mut raw, module_id, unk) };
+        let res = unsafe { sys::clkrstOpenSession(&mut raw, module_id, unknown) };
         crate::result::check(res)?;
         Ok(Session {
             raw,
@@ -122,6 +127,12 @@ impl Drop for Session<'_> {
         }
     }
 }
-pub fn clkrst_get_service_session() -> *mut sys::Service {
-    unsafe { sys::clkrstGetServiceSession() }
+
+impl Clkrst {
+    /// Gets the Service object for the actual clkrst service session.
+    ///
+    /// Calls `clkrstGetServiceSession`.
+    pub fn service_session(&self) -> *mut sys::Service {
+        unsafe { sys::clkrstGetServiceSession() }
+    }
 }

@@ -27,6 +27,10 @@ pub enum Error {
     Unknown(u32),
     /// A deko3d object could not be created.
     CreationFailed,
+    /// The shader code is damaged, cut off, or not a DKSH file.
+    InvalidShader,
+    /// Something else is drawing to the screen.
+    WindowInUse,
 }
 
 impl core::fmt::Display for Error {
@@ -43,6 +47,8 @@ impl core::fmt::Display for Error {
             Error::BadState => "deko3d object is in the wrong state",
             Error::Unknown(_) => "deko3d returned an unknown result",
             Error::CreationFailed => "deko3d object creation failed",
+            Error::InvalidShader => "the shader is not a valid DKSH file",
+            Error::WindowInUse => "something else is drawing to the screen",
         };
         f.write_str(message)
     }

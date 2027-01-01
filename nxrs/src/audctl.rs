@@ -1,8 +1,8 @@
 //! Audio control service wrappers from `switch/services/audctl.h`.
 //!
-//! [`Audctl`] is an exclusive guard for the global `audctl` service. Event
-//! output methods are not wrapped because an event handle needs its own
-//! owner.
+//! [`Audctl`] is an exclusive guard for the global `audctl` service.
+//! Events that the service hands out are returned as owned
+//! [`Event`](crate::sync::Event) values.
 //!
 //! # Examples
 //!
@@ -30,8 +30,7 @@ impl Audctl {
     ///
     /// Returns `None` when another [`Audctl`] guard is already alive.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !OPEN.acquire()
-        {
+        if !OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `audctl` guard.
@@ -102,9 +101,7 @@ impl Audctl {
         fade_in_ns: u64,
         fade_out_ns: u64,
     ) -> crate::Result<()> {
-        let res = unsafe {
-            sys::audctlSetDefaultTarget(target, fade_in_ns, fade_out_ns)
-        };
+        let res = unsafe { sys::audctlSetDefaultTarget(target, fade_in_ns, fade_out_ns) };
         crate::result::check(res)
     }
 
@@ -138,10 +135,7 @@ impl Audctl {
     }
 
     /// Sets the force mute policy.
-    pub fn set_force_mute_policy(
-        &self,
-        policy: sys::AudioForceMutePolicy,
-    ) -> crate::Result<()> {
+    pub fn set_force_mute_policy(&self, policy: sys::AudioForceMutePolicy) -> crate::Result<()> {
         let res = unsafe { sys::audctlSetForceMutePolicy(policy) };
         crate::result::check(res)
     }
@@ -197,9 +191,7 @@ impl Audctl {
     }
 
     /// Gets the headphone output level mode.
-    pub fn headphone_output_level_mode(
-        &self,
-    ) -> crate::Result<sys::AudioHeadphoneOutputLevelMode> {
+    pub fn headphone_output_level_mode(&self) -> crate::Result<sys::AudioHeadphoneOutputLevelMode> {
         let mut out: sys::AudioHeadphoneOutputLevelMode = 0;
         let res = unsafe { sys::audctlGetHeadphoneOutputLevelMode(&mut out) };
         crate::result::check(res)?;
@@ -207,22 +199,16 @@ impl Audctl {
     }
 
     /// Gets the audio output target for play reports.
-    pub fn audio_output_target_for_play_report(
-        &self,
-    ) -> crate::Result<sys::AudioTarget> {
+    pub fn audio_output_target_for_play_report(&self) -> crate::Result<sys::AudioTarget> {
         let mut out: sys::AudioTarget = 0;
-        let res = unsafe {
-            sys::audctlGetAudioOutputTargetForPlayReport(&mut out)
-        };
+        let res = unsafe { sys::audctlGetAudioOutputTargetForPlayReport(&mut out) };
         crate::result::check(res)?;
         Ok(out)
     }
 
     /// Notifies that a headphone volume warning was displayed.
     pub fn notify_headphone_volume_warning_displayed_event(&self) -> crate::Result<()> {
-        let res = unsafe {
-            sys::audctlNotifyHeadphoneVolumeWarningDisplayedEvent()
-        };
+        let res = unsafe { sys::audctlNotifyHeadphoneVolumeWarningDisplayedEvent() };
         crate::result::check(res)
     }
 
@@ -258,14 +244,39 @@ impl Drop for Audctl {
         OPEN.release();
     }
 }
-pub fn audctl_acquire_audio_output_device_update_event_for_play_report(event_out: &mut sys::Event) -> crate::Result<()> {
-    let res = unsafe { sys::audctlAcquireAudioOutputDeviceUpdateEventForPlayReport(event_out) };
-    crate::result::check(res)
-}
-pub fn audctl_acquire_audio_volume_update_event_for_play_report(event_out: &mut sys::Event) -> crate::Result<()> {
-    let res = unsafe { sys::audctlAcquireAudioVolumeUpdateEventForPlayReport(event_out) };
-    crate::result::check(res)
-}
-pub fn audctl_get_service_session() -> *mut sys::Service {
-    unsafe { sys::audctlGetServiceSession() }
+
+impl Audctl {
+    /// Calls libnx's `audctlAcquireAudioOutputDeviceUpdateEventForPlayReport`, which libnx
+    /// does not document.
+    pub fn acquire_audio_output_device_update_event_for_play_report(
+        &self,
+    ) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut event_out: sys::Event = unsafe { core::mem::zeroed() };
+        let res =
+            unsafe { sys::audctlAcquireAudioOutputDeviceUpdateEventForPlayReport(&mut event_out) };
+        crate::result::check(res)?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(event_out) })
+    }
+
+    /// Calls libnx's `audctlAcquireAudioVolumeUpdateEventForPlayReport`, which libnx does not
+    /// document.
+    pub fn acquire_audio_volume_update_event_for_play_report(
+        &self,
+    ) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut event_out: sys::Event = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::audctlAcquireAudioVolumeUpdateEventForPlayReport(&mut event_out) };
+        crate::result::check(res)?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(event_out) })
+    }
+
+    /// Gets the service session.
+    ///
+    /// Calls `audctlGetServiceSession`.
+    pub fn service_session(&self) -> *mut sys::Service {
+        unsafe { sys::audctlGetServiceSession() }
+    }
 }

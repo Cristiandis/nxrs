@@ -3,8 +3,8 @@
 //! [`Pl`] keeps the `pl` service open and [`SharedFont`] borrows the mapping
 //! until the service closes.
 
-use core::marker::PhantomData;
 use crate::guard::Guard;
+use core::marker::PhantomData;
 use nxrs_sys as sys;
 
 static PL_OPEN: Guard = Guard::new();
@@ -51,8 +51,7 @@ impl Pl {
     ///
     /// Returns `None` when another [`Pl`] guard is already alive.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !PL_OPEN.acquire()
-        {
+        if !PL_OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only `pl` guard.

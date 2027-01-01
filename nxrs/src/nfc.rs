@@ -15,8 +15,8 @@
 //! # Ok::<(), nxrs::Error>(())
 //! ```
 
-use core::mem;
 use crate::guard::Guard;
+use core::mem;
 use nxrs_sys as sys;
 
 static OPEN: Guard = Guard::new();
@@ -89,8 +89,7 @@ impl Nfc {
     ///
     /// Returns `None` when another [`Nfc`] guard is already alive.
     pub fn open(service_type: ServiceType) -> crate::Result<Option<Self>> {
-        if !OPEN.acquire()
-        {
+        if !OPEN.acquire() {
             return Ok(None);
         }
         let raw_type = match service_type {
@@ -122,14 +121,8 @@ impl Nfc {
     pub fn list_devices(&self, out: &mut [DeviceHandle]) -> crate::Result<usize> {
         let count = out.len().min(i32::MAX as usize) as i32;
         let mut total: sys::s32 = 0;
-        // wrappers are `#[repr(transparent)]` around the libnx handle.
-        let res = unsafe {
-            sys::nfcListDevices(
-                &mut total,
-                out.as_mut_ptr().cast(),
-                count as sys::s32,
-            )
-        };
+        let res =
+            unsafe { sys::nfcListDevices(&mut total, out.as_mut_ptr().cast(), count as sys::s32) };
         crate::result::check(res)?;
         Ok(total.max(0) as usize)
     }
@@ -137,7 +130,6 @@ impl Nfc {
     /// Returns information about the tag on `handle`.
     pub fn tag_info(&self, handle: &DeviceHandle) -> crate::Result<TagInfo> {
         let mut raw: sys::NfcTagInfo = unsafe { mem::zeroed() };
-        // `raw` is writable.
         let res = unsafe { sys::nfcGetTagInfo(&handle.raw, &mut raw) };
         crate::result::check(res)?;
         Ok(TagInfo {
@@ -215,7 +207,6 @@ impl Nfc {
             params.len() <= i32::MAX as usize,
             "parameter count is too large"
         );
-        // lengths, and `out` has space for every parameter entry.
         let res = unsafe {
             sys::nfcReadMifare(
                 &handle.raw,
@@ -229,7 +220,6 @@ impl Nfc {
 
     /// Writes Mifare blocks to `handle`.
     ///
-    ///
     /// # Panics
     ///
     /// Panics if `params` has more than `i32::MAX` entries.
@@ -242,9 +232,8 @@ impl Nfc {
             params.len() <= i32::MAX as usize,
             "parameter count is too large"
         );
-        let res = unsafe {
-            sys::nfcWriteMifare(&handle.raw, params.as_ptr(), params.len() as sys::s32)
-        };
+        let res =
+            unsafe { sys::nfcWriteMifare(&handle.raw, params.as_ptr(), params.len() as sys::s32) };
         crate::result::check(res)
     }
 
@@ -260,7 +249,6 @@ impl Nfc {
         reply: &mut [u8],
     ) -> crate::Result<usize> {
         let mut out_size: u64 = 0;
-        // lengths, and `out_size` is writable.
         let res = unsafe {
             sys::nfcSendCommandByPassThrough(
                 &handle.raw,
@@ -311,8 +299,7 @@ pub struct NfcMf {
 impl NfcMf {
     /// Initializes the Mifare NFC service and returns a guard.
     pub fn open() -> crate::Result<Option<Self>> {
-        if !NFC_MF_OPEN.acquire()
-        {
+        if !NFC_MF_OPEN.acquire() {
             return Ok(None);
         }
         // SAFETY: this process holds the only Mifare NFC guard.
@@ -370,9 +357,7 @@ impl NfcMf {
     pub fn list_devices(&self, out: &mut [DeviceHandle]) -> crate::Result<usize> {
         let count = out.len().min(i32::MAX as usize) as sys::s32;
         let mut total: sys::s32 = 0;
-        let res = unsafe {
-            sys::nfcMfListDevices(&mut total, out.as_mut_ptr().cast(), count)
-        };
+        let res = unsafe { sys::nfcMfListDevices(&mut total, out.as_mut_ptr().cast(), count) };
         crate::result::check(res)?;
         Ok(total.max(0) as usize)
     }
@@ -385,7 +370,10 @@ impl NfcMf {
         out: &mut [sys::NfcMifareReadBlockData],
     ) -> crate::Result<()> {
         assert!(out.len() >= params.len(), "output slice is too small");
-        assert!(params.len() <= i32::MAX as usize, "parameter count is too large");
+        assert!(
+            params.len() <= i32::MAX as usize,
+            "parameter count is too large"
+        );
         // SAFETY: both slices are valid for their lengths.
         let res = unsafe {
             sys::nfcMfReadMifare(
@@ -404,7 +392,10 @@ impl NfcMf {
         handle: &DeviceHandle,
         params: &[sys::NfcMifareWriteBlockParameter],
     ) -> crate::Result<()> {
-        assert!(params.len() <= i32::MAX as usize, "parameter count is too large");
+        assert!(
+            params.len() <= i32::MAX as usize,
+            "parameter count is too large"
+        );
         // SAFETY: `params` is valid for its length.
         let res = unsafe {
             sys::nfcMfWriteMifare(&handle.raw, params.as_ptr(), params.len() as sys::s32)
@@ -434,45 +425,143 @@ impl Drop for NfcMf {
         NFC_MF_OPEN.release();
     }
 }
-pub fn nfc_attach_activate_event(handle: &sys::NfcDeviceHandle, out_event: &mut sys::Event) -> crate::Result<()> {
-    let res = unsafe { sys::nfcAttachActivateEvent(handle, out_event) };
-    crate::result::check(res)
+
+/// Returned event will have autoclear off.
+///
+/// Calls `nfpAttachActivateEvent`.
+pub fn nfp_attach_activate_event(
+    handle: &sys::NfcDeviceHandle,
+) -> crate::Result<crate::sync::Event> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+    let res = unsafe { sys::nfpAttachActivateEvent(handle, &mut out_event) };
+    crate::result::check(res)?;
+    // SAFETY: libnx filled in the event and this is its only owner.
+    Ok(unsafe { crate::sync::Event::from_raw(out_event) })
 }
-pub fn nfc_attach_availability_change_event(out_event: &mut sys::Event) -> crate::Result<()> {
-    let res = unsafe { sys::nfcAttachAvailabilityChangeEvent(out_event) };
-    crate::result::check(res)
+
+/// Returned event will have autoclear on. Only available with 3.0.0+.
+///
+/// Calls `nfpAttachAvailabilityChangeEvent`.
+pub fn nfp_attach_availability_change_event() -> crate::Result<crate::sync::Event> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+    let res = unsafe { sys::nfpAttachAvailabilityChangeEvent(&mut out_event) };
+    crate::result::check(res)?;
+    // SAFETY: libnx filled in the event and this is its only owner.
+    Ok(unsafe { crate::sync::Event::from_raw(out_event) })
 }
-pub fn nfc_attach_deactivate_event(handle: &sys::NfcDeviceHandle, out_event: &mut sys::Event) -> crate::Result<()> {
-    let res = unsafe { sys::nfcAttachDeactivateEvent(handle, out_event) };
-    crate::result::check(res)
+
+/// Returned event will have autoclear off.
+///
+/// Calls `nfpAttachDeactivateEvent`.
+pub fn nfp_attach_deactivate_event(
+    handle: &sys::NfcDeviceHandle,
+) -> crate::Result<crate::sync::Event> {
+    // SAFETY: zero is a valid value for this plain struct.
+    let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+    let res = unsafe { sys::nfpAttachDeactivateEvent(handle, &mut out_event) };
+    crate::result::check(res)?;
+    // SAFETY: libnx filled in the event and this is its only owner.
+    Ok(unsafe { crate::sync::Event::from_raw(out_event) })
 }
-pub fn nfc_mf_attach_activate_event(handle: &sys::NfcDeviceHandle, out_event: &mut sys::Event) -> crate::Result<()> {
-    let res = unsafe { sys::nfcMfAttachActivateEvent(handle, out_event) };
-    crate::result::check(res)
-}
-pub fn nfc_mf_attach_availability_change_event(out_event: &mut sys::Event) -> crate::Result<()> {
-    let res = unsafe { sys::nfcMfAttachAvailabilityChangeEvent(out_event) };
-    crate::result::check(res)
-}
-pub fn nfc_mf_attach_deactivate_event(handle: &sys::NfcDeviceHandle, out_event: &mut sys::Event) -> crate::Result<()> {
-    let res = unsafe { sys::nfcMfAttachDeactivateEvent(handle, out_event) };
-    crate::result::check(res)
-}
-pub fn nfp_attach_activate_event(handle: &sys::NfcDeviceHandle, out_event: &mut sys::Event) -> crate::Result<()> {
-    let res = unsafe { sys::nfpAttachActivateEvent(handle, out_event) };
-    crate::result::check(res)
-}
-pub fn nfp_attach_availability_change_event(out_event: &mut sys::Event) -> crate::Result<()> {
-    let res = unsafe { sys::nfpAttachAvailabilityChangeEvent(out_event) };
-    crate::result::check(res)
-}
-pub fn nfp_attach_deactivate_event(handle: &sys::NfcDeviceHandle, out_event: &mut sys::Event) -> crate::Result<()> {
-    let res = unsafe { sys::nfpAttachDeactivateEvent(handle, out_event) };
-    crate::result::check(res)
-}
+
+/// Gets the Service object for the actual nfp:* service session.
+///
+/// Calls `nfpGetServiceSession`.
 pub fn nfp_get_service_session() -> *mut sys::Service {
     unsafe { sys::nfpGetServiceSession() }
 }
+
+/// Gets the Service object for the interface from nfp:*.
+///
+/// Calls `nfpGetServiceSession_Interface`.
 pub fn nfp_get_service_session_interface() -> *mut sys::Service {
     unsafe { sys::nfpGetServiceSession_Interface() }
+}
+
+impl Nfc {
+    /// Returned event will have autoclear off. Only available with 4.0.0+.
+    ///
+    /// Calls `nfcAttachActivateEvent`.
+    pub fn attach_activate_event(
+        &self,
+        handle: &sys::NfcDeviceHandle,
+    ) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::nfcAttachActivateEvent(handle, &mut out_event) };
+        crate::result::check(res)?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(out_event) })
+    }
+
+    /// Returned event will have autoclear on. Only available with 4.0.0+.
+    ///
+    /// Calls `nfcAttachAvailabilityChangeEvent`.
+    pub fn attach_availability_change_event(&self) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::nfcAttachAvailabilityChangeEvent(&mut out_event) };
+        crate::result::check(res)?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(out_event) })
+    }
+
+    /// Returned event will have autoclear off. Only available with 4.0.0+.
+    ///
+    /// Calls `nfcAttachDeactivateEvent`.
+    pub fn attach_deactivate_event(
+        &self,
+        handle: &sys::NfcDeviceHandle,
+    ) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::nfcAttachDeactivateEvent(handle, &mut out_event) };
+        crate::result::check(res)?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(out_event) })
+    }
+
+    /// Returned event will have autoclear off.
+    ///
+    /// Calls `nfcMfAttachActivateEvent`.
+    pub fn mf_attach_activate_event(
+        &self,
+        handle: &sys::NfcDeviceHandle,
+    ) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::nfcMfAttachActivateEvent(handle, &mut out_event) };
+        crate::result::check(res)?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(out_event) })
+    }
+
+    /// Returned event will have autoclear on.
+    ///
+    /// Calls `nfcMfAttachAvailabilityChangeEvent`.
+    pub fn mf_attach_availability_change_event(&self) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::nfcMfAttachAvailabilityChangeEvent(&mut out_event) };
+        crate::result::check(res)?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(out_event) })
+    }
+
+    /// Returned event will have autoclear off.
+    ///
+    /// Calls `nfcMfAttachDeactivateEvent`.
+    pub fn mf_attach_deactivate_event(
+        &self,
+        handle: &sys::NfcDeviceHandle,
+    ) -> crate::Result<crate::sync::Event> {
+        // SAFETY: zero is a valid value for this plain struct.
+        let mut out_event: sys::Event = unsafe { core::mem::zeroed() };
+        let res = unsafe { sys::nfcMfAttachDeactivateEvent(handle, &mut out_event) };
+        crate::result::check(res)?;
+        // SAFETY: libnx filled in the event and this is its only owner.
+        Ok(unsafe { crate::sync::Event::from_raw(out_event) })
+    }
 }
