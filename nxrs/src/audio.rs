@@ -3,9 +3,9 @@
 //! [`AudioOut`] is an exclusive guard for the global libnx audio output
 //! session. It initializes `audout` on creation and exits it in `Drop`.
 //!
-//! This is the simple way to play sound: one buffer at a time. Use
-//! [`crate::audout`] to queue buffers yourself. Both use the same session, so
-//! only one of them can be open.
+//! This is the simple way to play sound: one buffer at a time. To play sound
+//! without gaps, use `nxrs::audio_queue`. Both use the same session, so only
+//! one of them can be open.
 //!
 //! # Examples
 //!

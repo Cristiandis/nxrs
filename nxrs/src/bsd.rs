@@ -21,6 +21,59 @@ use nxrs_sys as sys;
 
 static OPEN: Guard = Guard::new();
 
+/// Buffer sizes for sockets. See [`Bsd::open_with_config`].
+///
+/// Start from [`Config::default`] and change what you need:
+///
+/// ```rust,ignore
+/// use nxrs::bsd::{Bsd, Config};
+///
+/// let config = Config {
+///     tcp_rx_buf_size: 0x40000,
+///     tcp_rx_buf_max_size: 0x80000,
+///     ..Config::default()
+/// };
+/// let bsd = Bsd::open_with_config(&config, 3, 0)?;
+/// # Ok::<(), nxrs::Error>(())
+/// ```
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub struct Config {
+    /// The version of the service interface. Keep the default.
+    pub version: u32,
+    /// The size of a TCP send buffer in bytes.
+    pub tcp_tx_buf_size: u32,
+    /// The size of a TCP receive buffer in bytes.
+    pub tcp_rx_buf_size: u32,
+    /// How large a TCP send buffer can grow, or 0 to keep its size fixed.
+    pub tcp_tx_buf_max_size: u32,
+    /// How large a TCP receive buffer can grow, or 0 to keep its size fixed.
+    pub tcp_rx_buf_max_size: u32,
+    /// The size of a UDP send buffer in bytes.
+    pub udp_tx_buf_size: u32,
+    /// The size of a UDP receive buffer in bytes.
+    pub udp_rx_buf_size: u32,
+    /// How many buffers to set aside for each socket, usually 1 to 8.
+    pub buffers_per_socket: u32,
+}
+
+impl Default for Config {
+    /// Returns libnx's default. Calls `bsdGetDefaultInitConfig`.
+    fn default() -> Self {
+        // SAFETY: libnx returns a pointer to a static configuration.
+        let raw = unsafe { &*sys::bsdGetDefaultInitConfig() };
+        Self {
+            version: raw.version,
+            tcp_tx_buf_size: raw.tcp_tx_buf_size,
+            tcp_rx_buf_size: raw.tcp_rx_buf_size,
+            tcp_tx_buf_max_size: raw.tcp_tx_buf_max_size,
+            tcp_rx_buf_max_size: raw.tcp_rx_buf_max_size,
+            udp_tx_buf_size: raw.udp_tx_buf_size,
+            udp_rx_buf_size: raw.udp_rx_buf_size,
+            buffers_per_socket: raw.sb_efficiency,
+        }
+    }
+}
+
 /// An exclusive guard for the global `bsd` service.
 pub struct Bsd {
     _private: (),
@@ -32,14 +85,38 @@ impl Bsd {
     /// `num_sessions` and `service_type` are passed to libnx. Returns `None`
     /// when another [`Bsd`] guard is already alive.
     pub fn open(num_sessions: u32, service_type: u32) -> crate::Result<Option<Self>> {
+        Self::open_with_config(&Config::default(), num_sessions, service_type)
+    }
+
+    /// Initializes the `bsd` service with your own buffer sizes.
+    ///
+    /// libnx allocates the memory for the buffers, so larger sizes use more of
+    /// the heap. The configuration has no effect if libnx already opened the
+    /// service, for example through [`Socket`](crate::socket::Socket).
+    /// Returns `None` when another [`Bsd`] guard is already alive.
+    pub fn open_with_config(
+        config: &Config,
+        num_sessions: u32,
+        service_type: u32,
+    ) -> crate::Result<Option<Self>> {
         if !OPEN.acquire() {
             return Ok(None);
         }
-        // SAFETY: libnx owns the returned default configuration pointer.
-        let config = unsafe { sys::bsdGetDefaultInitConfig() };
-        // SAFETY: `config` is valid for the lifetime of this call and the
-        // guard is being created.
-        let res = unsafe { sys::bsdInitialize(config, num_sessions, service_type) };
+        let raw = sys::BsdInitConfig {
+            version: config.version,
+            // libnx allocates the buffer itself when this is null.
+            tmem_buffer: core::ptr::null_mut(),
+            tmem_buffer_size: 0,
+            tcp_tx_buf_size: config.tcp_tx_buf_size,
+            tcp_rx_buf_size: config.tcp_rx_buf_size,
+            tcp_tx_buf_max_size: config.tcp_tx_buf_max_size,
+            tcp_rx_buf_max_size: config.tcp_rx_buf_max_size,
+            udp_tx_buf_size: config.udp_tx_buf_size,
+            udp_rx_buf_size: config.udp_rx_buf_size,
+            sb_efficiency: config.buffers_per_socket,
+        };
+        // SAFETY: `raw` is valid for this call, and libnx does not keep it.
+        let res = unsafe { sys::bsdInitialize(&raw, num_sessions, service_type) };
         if let Err(err) = crate::result::check(res) {
             OPEN.release();
             return Err(err);
@@ -150,6 +227,9 @@ pub fn sysctl(name: &[core::ffi::c_int], oldp: &mut [u8], newp: &[u8]) -> c_int 
 }
 
 /// Creates a BSD socket.
+///
+/// Needs an open [`Bsd`]. Returns -1 on an error. Calls `bsdSocket`.
 pub fn socket(domain: c_int, type_: c_int, protocol: c_int) -> c_int {
-    unsafe { sys::socket(domain, type_, protocol) }
+    // SAFETY: the call only takes plain values.
+    unsafe { sys::bsdSocket(domain, type_, protocol) }
 }

@@ -110,6 +110,8 @@ pub mod audctl;
 pub mod auddev;
 pub mod audin;
 pub mod audio;
+#[cfg(feature = "alloc")]
+pub mod audio_queue;
 pub mod audout;
 pub mod audrec;
 pub mod audren;
@@ -125,6 +127,8 @@ pub mod btmu;
 pub mod capmtp;
 pub mod caps;
 pub mod clkrst;
+#[cfg(feature = "alloc")]
+pub mod code_memory;
 pub mod console;
 pub mod crypto;
 pub mod csrng;
@@ -141,6 +145,7 @@ pub mod fs;
 pub mod fsdev;
 pub mod fsldr;
 pub mod fspr;
+pub mod futex;
 pub mod gpio;
 pub mod grc;
 mod guard;

@@ -18,7 +18,7 @@ Add to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-nxrs = "2.0"
+nxrs = "2.1"
 ```
 
 Then build with:

@@ -99,15 +99,12 @@ fn is_borrowed(start: u64, size: u64) -> bool {
     let end = start + size;
     let mut address = start;
     while address < end {
-        // SAFETY: zero is a valid value for this plain struct.
-        let mut info: sys::MemoryInfo = unsafe { mem::zeroed() };
-        let mut page_info = 0u32;
-        // SAFETY: both output pointers are writable.
-        let res = unsafe { sys::svcQueryMemory(&mut info, &mut page_info, address) };
-        if res != 0 || info.size == 0 || info.attr & sys::MemoryAttribute_MemAttr_IsBorrowed != 0 {
-            return true;
+        match crate::svc::query_memory(address) {
+            Ok(region) if region.end() > address && !region.is_borrowed() => {
+                address = region.end();
+            }
+            _ => return true,
         }
-        address = info.addr + info.size;
     }
     false
 }

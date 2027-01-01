@@ -51,6 +51,21 @@ impl Error {
     pub(crate) const ALREADY_INITIALIZED: Self =
         Self(345 | (nxrs_sys::LibnxError_AlreadyInitialized as u32) << 9);
 
+    /// libnx's error for a program that may not create executable memory.
+    #[cfg(feature = "alloc")]
+    pub(crate) const JIT_UNAVAILABLE: Self =
+        Self(345 | (nxrs_sys::LibnxError_JitUnavailable as u32) << 9);
+
+    /// libnx's error for running out of memory.
+    #[cfg(feature = "alloc")]
+    pub(crate) const OUT_OF_MEMORY: Self =
+        Self(345 | (nxrs_sys::LibnxError_OutOfMemory as u32) << 9);
+
+    /// Returns the result code for a kernel error description.
+    pub(crate) const fn kernel(description: u32) -> u32 {
+        1 | description << 9
+    }
+
     /// Creates an error from a raw libnx result code.
     ///
     /// Returns `None` when `code` is `0`, because `0` means success.

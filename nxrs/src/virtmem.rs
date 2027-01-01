@@ -87,6 +87,9 @@ pub struct Reservation {
     raw: NonNull<sys::VirtmemReservation>,
 }
 
+// SAFETY: libnx's list of reservations is only used with the lock held.
+unsafe impl Send for Reservation {}
+
 impl Drop for Reservation {
     fn drop(&mut self) {
         let _space = AddressSpace::lock();

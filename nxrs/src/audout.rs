@@ -3,6 +3,8 @@
 //! [`Audout`], [`AudoutA`], and [`AudoutD`] are exclusive guards for the
 //! `audout`, `audout:a`, and `audout:d` services.
 //!
+//! To play sound without gaps, `nxrs::audio_queue` is easier.
+//!
 //! # Examples
 //!
 //! ```rust,ignore

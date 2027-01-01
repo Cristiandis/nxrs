@@ -21,6 +21,11 @@
 //! fn worker() {}
 //! let thread = Thread::spawn(STACK.take().unwrap(), worker)?;
 //! thread.join()?;
+//!
+//! // Move the calling thread to core 2 and lower its priority:
+//! use nxrs::thread::{self, Cores};
+//! thread::current().set_cores(Cores::only(2))?;
+//! thread::current().set_priority(0x30)?;
 //! # Ok::<(), nxrs::Error>(())
 //! ```
 
@@ -36,6 +41,85 @@ pub const MAIN_PRIORITY: i32 = 0x2C;
 
 /// The default core value that lets libnx select the process core.
 pub const DEFAULT_CPU: i32 = -2;
+
+/// The CPU cores that a thread may run on.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub struct Cores {
+    /// The core that the thread runs on when it has a choice.
+    pub preferred: Option<u32>,
+    /// One bit for each allowed core: bit 0 is core 0.
+    pub mask: u32,
+}
+
+impl Cores {
+    /// Allows a single core, from 0 to 3.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `core` is more than 3.
+    pub const fn only(core: u32) -> Self {
+        assert!(core <= 3, "the console has cores 0 to 3");
+        Self {
+            preferred: Some(core),
+            mask: 1 << core,
+        }
+    }
+
+    fn check(self) {
+        assert!(
+            self.mask != 0 && self.mask & !0xF == 0,
+            "the core mask must have at least one of the bits 0 to 3 and no others"
+        );
+        if let Some(core) = self.preferred {
+            assert!(
+                core <= 3 && self.mask & (1 << core) != 0,
+                "the preferred core must be in the core mask"
+            );
+        }
+    }
+}
+
+fn thread_id(handle: u32) -> crate::Result<u64> {
+    let mut id = 0u64;
+    // SAFETY: `id` is writable.
+    crate::result::check(unsafe { sys::svcGetThreadId(&mut id, handle) })?;
+    Ok(id)
+}
+
+fn thread_priority(handle: u32) -> crate::Result<i32> {
+    let mut priority = 0i32;
+    // SAFETY: `priority` is writable.
+    crate::result::check(unsafe { sys::svcGetThreadPriority(&mut priority, handle) })?;
+    Ok(priority)
+}
+
+fn set_thread_priority(handle: u32, priority: i32) -> crate::Result<()> {
+    assert!(
+        (0..=0x3F).contains(&priority),
+        "thread priority must be in 0..=0x3F"
+    );
+    // SAFETY: the call only takes plain values.
+    crate::result::check(unsafe { sys::svcSetThreadPriority(handle, priority as u32) })
+}
+
+fn thread_cores(handle: u32) -> crate::Result<Cores> {
+    let (mut preferred, mut mask) = (0i32, 0u64);
+    // SAFETY: both outputs are writable.
+    let res = unsafe { sys::svcGetThreadCoreMask(&mut preferred, &mut mask, handle) };
+    crate::result::check(res)?;
+    Ok(Cores {
+        preferred: u32::try_from(preferred).ok(),
+        mask: mask as u32,
+    })
+}
+
+fn set_thread_cores(handle: u32, cores: Cores) -> crate::Result<()> {
+    cores.check();
+    // The kernel takes -1 for "no preferred core".
+    let preferred = cores.preferred.map_or(-1, |core| core as i32);
+    // SAFETY: the call only takes plain values.
+    crate::result::check(unsafe { sys::svcSetThreadCoreMask(handle, preferred, cores.mask) })
+}
 
 /// A spawned libnx thread.
 ///
@@ -197,6 +281,58 @@ impl Thread {
         Ok(())
     }
 
+    fn handle(&self) -> u32 {
+        // SAFETY: `raw` is a created thread until this value is dropped, and
+        // libnx does not change the handle before that.
+        unsafe { (*self.raw).handle }
+    }
+
+    /// Returns the ID of the thread, which is unique in the whole system.
+    ///
+    /// Calls `svcGetThreadId`.
+    pub fn id(&self) -> crate::Result<u64> {
+        thread_id(self.handle())
+    }
+
+    /// Returns the priority. Lower numbers run first.
+    ///
+    /// Calls `svcGetThreadPriority`.
+    pub fn priority(&self) -> crate::Result<i32> {
+        thread_priority(self.handle())
+    }
+
+    /// Changes the priority. Lower numbers run first.
+    ///
+    /// The system returns an error for priorities that this process may not
+    /// use. Calls `svcSetThreadPriority`.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `priority` is not in `0..=0x3F`.
+    pub fn set_priority(&self, priority: i32) -> crate::Result<()> {
+        set_thread_priority(self.handle(), priority)
+    }
+
+    /// Returns the cores that the thread may run on.
+    ///
+    /// Calls `svcGetThreadCoreMask`.
+    pub fn cores(&self) -> crate::Result<Cores> {
+        thread_cores(self.handle())
+    }
+
+    /// Changes the cores that the thread may run on.
+    ///
+    /// The system returns an error for cores that this process may not use.
+    /// Calls `svcSetThreadCoreMask`.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the mask is empty or has bits other than `0b1111`, or if the
+    /// preferred core is not in the mask.
+    pub fn set_cores(&self, cores: Cores) -> crate::Result<()> {
+        set_thread_cores(self.handle(), cores)
+    }
+
     /// Waits for the thread to finish.
     pub fn join(self) -> crate::Result<()> {
         let res = unsafe { sys::threadWaitForExit(self.raw) };
@@ -254,6 +390,56 @@ pub struct CurrentThread {
 }
 
 impl CurrentThread {
+    fn handle(&self) -> u32 {
+        current_handle()
+    }
+
+    /// Returns the ID of the thread, which is unique in the whole system.
+    ///
+    /// Calls `svcGetThreadId`.
+    pub fn id(&self) -> crate::Result<u64> {
+        thread_id(self.handle())
+    }
+
+    /// Returns the priority. Lower numbers run first.
+    ///
+    /// Calls `svcGetThreadPriority`.
+    pub fn priority(&self) -> crate::Result<i32> {
+        thread_priority(self.handle())
+    }
+
+    /// Changes the priority. Lower numbers run first.
+    ///
+    /// The system returns an error for priorities that this process may not
+    /// use. Calls `svcSetThreadPriority`.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `priority` is not in `0..=0x3F`.
+    pub fn set_priority(&self, priority: i32) -> crate::Result<()> {
+        set_thread_priority(self.handle(), priority)
+    }
+
+    /// Returns the cores that the thread may run on.
+    ///
+    /// Calls `svcGetThreadCoreMask`.
+    pub fn cores(&self) -> crate::Result<Cores> {
+        thread_cores(self.handle())
+    }
+
+    /// Changes the cores that the thread may run on.
+    ///
+    /// The system returns an error for cores that this process may not use.
+    /// Calls `svcSetThreadCoreMask`.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the mask is empty or has bits other than `0b1111`, or if the
+    /// preferred core is not in the mask.
+    pub fn set_cores(&self, cores: Cores) -> crate::Result<()> {
+        set_thread_cores(self.handle(), cores)
+    }
+
     /// Writes a dump of the current thread CPU context into `ctx`.
     ///
     /// Calls `threadDumpContext` on the thread from `threadGetSelf`.
@@ -270,6 +456,14 @@ impl CurrentThread {
         let raw = unsafe { sys::nxrs_inline_waiterForThread(self.raw) };
         WaitToken::from_waitable(raw)
     }
+}
+
+/// Returns the number of the core that the calling thread runs on right now.
+///
+/// Calls `svcGetCurrentProcessorNumber`.
+pub fn current_core() -> u32 {
+    // SAFETY: the call has no requirements.
+    unsafe { sys::svcGetCurrentProcessorNumber() }
 }
 
 /// Returns a non-owning view of the calling thread.
@@ -384,5 +578,47 @@ impl<T> Drop for Tls<T> {
         }
         // SAFETY: this value owns the slot from `threadTlsAlloc`.
         unsafe { sys::threadTlsFree(self.slot) };
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Cores;
+
+    #[test]
+    fn valid_cores() {
+        assert_eq!(
+            Cores::only(2),
+            Cores {
+                preferred: Some(2),
+                mask: 0b100
+            }
+        );
+        Cores::only(3).check();
+        Cores {
+            preferred: None,
+            mask: 0b111,
+        }
+        .check();
+    }
+
+    #[test]
+    #[should_panic(expected = "preferred core")]
+    fn preferred_core_outside_the_mask() {
+        Cores {
+            preferred: Some(3),
+            mask: 0b111,
+        }
+        .check();
+    }
+
+    #[test]
+    #[should_panic(expected = "core mask")]
+    fn empty_mask() {
+        Cores {
+            preferred: None,
+            mask: 0,
+        }
+        .check();
     }
 }

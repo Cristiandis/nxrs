@@ -4,7 +4,10 @@
 //! and run file operations on mounted paths. Mount and unmount calls change
 //! global state, so do not unmount a device that other code is using.
 
+use crate::fs::FileSystem;
 use core::ffi::CStr;
+use core::mem::ManuallyDrop;
+use core::ops::{Deref, DerefMut};
 use nxrs_sys as sys;
 
 /// Mounts a BCAT save data archive as `name`.
@@ -155,4 +158,53 @@ pub fn translate_path(path: &CStr, outpath: &mut [u8]) -> core::ffi::c_int {
 pub fn last_result() -> crate::Result<()> {
     let res = unsafe { sys::fsdevGetLastResult() };
     crate::result::check(res)
+}
+
+/// A file system that libnx has mounted. See [`mounted`].
+///
+/// Use it like a [`FileSystem`]. Dropping it leaves the device mounted.
+pub struct MountedFileSystem {
+    // libnx owns the session, so this must never close it.
+    inner: ManuallyDrop<FileSystem>,
+}
+
+impl Deref for MountedFileSystem {
+    type Target = FileSystem;
+
+    fn deref(&self) -> &FileSystem {
+        &self.inner
+    }
+}
+
+impl DerefMut for MountedFileSystem {
+    fn deref_mut(&mut self) -> &mut FileSystem {
+        &mut self.inner
+    }
+}
+
+/// Returns the file system of a mounted device, such as `c"sdmc"`.
+///
+/// This uses the session that libnx already has, so it needs no new one.
+/// Returns `None` when no device with this name is mounted. After the device is
+/// unmounted, calls on the result fail or can reach another open file system.
+///
+/// Calls `fsdevGetDeviceFileSystem`.
+pub fn mounted(name: &CStr) -> Option<MountedFileSystem> {
+    // SAFETY: `name` is a valid string. The result is null or points to a
+    // session in libnx's device table, which is copied right away.
+    let raw = unsafe {
+        sys::fsdevGetDeviceFileSystem(name.as_ptr())
+            .as_ref()
+            .copied()
+    }?;
+    Some(MountedFileSystem {
+        inner: ManuallyDrop::new(FileSystem::from_raw(raw)),
+    })
+}
+
+/// Returns the SD card that libnx mounts when the program starts.
+///
+/// Returns `None` when it is not mounted. See [`mounted`].
+pub fn mounted_sd_card() -> Option<MountedFileSystem> {
+    mounted(c"sdmc")
 }
