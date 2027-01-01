@@ -94,7 +94,7 @@ dependencies = [
 
 [[package]]
 name = "deko3d-clear"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "nxrs",
  "nxrs-deko3d",
@@ -102,7 +102,7 @@ dependencies = [
 
 [[package]]
 name = "deko3d-demo"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "nxrs",
  "nxrs-deko3d",
@@ -110,7 +110,7 @@ dependencies = [
 
 [[package]]
 name = "deko3d-sys"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "bindgen",
  "nxrs-sys-build",
@@ -130,7 +130,7 @@ checksum = "e4eba85ea1d0a966a983acd07deee566e67395d2d96b6fb39e62b5a833f1eb0b"
 
 [[package]]
 name = "gui-demo"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "nxrs",
  "nxrs-gui",
@@ -138,7 +138,7 @@ dependencies = [
 
 [[package]]
 name = "gui-minimal"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "nxrs",
  "nxrs-gui",
@@ -146,7 +146,7 @@ dependencies = [
 
 [[package]]
 name = "gui-vk-demo"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "nxrs",
  "nxrs-gui",
@@ -154,7 +154,7 @@ dependencies = [
 
 [[package]]
 name = "hello"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "nxrs",
 ]
@@ -236,7 +236,7 @@ dependencies = [
 
 [[package]]
 name = "nxrs-fs"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "nxrs",
 ]
@@ -252,7 +252,7 @@ dependencies = [
 
 [[package]]
 name = "nxrs-sys"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "bindgen",
  "nxrs-sys-build",
@@ -267,7 +267,7 @@ dependencies = [
 
 [[package]]
 name = "nxrs-time"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "nxrs",
 ]
@@ -378,7 +378,7 @@ checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
 
 [[package]]
 name = "vk-caps-probe"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "nxrs",
  "nxrs-gui",
